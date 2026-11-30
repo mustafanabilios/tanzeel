@@ -8,6 +8,10 @@ workflows:
     environment:
       xcode: latest
       ios_signing:
+        # Codemagic requires at least one stored profile here; the real Tanzeel
+        # profiles are installed from signing/ by the first script.
+        provisioning_profiles:
+          - Nabd_store
         certificates:
           - rafe_dist
       vars:
