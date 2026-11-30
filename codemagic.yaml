@@ -13,7 +13,7 @@ workflows:
       vars:
         XCODE_PROJECT: "Tanzeel.xcodeproj"
         XCODE_SCHEME: "Tanzeel"
-        APP_STORE_APPLE_ID: "APP_ID_PLACEHOLDER"
+        APP_STORE_APPLE_ID: "6840929992"
     scripts:
       - name: Install App Store profiles (app, widgets, share)
         script: |
