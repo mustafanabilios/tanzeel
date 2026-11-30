@@ -1,0 +1,18 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcuserdatad
+*.xcscmblueprint
+*.xccheckout
+.swiftpm/
+*.ipa
+*.dSYM
+*.dSYM.zip
+# secrets
+*.p8
+*.p12
+*.cer
+.env
+.DS_Store

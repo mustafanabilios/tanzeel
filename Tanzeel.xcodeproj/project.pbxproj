@@ -1,0 +1,600 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BAB688AEAD490F5AEF394BE7 /* TanzeelWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EDD40E9141554BC0E63870B4 /* TanzeelShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0642B8EA146706CA0D6555AB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FBAD49D2020AEE9D90274C4E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DB7881786A5F5C18367D0680;
+			remoteInfo = TanzeelWidgets;
+		};
+		09BE6328E1EBB8ABD8756026 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FBAD49D2020AEE9D90274C4E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 12CE3E1CF03F859D8E0FDC6A;
+			remoteInfo = TanzeelShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FD33570A9C507800A567B179 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BAB688AEAD490F5AEF394BE7 /* TanzeelWidgets.appex in Embed Foundation Extensions */,
+				EDD40E9141554BC0E63870B4 /* TanzeelShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		91CEFF218B4C6EB20031B447 /* Tanzeel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tanzeel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TanzeelWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TanzeelShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A5F9C682954550111AF617DD /* Tanzeel */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tanzeel;
+			sourceTree = "<group>";
+		};
+		83EBABDB0389F2F368351785 /* TanzeelWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TanzeelWidgets;
+			sourceTree = "<group>";
+		};
+		53F5F7DA224E4B9F582972BB /* TanzeelShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TanzeelShare;
+			sourceTree = "<group>";
+		};
+		99BC66A12F427CFD50A71EE3 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		7A8693CB6E8AEE103B2E287C /* SharedGroup */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SharedGroup;
+			sourceTree = "<group>";
+		};
+		980CAA947FE3430F2DB1F2FE /* Config */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F4C6F102CF9CBDDA1087D305 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		92561F2D3D9000BC66B0F027 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		892D8F4F5A6C1025D506C7AC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7A613C0C4EC67104683CFA54 = {
+			isa = PBXGroup;
+			children = (
+				A5F9C682954550111AF617DD /* Tanzeel */,
+				83EBABDB0389F2F368351785 /* TanzeelWidgets */,
+				53F5F7DA224E4B9F582972BB /* TanzeelShare */,
+				99BC66A12F427CFD50A71EE3 /* Shared */,
+				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+				980CAA947FE3430F2DB1F2FE /* Config */,
+				6472D7CE9CB59045CF265160 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6472D7CE9CB59045CF265160 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				91CEFF218B4C6EB20031B447 /* Tanzeel.app */,
+				B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */,
+				42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		09EF36E28C1A3DE28C415945 /* Tanzeel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0E5E8811567A3C1BF3350424 /* Build configuration list for PBXNativeTarget "Tanzeel" */;
+			buildPhases = (
+				9FB463B1076AB078B8ABBFDF /* Sources */,
+				F4C6F102CF9CBDDA1087D305 /* Frameworks */,
+				32950A4A931F96947838199A /* Resources */,
+				FD33570A9C507800A567B179 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7FA87BC55B96D3C094EACA4C /* PBXTargetDependency */,
+				C9ADE03D92A14A2A99A38357 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A5F9C682954550111AF617DD /* Tanzeel */,
+				99BC66A12F427CFD50A71EE3 /* Shared */,
+				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+			);
+			name = Tanzeel;
+			packageProductDependencies = (
+			);
+			productName = Tanzeel;
+			productReference = 91CEFF218B4C6EB20031B447 /* Tanzeel.app */;
+			productType = com.apple.product-type.application;
+		};
+		DB7881786A5F5C18367D0680 /* TanzeelWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9B0C3478338B004575205516 /* Build configuration list for PBXNativeTarget "TanzeelWidgets" */;
+			buildPhases = (
+				F971A1D4997BAA023B378EF0 /* Sources */,
+				92561F2D3D9000BC66B0F027 /* Frameworks */,
+				6F8CFDA336E76A861DB42461 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			fileSystemSynchronizedGroups = (
+				83EBABDB0389F2F368351785 /* TanzeelWidgets */,
+				99BC66A12F427CFD50A71EE3 /* Shared */,
+			);
+			name = TanzeelWidgets;
+			packageProductDependencies = (
+			);
+			productName = TanzeelWidgets;
+			productReference = B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		12CE3E1CF03F859D8E0FDC6A /* TanzeelShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF77589CBB02E99C02DE3E52 /* Build configuration list for PBXNativeTarget "TanzeelShare" */;
+			buildPhases = (
+				30E43F8D2F840FB6B34EB93B /* Sources */,
+				892D8F4F5A6C1025D506C7AC /* Frameworks */,
+				67108B80003BD101040C5C99 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			fileSystemSynchronizedGroups = (
+				53F5F7DA224E4B9F582972BB /* TanzeelShare */,
+				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+			);
+			name = TanzeelShare;
+			packageProductDependencies = (
+			);
+			productName = TanzeelShare;
+			productReference = 42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FBAD49D2020AEE9D90274C4E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					09EF36E28C1A3DE28C415945 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					DB7881786A5F5C18367D0680 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					12CE3E1CF03F859D8E0FDC6A = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = F8E62CFD1F53644587528FF3 /* Build configuration list for PBXProject "Tanzeel" */;
+			developmentRegion = ar;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ar,
+				Base,
+			);
+			mainGroup = 7A613C0C4EC67104683CFA54;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6472D7CE9CB59045CF265160 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				09EF36E28C1A3DE28C415945 /* Tanzeel */,
+				DB7881786A5F5C18367D0680 /* TanzeelWidgets */,
+				12CE3E1CF03F859D8E0FDC6A /* TanzeelShare */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		32950A4A931F96947838199A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6F8CFDA336E76A861DB42461 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		67108B80003BD101040C5C99 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9FB463B1076AB078B8ABBFDF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F971A1D4997BAA023B378EF0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		30E43F8D2F840FB6B34EB93B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7FA87BC55B96D3C094EACA4C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DB7881786A5F5C18367D0680 /* TanzeelWidgets */;
+			targetProxy = 0642B8EA146706CA0D6555AB /* PBXContainerItemProxy */;
+		};
+		C9ADE03D92A14A2A99A38357 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 12CE3E1CF03F859D8E0FDC6A /* TanzeelShare */;
+			targetProxy = 09BE6328E1EBB8ABD8756026 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		66679EAEE6A8BD46F5D64213 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		14F83902AD63C2B5A9D78237 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C1E852C507CAFD7C422A0033 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Tanzeel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Tanzeel-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tanzeel;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A75F046FB3BB7822B90A9A7A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Tanzeel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Tanzeel-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tanzeel;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		59DE7CA1C6C95ED48DB5C220 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TanzeelWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = TanzeelWidgets;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FFB57CB32CE3C5187787ED7B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TanzeelWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = TanzeelWidgets;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7921F57C18A05FE3F3A01658 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/TanzeelShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TanzeelShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "تنزيل";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7C2AA0588557CEC4FA99941E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/TanzeelShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = HVBAS84WPA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TanzeelShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "تنزيل";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mustafanabil.tanzeel.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F8E62CFD1F53644587528FF3 /* Build configuration list for PBXProject "Tanzeel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				66679EAEE6A8BD46F5D64213 /* Debug */,
+				14F83902AD63C2B5A9D78237 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0E5E8811567A3C1BF3350424 /* Build configuration list for PBXNativeTarget "Tanzeel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1E852C507CAFD7C422A0033 /* Debug */,
+				A75F046FB3BB7822B90A9A7A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9B0C3478338B004575205516 /* Build configuration list for PBXNativeTarget "TanzeelWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				59DE7CA1C6C95ED48DB5C220 /* Debug */,
+				FFB57CB32CE3C5187787ED7B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AF77589CBB02E99C02DE3E52 /* Build configuration list for PBXNativeTarget "TanzeelShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7921F57C18A05FE3F3A01658 /* Debug */,
+				7C2AA0588557CEC4FA99941E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = FBAD49D2020AEE9D90274C4E /* Project object */;
+}

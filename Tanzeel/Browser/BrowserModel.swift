@@ -1,0 +1,406 @@
+import Foundation
+import Observation
+import UIKit
+import WebKit
+
+/// A file/video found on the current page by the media sniffer.
+struct CaughtMedia: Identifiable, Hashable {
+    var id: String { url.absoluteString }
+    let url: URL
+    let kind: String
+    let label: String
+
+    var fileName: String { FileNamer.initialName(for: url) }
+
+    var kindTitle: String {
+        switch kind {
+        case "video": return "فيديو"
+        case "audio": return "صوت"
+        default: return "ملف"
+        }
+    }
+}
+
+struct BrowserToast: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let isError: Bool
+}
+
+struct HistoryEntry: Codable, Hashable, Identifiable {
+    var id: String { url.absoluteString }
+    let url: URL
+    let title: String
+}
+
+/// State + actions of the in-app browser. One shared WKWebView survives tab switches.
+@MainActor
+@Observable
+final class BrowserModel {
+    static let shared = BrowserModel()
+
+    private(set) var currentURL: URL?
+    private(set) var title = ""
+    private(set) var progress: Double = 0
+    private(set) var isLoading = false
+    private(set) var canGoBack = false
+    private(set) var canGoForward = false
+    private(set) var isShowingStartPage = true
+    private(set) var foundMedia: [CaughtMedia] = []
+    private(set) var history: [HistoryEntry] = []
+    var toast: BrowserToast?
+
+    let webView: WKWebView
+    @ObservationIgnored private let coordinator: BrowserCoordinator
+    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+    @ObservationIgnored private var userAgent: String?
+    @ObservationIgnored private(set) var lastCommittedURL: URL?
+
+    private static let historyKey = "browser.history"
+
+    private init() {
+        let coordinator = BrowserCoordinator()
+
+        let contentController = WKUserContentController()
+        contentController.addUserScript(WKUserScript(source: MediaSniffer.script,
+                                                     injectionTime: .atDocumentEnd,
+                                                     forMainFrameOnly: false))
+        contentController.add(WeakScriptHandler(coordinator), name: MediaSniffer.handlerName)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = contentController
+        configuration.websiteDataStore = .default()
+        configuration.allowsInlineMediaPlayback = true
+
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.allowsBackForwardNavigationGestures = true
+        web.isInspectable = true
+        web.backgroundColor = .systemBackground
+
+        self.coordinator = coordinator
+        self.webView = web
+        self.history = Self.loadHistory()
+
+        coordinator.model = self
+        web.navigationDelegate = coordinator
+        web.uiDelegate = coordinator
+        observeWebView()
+    }
+
+    // MARK: - Navigation
+
+    func submit(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let url = Self.url(fromInput: trimmed) {
+            load(url)
+        } else if var components = URLComponents(string: "https://www.google.com/search") {
+            components.queryItems = [URLQueryItem(name: "q", value: trimmed)]
+            if let url = components.url { load(url) }
+        }
+    }
+
+    func load(_ url: URL) {
+        isShowingStartPage = false
+        webView.load(URLRequest(url: url))
+    }
+
+    func goBack() {
+        if isShowingStartPage, webView.url != nil {
+            isShowingStartPage = false
+        } else {
+            webView.goBack()
+        }
+    }
+
+    func goForward() { webView.goForward() }
+
+    func reloadOrStop() {
+        if webView.isLoading { webView.stopLoading() } else { webView.reload() }
+    }
+
+    func goHome() {
+        webView.stopLoading()
+        isShowingStartPage = true
+    }
+
+    func clearWebsiteData() {
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                 modifiedSince: .distantPast,
+                                                 completionHandler: {})
+        history = []
+        UserDefaults.standard.removeObject(forKey: Self.historyKey)
+        showToast("تم مسح بيانات التصفح", message: "الكوكيز والسجل وذاكرة المواقع", isError: false)
+    }
+
+    static func url(fromInput text: String) -> URL? {
+        guard !text.contains(" ") else { return nil }
+        let lower = text.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return URL(string: text)
+        }
+        if text.contains("."), let url = URL(string: "https://" + text),
+           let host = url.host, host.contains("."), !host.hasSuffix(".") {
+            return url
+        }
+        return nil
+    }
+
+    // MARK: - Catching links
+
+    /// Hands a link to the background downloader, carrying the site's session with it.
+    func catchLink(_ url: URL, suggestedName: String? = nil, referer: URL? = nil) {
+        guard LinkCatcher.isDownloadable(url) else {
+            showToast("لا يمكن تنزيل هذا الرابط مباشرة",
+                      message: "يبدو أنه بث مباشر وليس ملفاً واحداً",
+                      isError: true)
+            return
+        }
+        let pageURL = referer ?? lastCommittedURL
+        Task { @MainActor in
+            let headers = await self.sessionHeaders(for: url, referer: pageURL)
+            let added = DownloadManager.shared.add(urls: [url], customName: suggestedName, headers: headers)
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(added > 0 ? .success : .warning)
+            self.showToast(added > 0 ? "أُضيف إلى التنزيلات" : "موجود في التنزيلات مسبقاً",
+                           message: suggestedName ?? FileNamer.initialName(for: url),
+                           isError: false)
+        }
+    }
+
+    func catchAllFoundMedia() {
+        for media in foundMedia { catchLink(media.url) }
+    }
+
+    func showToast(_ title: String, message: String, isError: Bool) {
+        toast = BrowserToast(title: title, message: message, isError: isError)
+    }
+
+    private func sessionHeaders(for url: URL, referer: URL?) async -> [String: String] {
+        var headers: [String: String] = [:]
+
+        if userAgent == nil {
+            userAgent = try? await webView.evaluateJavaScript("navigator.userAgent") as? String
+        }
+        if let userAgent { headers["User-Agent"] = userAgent }
+        if let referer, LinkCatcher.isWebURL(referer) { headers["Referer"] = referer.absoluteString }
+
+        let cookies = await allCookies().filter { LinkCatcher.cookie($0, matches: url) }
+        if !cookies.isEmpty, let cookieHeader = HTTPCookie.requestHeaderFields(with: cookies)["Cookie"] {
+            headers["Cookie"] = cookieHeader
+        }
+        return headers
+    }
+
+    private func allCookies() async -> [HTTPCookie] {
+        let store = webView.configuration.websiteDataStore.httpCookieStore
+        return await withCheckedContinuation { continuation in
+            store.getAllCookies { cookies in
+                continuation.resume(returning: cookies)
+            }
+        }
+    }
+
+    // MARK: - Coordinator callbacks
+
+    func didCommitNavigation() {
+        lastCommittedURL = webView.url
+        foundMedia = []
+        refreshState()
+    }
+
+    func didFinishNavigation() {
+        refreshState()
+        guard let url = webView.url, LinkCatcher.isWebURL(url) else { return }
+        let entry = HistoryEntry(url: url, title: webView.title ?? url.host ?? url.absoluteString)
+        history.removeAll { $0.url == url }
+        history.insert(entry, at: 0)
+        if history.count > 12 { history = Array(history.prefix(12)) }
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: Self.historyKey)
+        }
+    }
+
+    func didFailNavigation(_ error: Error) {
+        refreshState()
+        let nsError = error as NSError
+        // Cancelled, or interrupted because we caught the file — not real errors.
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
+        if nsError.domain == "WebKitErrorDomain" && (nsError.code == 102 || nsError.code == 204) { return }
+        showToast("تعذّر فتح الصفحة", message: nsError.localizedDescription, isError: true)
+    }
+
+    func receiveMedia(_ body: Any) {
+        guard let dict = body as? [String: Any],
+              let string = dict["url"] as? String,
+              let url = URL(string: string),
+              LinkCatcher.isDownloadable(url),
+              !foundMedia.contains(where: { $0.url == url }),
+              foundMedia.count < 150 else { return }
+        let media = CaughtMedia(url: url,
+                                kind: dict["kind"] as? String ?? "link",
+                                label: dict["label"] as? String ?? "")
+        foundMedia.append(media)
+    }
+
+    // MARK: - Private
+
+    private func observeWebView() {
+        let handler: (WKWebView) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshState() }
+        }
+        observations = [
+            webView.observe(\.estimatedProgress, options: [.new]) { web, _ in handler(web) },
+            webView.observe(\.title, options: [.new]) { web, _ in handler(web) },
+            webView.observe(\.url, options: [.new]) { web, _ in handler(web) },
+            webView.observe(\.canGoBack, options: [.new]) { web, _ in handler(web) },
+            webView.observe(\.canGoForward, options: [.new]) { web, _ in handler(web) },
+            webView.observe(\.isLoading, options: [.new]) { web, _ in handler(web) }
+        ]
+    }
+
+    private func refreshState() {
+        progress = webView.estimatedProgress
+        title = webView.title ?? ""
+        currentURL = webView.url
+        canGoBack = webView.canGoBack
+        canGoForward = webView.canGoForward
+        isLoading = webView.isLoading
+    }
+
+    private static func loadHistory() -> [HistoryEntry] {
+        guard let data = UserDefaults.standard.data(forKey: historyKey),
+              let list = try? JSONDecoder().decode([HistoryEntry].self, from: data) else { return [] }
+        return list
+    }
+}
+
+// MARK: - WebKit delegates
+
+@MainActor
+final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    weak var model: BrowserModel?
+
+    // Before loading: magnet links, other apps' links, <a download>, and file-looking links.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let model, let url = navigationAction.request.url else { return .allow }
+        let scheme = url.scheme?.lowercased() ?? ""
+
+        if scheme == "magnet" {
+            model.showToast("روابط التورنت (magnet) غير مدعومة",
+                            message: "iOS لا يسمح بتطبيقات التورنت — استخدم رابطاً مباشراً للملف",
+                            isError: true)
+            return .cancel
+        }
+
+        let webSchemes: Set<String> = ["http", "https", "about", "blob", "data", "file", "javascript"]
+        if !webSchemes.contains(scheme) {
+            // tel:, mailto:, itms-apps:, tg: … → let iOS open the right app.
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            return .cancel
+        }
+
+        guard LinkCatcher.isWebURL(url) else { return .allow }
+
+        if navigationAction.shouldPerformDownload {
+            model.catchLink(url, referer: webView.url)
+            return .cancel
+        }
+
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        let method = (navigationAction.request.httpMethod ?? "GET").uppercased()
+        if AppSettings.autoCatchEnabled, isMainFrame, method == "GET", LinkCatcher.looksLikeFile(url) {
+            model.catchLink(url, referer: webView.url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    // After the server answers: catch anything that is really a file.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard let model,
+              let url = navigationResponse.response.url,
+              LinkCatcher.isDownloadable(url) else { return .allow }
+
+        let shouldCatch = LinkCatcher.shouldCatch(response: navigationResponse.response,
+                                                  canShowMIMEType: navigationResponse.canShowMIMEType,
+                                                  autoCatch: AppSettings.autoCatchEnabled,
+                                                  isMainFrame: navigationResponse.isForMainFrame)
+        guard shouldCatch else { return .allow }
+        model.catchLink(url, referer: model.lastCommittedURL)
+        return .cancel
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        model?.didCommitNavigation()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        model?.didFinishNavigation()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        model?.didFailNavigation(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        model?.didFailNavigation(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()
+    }
+
+    // target="_blank" / window.open → open in the same view (so downloads are still caught).
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+
+    // Long-press a link → "Download with Tanzeel".
+    func webView(_ webView: WKWebView,
+                 contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {
+        let link = elementInfo.linkURL
+        let referer = webView.url
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
+            MainActor.assumeIsolated { () -> UIMenu in
+                guard let link, LinkCatcher.isDownloadable(link) else {
+                    return UIMenu(title: "", children: suggested)
+                }
+                let download = UIAction(title: "تنزيل بواسطة تنزيل",
+                                        image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
+                    MainActor.assumeIsolated {
+                        self?.model?.catchLink(link, referer: referer)
+                    }
+                }
+                let children: [UIMenuElement] = [download] + suggested
+                return UIMenu(title: "", children: children)
+            }
+        }
+    }
+
+    // Media sniffer messages.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        model?.receiveMedia(message.body)
+    }
+}
+
+/// Breaks the WKUserContentController → handler retain cycle.
+@MainActor
+final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}

@@ -1,0 +1,48 @@
+workflows:
+  ios-release:
+    name: Tanzeel iOS TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      xcode: latest
+      ios_signing:
+        certificates:
+          - rafe_dist
+      vars:
+        XCODE_PROJECT: "Tanzeel.xcodeproj"
+        XCODE_SCHEME: "Tanzeel"
+        APP_STORE_APPLE_ID: "APP_ID_PLACEHOLDER"
+    scripts:
+      - name: Install App Store profiles (app, widgets, share)
+        script: |
+          PP="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PP"
+          for p in signing/*.mobileprovision; do
+            UUID=$(security cms -D -i "$p" | plutil -extract UUID raw -o - -)
+            cp "$p" "$PP/$UUID.mobileprovision"
+            echo "installed $p -> $UUID"
+          done
+      - name: Set up code signing
+        script: |
+          keychain initialize
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Set build number
+        script: |
+          TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          AS=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          NEXT=$(( ${TF:-0} > ${AS:-0} ? ${TF:-0} + 1 : ${AS:-0} + 1 ))
+          # VERSIONING_SYSTEM = apple-generic on all 3 targets, so app + extensions get the same build number.
+          agvtool new-version -all $NEXT
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
