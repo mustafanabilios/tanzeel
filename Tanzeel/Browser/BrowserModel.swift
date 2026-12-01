@@ -395,7 +395,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 let download = UIAction(title: tr("حفظ في Tanzeel", "Save to Tanzeel"),
                                         image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
                     MainActor.assumeIsolated {
-                        self?.model?.catchLink(link, referer: referer)
+                        _ = self?.model?.catchLink(link, referer: referer)
                     }
                 }
                 let children: [UIMenuElement] = [download] + suggested
