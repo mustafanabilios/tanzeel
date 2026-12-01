@@ -60,7 +60,8 @@ final class DownloadManager {
     @discardableResult
     func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil) -> Int {
         let fresh = urls.filter { url in
-            !items.contains { $0.url == url && $0.state != .completed }
+            !StreamingHostBlocklist.isBlocked(url)
+            && !items.contains { $0.url == url && $0.state != .completed }
         }
         guard !fresh.isEmpty else { return 0 }
 

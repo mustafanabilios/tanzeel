@@ -150,23 +150,32 @@ final class BrowserModel {
     // MARK: - Catching links
 
     /// Hands a link to the background downloader, carrying the site's session with it.
-    func catchLink(_ url: URL, suggestedName: String? = nil, referer: URL? = nil) {
+    /// Returns false when the URL must not be queued (blocked streaming/social host).
+    @discardableResult
+    func catchLink(_ url: URL, suggestedName: String? = nil, referer: URL? = nil) -> Bool {
+        let pageURL = referer ?? lastCommittedURL
+        if StreamingHostBlocklist.isBlocked(url, page: pageURL), LinkCatcher.isMediaFile(url) || StreamingHostBlocklist.isBlocked(url) {
+            showToast(tr("لا يمكن حفظ وسائط هذا الموقع", "This site's media can't be saved"),
+                      message: tr("التطبيق لا يحفظ الوسائط من منصات البث أو التواصل. يمكنك تصفّح الموقع كالمعتاد.", "Tanzeel doesn't save media from streaming or social platforms. You can still browse as usual."),
+                      isError: true)
+            return false
+        }
         guard LinkCatcher.isDownloadable(url) else {
-            showToast(tr("لا يمكن تنزيل هذا الرابط مباشرة", "This link can't be downloaded directly"),
+            showToast(tr("لا يمكن حفظ هذا الرابط كملف", "This link can't be saved as a file"),
                       message: tr("يبدو أنه بث مباشر وليس ملفاً واحداً", "It looks like a live stream, not a single file"),
                       isError: true)
-            return
+            return false
         }
-        let pageURL = referer ?? lastCommittedURL
         Task { @MainActor in
             let headers = await self.sessionHeaders(for: url, referer: pageURL)
             let added = DownloadManager.shared.add(urls: [url], customName: suggestedName, headers: headers)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(added > 0 ? .success : .warning)
-            self.showToast(added > 0 ? tr("أُضيف إلى التنزيلات", "Added to downloads") : tr("موجود في التنزيلات مسبقاً", "Already in your downloads"),
+            self.showToast(added > 0 ? tr("أُضيف إلى ملفاتك", "Added to your files") : tr("موجود في القائمة مسبقاً", "Already in your list"),
                            message: suggestedName ?? FileNamer.initialName(for: url),
                            isError: false)
         }
+        return true
     }
 
     func catchAllFoundMedia() {
@@ -238,9 +247,12 @@ final class BrowserModel {
               LinkCatcher.isDownloadable(url),
               !foundMedia.contains(where: { $0.url == url }),
               foundMedia.count < 150 else { return }
-        let media = CaughtMedia(url: url,
-                                kind: dict["kind"] as? String ?? "link",
-                                label: dict["label"] as? String ?? "")
+        let page = (dict["page"] as? String).flatMap(URL.init(string:)) ?? lastCommittedURL
+        let kind = dict["kind"] as? String ?? "link"
+        if StreamingHostBlocklist.isBlocked(url, page: page), kind == "video" || kind == "audio" || LinkCatcher.isMediaFile(url) {
+            return
+        }
+        let media = CaughtMedia(url: url, kind: kind, label: dict["label"] as? String ?? "")
         foundMedia.append(media)
     }
 
@@ -304,15 +316,18 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         guard LinkCatcher.isWebURL(url) else { return .allow }
 
         if navigationAction.shouldPerformDownload {
-            model.catchLink(url, referer: webView.url)
-            return .cancel
+            if model.catchLink(url, referer: webView.url) { return .cancel }
+            return .allow
         }
 
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
         let method = (navigationAction.request.httpMethod ?? "GET").uppercased()
         if AppSettings.autoCatchEnabled, isMainFrame, method == "GET", LinkCatcher.looksLikeFile(url) {
-            model.catchLink(url, referer: webView.url)
-            return .cancel
+            if StreamingHostBlocklist.isBlocked(url, page: webView.url), LinkCatcher.isMediaFile(url) {
+                return .allow
+            }
+            if model.catchLink(url, referer: webView.url) { return .cancel }
+            return .allow
         }
         return .allow
     }
@@ -326,10 +341,11 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         let shouldCatch = LinkCatcher.shouldCatch(response: navigationResponse.response,
                                                   canShowMIMEType: navigationResponse.canShowMIMEType,
                                                   autoCatch: AppSettings.autoCatchEnabled,
-                                                  isMainFrame: navigationResponse.isForMainFrame)
+                                                  isMainFrame: navigationResponse.isForMainFrame,
+                                                  pageURL: webView.url ?? model.lastCommittedURL)
         guard shouldCatch else { return .allow }
-        model.catchLink(url, referer: model.lastCommittedURL)
-        return .cancel
+        if model.catchLink(url, referer: model.lastCommittedURL) { return .cancel }
+        return .allow
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -363,7 +379,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         return nil
     }
 
-    // Long-press a link → "Download with Tanzeel".
+    // Long-press a link → "Save to Tanzeel".
     func webView(_ webView: WKWebView,
                  contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {
         let link = elementInfo.linkURL
@@ -373,7 +389,10 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 guard let link, LinkCatcher.isDownloadable(link) else {
                     return UIMenu(title: "", children: suggested)
                 }
-                let download = UIAction(title: tr("تنزيل بواسطة تنزيل", "Download with Tanzeel"),
+                if StreamingHostBlocklist.isBlocked(link, page: referer), LinkCatcher.isMediaFile(link) || StreamingHostBlocklist.isBlocked(link) {
+                    return UIMenu(title: "", children: suggested)
+                }
+                let download = UIAction(title: tr("حفظ في Tanzeel", "Save to Tanzeel"),
                                         image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
                     MainActor.assumeIsolated {
                         self?.model?.catchLink(link, referer: referer)

@@ -32,8 +32,10 @@ final class ShareViewController: UIViewController {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         Task { @MainActor in
             let urls = await Self.collectLinks(from: items)
-            SharedInbox.enqueue(urls)
-            model.links = urls
+            let allowed = urls.filter { !StreamingHostBlocklist.isBlocked($0) }
+            model.rejectedStreaming = allowed.isEmpty && !urls.isEmpty
+            SharedInbox.enqueue(allowed)
+            model.links = allowed
             model.isLoading = false
         }
     }
@@ -83,6 +85,7 @@ final class ShareViewController: UIViewController {
 final class ShareModel: ObservableObject {
     @Published var links: [URL] = []
     @Published var isLoading = true
+    @Published var rejectedStreaming = false
 }
 
 struct ShareCardView: View {
@@ -102,20 +105,25 @@ struct ShareCardView: View {
                 if model.isLoading {
                     ProgressView()
                     Text(tr("جارٍ قراءة الرابط…", "Reading the link…")).font(.headline)
+                } else if model.rejectedStreaming {
+                    Text(tr("لا يمكن حفظ وسائط هذا الموقع", "This site's media can't be saved")).font(.headline)
+                    Text(tr("Tanzeel لا يحفظ الوسائط من منصات البث أو التواصل.", "Tanzeel doesn't save media from streaming or social platforms."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 } else if model.links.isEmpty {
                     Text(tr("لم يتم العثور على رابط", "No link found")).font(.headline)
                     Text(tr("شارك رابطاً يبدأ بـ http أو https.", "Share a link that starts with http or https."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(model.links.count == 1 ? tr("أُضيف الرابط إلى تنزيل", "Link added to Tanzeel") : tr("أُضيفت \(model.links.count) روابط إلى تنزيل", "\(model.links.count) links added to Tanzeel"))
+                    Text(model.links.count == 1 ? tr("أُضيف الرابط إلى Tanzeel Files", "Link added to Tanzeel Files") : tr("أُضيفت \(model.links.count) روابط إلى Tanzeel Files", "\(model.links.count) links added to Tanzeel Files"))
                         .font(.headline)
                     Text(model.links.first?.lastPathComponent ?? "")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(tr("افتح تطبيق تنزيل وسيبدأ التحميل فوراً ويستمر في الخلفية.", "Open Tanzeel and the download starts right away and keeps going in the background."))
+                    Text(tr("افتح تطبيق Tanzeel Files ليبدأ حفظ الملف ويستمر النقل في الخلفية.", "Open Tanzeel Files to start saving the file; the transfer can continue in the background."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

@@ -54,3 +54,46 @@ enum LinkExtractor {
         return results
     }
 }
+
+
+/// Major streaming and social platforms where the app will not offer to save media.
+/// Browsing still works; capture on ordinary sites is unchanged.
+enum StreamingHostBlocklist {
+    static let suffixes: [String] = [
+        "youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com",
+        "netflix.com",
+        "spotify.com",
+        "disneyplus.com",
+        "primevideo.com",
+        "hulu.com",
+        "hbomax.com", "max.com",
+        "tiktok.com", "tiktokcdn.com", "tiktokv.com",
+        "instagram.com", "cdninstagram.com",
+        "facebook.com", "fb.com", "fb.watch", "fbcdn.net",
+        "twitter.com", "x.com", "twimg.com",
+        "soundcloud.com", "sndcdn.com",
+        "music.apple.com",
+        "deezer.com",
+        "vimeo.com"
+    ]
+
+    static func host(of url: URL) -> String? {
+        guard var host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+        return host
+    }
+
+    static func isBlocked(_ url: URL) -> Bool {
+        guard let host = host(of: url) else { return false }
+        return suffixes.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// True when this URL, or the page it was found on, is a blocked streaming/social host.
+    static func isBlocked(_ url: URL, page: URL?) -> Bool {
+        isBlocked(url) || (page.map(isBlocked) ?? false)
+    }
+
+    static var javaScriptArray: String {
+        "[" + suffixes.map { "\"\($0)\"" }.joined(separator: ",") + "]"
+    }
+}

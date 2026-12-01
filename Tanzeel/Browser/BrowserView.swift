@@ -183,14 +183,16 @@ struct BrowserView: View {
     private var moreMenu: some View {
         Menu {
             Toggle(isOn: $autoCatch) {
-                Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
+                Label(tr("الالتقاط التلقائي لروابط الملفات", "Auto-catch file links"), systemImage: "wand.and.sparkles")
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
+                if !StreamingHostBlocklist.isBlocked(url) {
                 Button {
                     browser.catchLink(url)
                 } label: {
-                    Label(tr("تنزيل رابط هذه الصفحة", "Download this page's link"), systemImage: "arrow.down.doc")
+                    Label(tr("حفظ رابط هذه الصفحة", "Save this page's link"), systemImage: "square.and.arrow.down")
+                }
                 }
                 Button {
                     showMedia = true
@@ -228,7 +230,7 @@ struct BrowserView: View {
             Button {
                 openDownloads()
             } label: {
-                Label(tr("عرض التنزيلات", "Show downloads"), systemImage: "arrow.down.circle")
+                Label(tr("عرض الملفات", "Show files"), systemImage: "folder")
             }
             Divider()
             Button(role: .destructive) {
@@ -322,9 +324,9 @@ private struct StartPageView: View {
                         .foregroundStyle(.teal)
                         .frame(width: 92, height: 92)
                         .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
-                    Text(tr("متصفح تنزيل", "Tanzeel Browser"))
+                    Text(tr("متصفح Tanzeel Files", "Tanzeel Files Browser"))
                         .font(.title2.bold())
-                    Text(tr("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.", "Open any site — every file you tap downloads automatically in the background."))
+                    Text(tr("افتح موقعاً واضغط رابط ملف — مثل مستند أو أرشيف — ليُحفظ في تطبيق الملفات.", "Open a site and tap a file link — a document or archive, for example — to save it in the Files app."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -336,8 +338,8 @@ private struct StartPageView: View {
                     Image(systemName: autoCatch ? "wand.and.sparkles" : "hand.raised")
                         .foregroundStyle(autoCatch ? Color.teal : Color.orange)
                     Text(autoCatch
-                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات اللي بتضغطها تنضاف للتنزيلات فوراً.", "Auto-catch is on — file links you tap go straight to your downloads.")
-                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».", "Auto-catch is off — long-press any link and choose “Download with Tanzeel”."))
+                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات التي تضغطها تُحفظ فوراً.", "Auto-catch is on — file links you tap are saved right away.")
+                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على رابط ملف واختر «حفظ في Tanzeel».", "Auto-catch is off — long-press a file link and choose “Save to Tanzeel”."))
                         .font(.footnote)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -469,7 +471,7 @@ struct CaughtMediaSheet: View {
                     Button(tr("إغلاق", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("تنزيل الكل", "Download all")) {
+                    Button(tr("حفظ الكل", "Save all")) {
                         browser.catchAllFoundMedia()
                         dismiss()
                     }

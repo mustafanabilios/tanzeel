@@ -567,7 +567,7 @@ struct MagneticCatchHero: View {
                 }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(t("التنزيلات", "Downloads"))
+                Text(t("الملفات", "Files"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                 ZStack(alignment: .leading) {
