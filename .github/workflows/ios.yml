@@ -123,7 +123,20 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
           mkdir -p ~/.private_keys
-          printf '%s\n' "$ASC_PRIVATE_KEY" > ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8
+          python3 - <<'PY'
+          import os,re,pathlib
+          k=os.environ["ASC_PRIVATE_KEY"]
+          s=k.replace("\r\n","\n").replace("\r","\n").replace("\\n","\n").strip()
+          m=re.search(r"-----BEGIN ([A-Z ]*PRIVATE KEY)-----(.*)-----END \1-----", s, re.S)
+          if not m:
+              raise SystemExit("ASC_PRIVATE_KEY is not a PEM private key")
+          label=m.group(1)
+          body=re.sub(r"\s+","",m.group(2))
+          lines=[body[i:i+64] for i in range(0,len(body),64)]
+          path=pathlib.Path.home()/".private_keys"/("AuthKey_%s.p8"%os.environ["ASC_KEY_ID"])
+          path.write_text("-----BEGIN %s-----\n"%label+"\n".join(lines)+"\n-----END %s-----\n"%label)
+          print("wrote", path.name, "bytes", path.stat().st_size)
+          PY
           xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           rm -f ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8
       - name: Keep logs on failure
