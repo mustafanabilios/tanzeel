@@ -1,0 +1,136 @@
+name: ios-testflight
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "CFBundleVersion (must be higher than any uploaded build)"
+        default: "11"
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      TEAM_ID: 6725Y7P8X6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Import signing certificate and profiles
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.PROFILE_B64 }}
+          PROFILE_WIDGETS_B64: ${{ secrets.PROFILE_WIDGETS_B64 }}
+          PROFILE_SHARE_B64: ${{ secrets.PROFILE_SHARE_B64 }}
+        run: |
+          KC="$RUNNER_TEMP/tanzeel.keychain-db"; KCP=$(uuidgen)
+          echo "$DIST_P12_B64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          security import "$RUNNER_TEMP/dist.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCP" "$KC"
+          security list-keychains -d user -s "$KC" login.keychain-db
+          security find-identity -v -p codesigning "$KC"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          install_profile() {
+            local b64="$1" dest="$2"
+            echo "$b64" | base64 --decode > "$dest"
+            UUID=$(security cms -D -i "$dest" | plutil -extract UUID raw -o - -)
+            NAME=$(security cms -D -i "$dest" | plutil -extract Name raw -o - -)
+            cp "$dest" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+            cp "$dest" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$UUID.mobileprovision"
+            echo "installed $NAME $UUID"
+          }
+          install_profile "$PROFILE_B64" "$RUNNER_TEMP/app.mobileprovision"
+          install_profile "$PROFILE_WIDGETS_B64" "$RUNNER_TEMP/widgets.mobileprovision"
+          install_profile "$PROFILE_SHARE_B64" "$RUNNER_TEMP/share.mobileprovision"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+      - name: Set manual signing and build number
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("Tanzeel.xcodeproj/project.pbxproj")
+          t=p.read_text()
+          def specifier_for(block):
+              if "com.mustafanabil.tanzeel.widgets;" in block: return "TanzeelWidgets_gha"
+              if "com.mustafanabil.tanzeel.share;" in block: return "TanzeelShare_gha"
+              if "com.mustafanabil.tanzeel;" in block: return "Tanzeel_gha"
+              return None
+          out=[]; i=0
+          while True:
+              a=t.find("buildSettings = {", i)
+              if a<0:
+                  out.append(t[i:]); break
+              b=t.find("};", a)
+              if b<0:
+                  out.append(t[i:]); break
+              block=t[a:b]
+              spec=specifier_for(block)
+              if spec:
+                  block=block.replace("CODE_SIGN_STYLE = Automatic;","CODE_SIGN_STYLE = Manual;")
+                  block=block.replace("DEVELOPMENT_TEAM = HVBAS84WPA;","DEVELOPMENT_TEAM = 6725Y7P8X6;")
+                  if "CODE_SIGN_IDENTITY" not in block:
+                      block=block.replace("CODE_SIGN_STYLE = Manual;","CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_IDENTITY = \"Apple Distribution\";")
+                  if "PROVISIONING_PROFILE_SPECIFIER" not in block:
+                      block=block.replace("CODE_SIGN_STYLE = Manual;", "CODE_SIGN_STYLE = Manual;\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = %s;" % spec)
+              out.append(t[i:a]); out.append(block)
+              i=b
+          p.write_text("".join(out))
+          print("signing patched")
+          PY
+          xcrun agvtool new-version -all "$BUILD_NUMBER"
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Tanzeel.xcarchive" \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=6725Y7P8X6 \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tee "$RUNNER_TEMP/archive.log" | tail -60
+          test -d "$RUNNER_TEMP/Tanzeel.xcarchive"
+      - name: Export IPA
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>6725Y7P8X6</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.mustafanabil.tanzeel</key><string>Tanzeel_gha</string>
+              <key>com.mustafanabil.tanzeel.widgets</key><string>TanzeelWidgets_gha</string>
+              <key>com.mustafanabil.tanzeel.share</key><string>TanzeelShare_gha</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tanzeel.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/export.plist" | tee "$RUNNER_TEMP/export.log" | tail -30
+          ls "$RUNNER_TEMP/export"
+      - name: Upload to TestFlight (no review submission)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.private_keys
+          printf '%s\n' "$ASC_PRIVATE_KEY" > ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8
+          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          rm -f ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8
+      - name: Keep logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
