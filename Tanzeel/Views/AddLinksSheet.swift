@@ -54,7 +54,7 @@ struct AddLinksSheet: View {
                 } footer: {
                     Text(detected.isEmpty
                          ? tr("ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر.", "Paste one or more links, one per line.")
-                         : tr("تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للحفظ.", "\(detected.count) \(detected.count == 1 ? "link" : "links") ready to save."))
+                         : tr("تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للتنزيل.", "\(detected.count) \(detected.count == 1 ? "link" : "links") ready to download."))
                 }
 
                 if detected.count == 1 {
@@ -98,7 +98,7 @@ struct AddLinksSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(AmbientBackground())
-            .navigationTitle(tr("إضافة ملف", "Add file"))
+            .navigationTitle(tr("إضافة تنزيل", "Add download"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -108,7 +108,7 @@ struct AddLinksSheet: View {
                     Button {
                         startDownloads()
                     } label: {
-                        Label(tr("حفظ", "Save"), systemImage: "square.and.arrow.down")
+                        Label(tr("تنزيل", "Download"), systemImage: "arrow.down")
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.teal)

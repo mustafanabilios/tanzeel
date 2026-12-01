@@ -9,6 +9,7 @@ struct BrowserView: View {
 
     @AppStorage(AppSettings.Keys.autoCatch) private var autoCatch = true
     @State private var addressText = ""
+    @State private var showMedia = false
     @FocusState private var addressFocused: Bool
 
     private var browser: BrowserModel { BrowserModel.shared }
@@ -46,6 +47,9 @@ struct BrowserView: View {
         }
         .animation(.spring(duration: 0.35), value: browser.toast)
         .animation(.easeInOut(duration: 0.2), value: browser.isShowingStartPage)
+        .sheet(isPresented: $showMedia) {
+            CaughtMediaSheet()
+        }
         .onChange(of: browser.currentURL) { _, _ in
             if !addressFocused { addressText = displayText }
         }
@@ -94,6 +98,24 @@ struct BrowserView: View {
                         .buttonStyle(.glass)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
+                    if !browser.foundMedia.isEmpty {
+                        Button {
+                            showMedia = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.down.circle.fill")
+                                Text("\(browser.foundMedia.count)")
+                                    .monospacedDigit()
+                            }
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(height: 30)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(.teal)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityLabel(tr("الملفات المكتشفة في الصفحة", "Files found on this page"))
+                    }
+
                     moreMenu
                 }
             }
@@ -101,6 +123,7 @@ struct BrowserView: View {
             .padding(.vertical, 8)
         }
         .animation(.spring(duration: 0.3), value: addressFocused)
+        .animation(.spring(duration: 0.3), value: browser.foundMedia.isEmpty)
     }
 
     private var addressField: some View {
@@ -160,16 +183,19 @@ struct BrowserView: View {
     private var moreMenu: some View {
         Menu {
             Toggle(isOn: $autoCatch) {
-                Label(tr("الالتقاط التلقائي لروابط الملفات", "Auto-catch file links"), systemImage: "wand.and.sparkles")
+                Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
-                if LinkCatcher.looksLikeFile(url) {
-                    Button {
-                        browser.catchLink(url)
-                    } label: {
-                        Label(tr("حفظ هذا الملف", "Save this file"), systemImage: "square.and.arrow.down")
-                    }
+                Button {
+                    browser.catchLink(url)
+                } label: {
+                    Label(tr("تنزيل رابط هذه الصفحة", "Download this page's link"), systemImage: "arrow.down.doc")
+                }
+                Button {
+                    showMedia = true
+                } label: {
+                    Label(tr("الملفات المكتشفة (\(browser.foundMedia.count))", "Files found (\(browser.foundMedia.count))"), systemImage: "list.bullet.rectangle")
                 }
                 Divider()
                 ShareLink(item: url) {
@@ -202,7 +228,7 @@ struct BrowserView: View {
             Button {
                 openDownloads()
             } label: {
-                Label(tr("عرض الملفات", "Show files"), systemImage: "folder")
+                Label(tr("عرض التنزيلات", "Show downloads"), systemImage: "arrow.down.circle")
             }
             Divider()
             Button(role: .destructive) {
@@ -296,9 +322,9 @@ private struct StartPageView: View {
                         .foregroundStyle(.teal)
                         .frame(width: 92, height: 92)
                         .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
-                    Text(tr("متصفح Tanzeel", "Tanzeel Browser"))
+                    Text(tr("متصفح تنزيل", "Tanzeel Browser"))
                         .font(.title2.bold())
-                    Text(tr("افتح موقعاً واضغط رابط ملف مباشر — مثل مستند أو أرشيف — ليُحفظ في تطبيق الملفات.", "Open a site and tap a direct file link — a document or archive, for example — to save it in the Files app."))
+                    Text(tr("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.", "Open any site — every file you tap downloads automatically in the background."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -310,8 +336,8 @@ private struct StartPageView: View {
                     Image(systemName: autoCatch ? "wand.and.sparkles" : "hand.raised")
                         .foregroundStyle(autoCatch ? Color.teal : Color.orange)
                     Text(autoCatch
-                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات المباشرة التي تضغطها تُحفظ فوراً.", "Auto-catch is on — direct file links you tap are saved right away.")
-                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على رابط ملف واختر «حفظ في Tanzeel».", "Auto-catch is off — long-press a file link and choose “Save to Tanzeel”."))
+                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات اللي بتضغطها تنضاف للتنزيلات فوراً.", "Auto-catch is on — file links you tap go straight to your downloads.")
+                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».", "Auto-catch is off — long-press any link and choose “Download with Tanzeel”."))
                         .font(.footnote)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -382,3 +408,75 @@ private struct StartPageView: View {
 }
 
 // MARK: - Caught media sheet
+
+struct CaughtMediaSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private var browser: BrowserModel { BrowserModel.shared }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if browser.foundMedia.isEmpty {
+                    ContentUnavailableView(tr("لا توجد ملفات مكتشفة", "No files found"),
+                                           systemImage: "magnifyingglass",
+                                           description: Text(tr("شغّل الفيديو في الصفحة أو انتظر تحميلها، وسيظهر هنا تلقائياً.", "Play the video on the page or wait for it to load — it will show up here automatically.")))
+                        .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        ForEach(browser.foundMedia) { media in
+                            HStack(spacing: 12) {
+                                FileIconView(fileName: media.fileName, tint: .teal)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(media.fileName)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Text("\(media.kindTitle) • \(media.url.host ?? "")")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Button {
+                                    browser.catchLink(media.url)
+                                } label: {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 15, weight: .bold))
+                                        .frame(width: 26, height: 26)
+                                }
+                                .buttonStyle(.glassProminent)
+                                .buttonBorderShape(.circle)
+                                .tint(.teal)
+                            }
+                            .contextMenu {
+                                Button {
+                                    UIPasteboard.general.url = media.url
+                                } label: {
+                                    Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
+                                }
+                            }
+                        }
+                    } footer: {
+                        Text(tr("الفيديوهات اللي بتشتغل كبث مباشر (HLS/blob) ما بتظهر هنا لأنها مش ملف واحد.", "Videos that play as live streams (HLS/blob) don't appear here because they aren't a single file."))
+                    }
+                }
+            }
+            .navigationTitle(tr("ملفات الصفحة", "Page files"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("إغلاق", "Close")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("تنزيل الكل", "Download all")) {
+                        browser.catchAllFoundMedia()
+                        dismiss()
+                    }
+                    .disabled(browser.foundMedia.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

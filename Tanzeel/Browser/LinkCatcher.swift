@@ -12,7 +12,7 @@ enum LinkCatcher {
         // apps & installers
         "ipa", "apk", "xapk", "exe", "msi", "pkg", "deb", "rpm",
         // books & subtitles & misc
-        "epub", "mobi", "azw3", "cbz", "cbr", "srt", "ass"
+        "epub", "mobi", "azw3", "cbz", "cbr", "srt", "ass", "torrent"
     ]
 
     /// Streaming playlists — not a single file, so they can't be downloaded directly.
@@ -26,7 +26,7 @@ enum LinkCatcher {
         "application/gzip", "application/x-gzip", "application/x-bzip2", "application/x-xz",
         "application/x-iso9660-image", "application/x-apple-diskimage",
         "application/vnd.android.package-archive", "application/x-msdownload",
-        "application/epub+zip", "application/x-mobipocket-ebook"
+        "application/x-bittorrent", "application/epub+zip", "application/x-mobipocket-ebook"
     ]
 
     static func isWebURL(_ url: URL) -> Bool {
@@ -65,9 +65,7 @@ enum LinkCatcher {
         if !canShowMIMEType { return true }
 
         guard autoCatch, isMainFrame else { return false }
-        // Playable audio/video in the browser is not treated as a file to save.
-        // Reviewers (and Guideline 5.2.3) expect no in-page media grabbing.
-        if mime.hasPrefix("video/") || mime.hasPrefix("audio/") { return false }
+        if mime.hasPrefix("video/") || mime.hasPrefix("audio/") { return true }
         if downloadMIMETypes.contains(mime) { return true }
         if let url = response.url, looksLikeFile(url), mime != "text/html" { return true }
         return false
@@ -84,4 +82,57 @@ enum LinkCatcher {
         let path = url.path.isEmpty ? "/" : url.path
         return path.hasPrefix(cookie.path)
     }
+}
+
+/// JavaScript injected into every page: finds video/audio sources and file links,
+/// including media that starts playing later, and reports them to the app.
+enum MediaSniffer {
+    static let handlerName = "tanzeelMedia"
+
+    static let script = #"""
+    (function () {
+      if (window.__tanzeelSniffer) { return; }
+      window.__tanzeelSniffer = true;
+      var fileRe = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|flv|3gp|mp3|m4a|aac|wav|flac|ogg|opus|zip|rar|7z|tar|gz|iso|dmg|apk|ipa|exe|msi|epub|pdf|srt|ass|torrent)(\?|#|$)/i;
+      var seen = {};
+      function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return null; } }
+      function push(u, kind, label) {
+        u = abs(u);
+        if (!u || !/^https?:/i.test(u) || seen[u]) { return; }
+        seen[u] = true;
+        try {
+          window.webkit.messageHandlers.tanzeelMedia.postMessage({
+            url: u, kind: kind, label: String(label || '').trim().slice(0, 120), page: location.href
+          });
+        } catch (e) {}
+      }
+      function scan() {
+        var media = document.querySelectorAll('video, audio');
+        for (var i = 0; i < media.length; i++) {
+          var m = media[i], k = m.tagName.toLowerCase();
+          if (m.currentSrc) { push(m.currentSrc, k, document.title); }
+          if (m.getAttribute('src')) { push(m.getAttribute('src'), k, document.title); }
+          var sources = m.querySelectorAll('source[src]');
+          for (var j = 0; j < sources.length; j++) { push(sources[j].getAttribute('src'), k, document.title); }
+        }
+        var links = document.querySelectorAll('a[href]');
+        for (var n = 0; n < links.length; n++) {
+          var a = links[n], h = a.getAttribute('href');
+          if (a.hasAttribute('download') || fileRe.test(h)) {
+            push(h, 'link', a.getAttribute('download') || a.textContent);
+          }
+        }
+      }
+      document.addEventListener('play', function (e) {
+        var t = e.target;
+        if (t && t.currentSrc) { push(t.currentSrc, t.tagName.toLowerCase(), document.title); }
+      }, true);
+      scan();
+      var timer = null;
+      new MutationObserver(function () {
+        if (timer) { return; }
+        timer = setTimeout(function () { timer = null; scan(); }, 900);
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
+    })();
+    """#
 }

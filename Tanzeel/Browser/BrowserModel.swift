@@ -3,6 +3,24 @@ import Observation
 import UIKit
 import WebKit
 
+/// A file/video found on the current page by the media sniffer.
+struct CaughtMedia: Identifiable, Hashable {
+    var id: String { url.absoluteString }
+    let url: URL
+    let kind: String
+    let label: String
+
+    var fileName: String { FileNamer.initialName(for: url) }
+
+    var kindTitle: String {
+        switch kind {
+        case "video": return tr("فيديو", "Video")
+        case "audio": return tr("صوت", "Audio")
+        default: return tr("ملف", "File")
+        }
+    }
+}
+
 struct BrowserToast: Identifiable, Equatable {
     let id = UUID()
     let title: String
@@ -29,6 +47,7 @@ final class BrowserModel {
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var isShowingStartPage = true
+    private(set) var foundMedia: [CaughtMedia] = []
     private(set) var history: [HistoryEntry] = []
     var toast: BrowserToast?
 
@@ -43,7 +62,14 @@ final class BrowserModel {
     private init() {
         let coordinator = BrowserCoordinator()
 
+        let contentController = WKUserContentController()
+        contentController.addUserScript(WKUserScript(source: MediaSniffer.script,
+                                                     injectionTime: .atDocumentEnd,
+                                                     forMainFrameOnly: false))
+        contentController.add(WeakScriptHandler(coordinator), name: MediaSniffer.handlerName)
+
         let configuration = WKWebViewConfiguration()
+        configuration.userContentController = contentController
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
 
@@ -126,7 +152,7 @@ final class BrowserModel {
     /// Hands a link to the background downloader, carrying the site's session with it.
     func catchLink(_ url: URL, suggestedName: String? = nil, referer: URL? = nil) {
         guard LinkCatcher.isDownloadable(url) else {
-            showToast(tr("لا يمكن حفظ هذا الرابط كملف", "This link can't be saved as a file"),
+            showToast(tr("لا يمكن تنزيل هذا الرابط مباشرة", "This link can't be downloaded directly"),
                       message: tr("يبدو أنه بث مباشر وليس ملفاً واحداً", "It looks like a live stream, not a single file"),
                       isError: true)
             return
@@ -137,11 +163,16 @@ final class BrowserModel {
             let added = DownloadManager.shared.add(urls: [url], customName: suggestedName, headers: headers)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(added > 0 ? .success : .warning)
-            self.showToast(added > 0 ? tr("أُضيف إلى ملفاتك", "Added to your files") : tr("موجود في القائمة مسبقاً", "Already in your list"),
+            self.showToast(added > 0 ? tr("أُضيف إلى التنزيلات", "Added to downloads") : tr("موجود في التنزيلات مسبقاً", "Already in your downloads"),
                            message: suggestedName ?? FileNamer.initialName(for: url),
                            isError: false)
         }
     }
+
+    func catchAllFoundMedia() {
+        for media in foundMedia { catchLink(media.url) }
+    }
+
     func showToast(_ title: String, message: String, isError: Bool) {
         toast = BrowserToast(title: title, message: message, isError: isError)
     }
@@ -175,6 +206,7 @@ final class BrowserModel {
 
     func didCommitNavigation() {
         lastCommittedURL = webView.url
+        foundMedia = []
         refreshState()
     }
 
@@ -198,6 +230,20 @@ final class BrowserModel {
         if nsError.domain == "WebKitErrorDomain" && (nsError.code == 102 || nsError.code == 204) { return }
         showToast(tr("تعذّر فتح الصفحة", "Couldn't open the page"), message: nsError.localizedDescription, isError: true)
     }
+
+    func receiveMedia(_ body: Any) {
+        guard let dict = body as? [String: Any],
+              let string = dict["url"] as? String,
+              let url = URL(string: string),
+              LinkCatcher.isDownloadable(url),
+              !foundMedia.contains(where: { $0.url == url }),
+              foundMedia.count < 150 else { return }
+        let media = CaughtMedia(url: url,
+                                kind: dict["kind"] as? String ?? "link",
+                                label: dict["label"] as? String ?? "")
+        foundMedia.append(media)
+    }
+
     // MARK: - Private
 
     private func observeWebView() {
@@ -233,7 +279,7 @@ final class BrowserModel {
 // MARK: - WebKit delegates
 
 @MainActor
-final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     weak var model: BrowserModel?
 
     // Before loading: magnet links, other apps' links, <a download>, and file-looking links.
@@ -327,7 +373,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                 guard let link, LinkCatcher.isDownloadable(link) else {
                     return UIMenu(title: "", children: suggested)
                 }
-                let download = UIAction(title: tr("حفظ في Tanzeel", "Save to Tanzeel"),
+                let download = UIAction(title: tr("تنزيل بواسطة تنزيل", "Download with Tanzeel"),
                                         image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
                     MainActor.assumeIsolated {
                         self?.model?.catchLink(link, referer: referer)
@@ -337,5 +383,24 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                 return UIMenu(title: "", children: children)
             }
         }
+    }
+
+    // Media sniffer messages.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        model?.receiveMedia(message.body)
+    }
+}
+
+/// Breaks the WKUserContentController → handler retain cycle.
+@MainActor
+final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
     }
 }

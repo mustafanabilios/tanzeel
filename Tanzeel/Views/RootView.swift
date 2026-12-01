@@ -12,7 +12,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab(tr("الملفات", "Files"), systemImage: "folder", value: AppTab.downloads) {
+            Tab(tr("التنزيلات", "Downloads"), systemImage: "arrow.down.circle", value: AppTab.downloads) {
                 ContentView()
             }
             .badge(manager.snapshot.activeCount)
