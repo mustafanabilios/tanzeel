@@ -44,12 +44,12 @@ struct SettingsView: View {
                         Label(tr("السماح ببيانات الجوال", "Allow cellular data"), systemImage: "antenna.radiowaves.left.and.right")
                     }
                     Stepper(value: $maxConnections, in: 1...8) {
-                        Label(tr("تنزيلات متزامنة لكل موقع: \(maxConnections)", "Simultaneous downloads per site: \(maxConnections)"), systemImage: "arrow.down.to.line.compact")
+                        Label(tr("عمليات متزامنة لكل موقع: \(maxConnections)", "Simultaneous transfers per site: \(maxConnections)"), systemImage: "arrow.down.to.line.compact")
                     }
                 } header: {
                     Text(tr("الشبكة", "Network"))
                 } footer: {
-                    Text(tr("عدد التنزيلات المتزامنة يُطبَّق عند فتح التطبيق في المرة القادمة.", "The simultaneous downloads limit applies the next time the app opens."))
+                    Text(tr("حد العمليات المتزامنة يُطبَّق عند فتح التطبيق في المرة القادمة.", "The simultaneous transfers limit applies the next time the app opens."))
                 }
 
                 Section {
@@ -66,7 +66,7 @@ struct SettingsView: View {
                     }
 
                     Toggle(isOn: $notifications) {
-                        Label(tr("إشعار عند اكتمال التنزيل", "Notify when a download finishes"), systemImage: "bell.badge")
+                        Label(tr("إشعار عند اكتمال الملف", "Notify when a file finishes"), systemImage: "bell.badge")
                     }
 
                     if !activitiesAllowed {
@@ -77,12 +77,12 @@ struct SettingsView: View {
                 } header: {
                     Text(tr("الخلفية والإشعارات", "Background & notifications"))
                 } footer: {
-                    Text(tr("التحميل نفسه يستمر في الخلفية دائماً حتى ينتهي الملف — حتى لو أغلق النظام التطبيق. خيار «تحديث مباشر في الخلفية» يستخدم ميزة iOS 26 لإبقاء التطبيق نشطاً حتى تتحدث نسبة التقدم والسرعة والوقت المتبقي في النشاط المباشر لحظة بلحظة.", "Downloads always keep running in the background until the file is complete — even if iOS closes the app. “Live updates in background” uses an iOS 26 feature to keep the app active so progress, speed and time left update live in the Live Activity."))
+                    Text(tr("نقل الملف نفسه يستمر في الخلفية دائماً حتى ينتهي — حتى لو أغلق النظام التطبيق. خيار «تحديث مباشر في الخلفية» يستخدم ميزة iOS 26 لإبقاء التطبيق نشطاً حتى تتحدث نسبة التقدم والسرعة والوقت المتبقي في النشاط المباشر لحظة بلحظة.", "The transfer itself keeps running in the background until the file is complete — even if iOS closes the app. “Live updates in background” uses an iOS 26 feature to keep the app active so progress, speed and time left update live in the Live Activity."))
                 }
 
                 Section {
                     Toggle(isOn: $autoCatch) {
-                        Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
+                        Label(tr("الالتقاط التلقائي لروابط الملفات", "Auto-catch file links"), systemImage: "wand.and.sparkles")
                     }
                     Button(role: .destructive) {
                         BrowserModel.shared.clearWebsiteData()
@@ -92,7 +92,7 @@ struct SettingsView: View {
                 } header: {
                     Text(tr("المتصفح", "Browser"))
                 } footer: {
-                    Text(tr("لما يكون مفعّل، أي رابط ملف بتضغط زر تحميله في المتصفح بينضاف للتنزيلات فوراً، ومعه الكوكيز تبعت الموقع عشان الروابط اللي بتحتاج تسجيل دخول تشتغل.", "When on, any file link you tap “download” on in the browser goes straight to your downloads — along with the site's cookies, so links that need a sign-in still work."))
+                    Text(tr("لما يكون مفعّل، أي رابط ملف مباشر تضغطه في المتصفح ينضاف إلى ملفاتك فوراً، ومعه كوكيز الموقع حتى تعمل الروابط التي تحتاج تسجيل دخول.", "When on, a direct file link you tap in the browser is saved to your files — along with the site's cookies, so links that need a sign-in still work."))
                 }
 
                 Section {
@@ -101,7 +101,7 @@ struct SettingsView: View {
                     Button {
                         FilesAppOpener.openDownloadsFolder()
                     } label: {
-                        Label(tr("فتح مجلد تنزيل في تطبيق الملفات", "Open the Tanzeel folder in Files"), systemImage: "folder")
+                        Label(tr("فتح مجلد Tanzeel في تطبيق الملفات", "Open the Tanzeel folder in Files"), systemImage: "folder")
                     }
                 } header: {
                     Text(tr("التخزين", "Storage"))
@@ -110,10 +110,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Link(destination: URL(string: "https://tanzeel-site-frx5.freemilk.app/privacy.html")!) {
+                    Link(destination: URL(string: "https://tanzeelapp.surge.sh/privacy.html")!) {
                         Label(tr("سياسة الخصوصية", "Privacy Policy"), systemImage: "hand.raised")
                     }
-                    Link(destination: URL(string: "https://tanzeel-site-frx5.freemilk.app/support.html")!) {
+                    Link(destination: URL(string: "https://tanzeelapp.surge.sh/support.html")!) {
                         Label(tr("الدعم والمساعدة", "Support"), systemImage: "questionmark.circle")
                     }
                     Link(destination: URL(string: "mailto:mustafanabil@outlook.com")!) {
@@ -129,8 +129,8 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("نصائح", "Tips"))
                             .font(.headline)
-                        Text(tr("• يمكنك مشاركة أي رابط من Safari أو Telegram إلى «تنزيل» عبر قائمة المشاركة.", "• Share any link from Safari or Telegram to Tanzeel using the share sheet."))
-                        Text(tr("• لا تسحب التطبيق من قائمة التطبيقات المفتوحة أثناء التحميل؛ iOS يوقف التنزيلات عند الإغلاق القسري، وتستكمل تلقائياً من حيث توقفت عند فتحه مرة أخرى.", "• Don't swipe the app away from the app switcher while downloading — iOS stops downloads on force-quit. They resume automatically from where they stopped when you reopen it."))
+                        Text(tr("• يمكنك مشاركة رابط ملف مباشر من Safari أو Telegram إلى Tanzeel عبر قائمة المشاركة.", "• Share a direct file link from Safari or Telegram to Tanzeel using the share sheet."))
+                        Text(tr("• لا تسحب التطبيق من قائمة التطبيقات المفتوحة أثناء نقل ملف؛ iOS يوقف النقل عند الإغلاق القسري، ويستكمل تلقائياً من حيث توقف عند فتحه مرة أخرى.", "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app."))
                         Text(tr("• رابط سريع للاختصارات: tanzeel://add?url=LINK", "• Shortcuts link: tanzeel://add?url=LINK"))
                             .textSelection(.enabled)
                     }

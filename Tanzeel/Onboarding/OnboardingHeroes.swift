@@ -8,7 +8,7 @@ struct OrbHero: View {
     let accent: Color
     let active: Bool
 
-    private static let files = ["film.fill", "music.note", "doc.fill", "archivebox.fill", "photo.fill"]
+    private static let files = ["folder.fill", "doc.fill", "archivebox.fill", "doc.richtext.fill", "tablecells.fill"]
     private static let tilt = -0.32 // radians, plane of the orbit
 
     var body: some View {
@@ -227,7 +227,7 @@ struct LiveActivityHero: View {
                     .foregroundStyle(accent)
                     .symbolEffect(.pulse, options: .repeating)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Holiday-video.mp4")
+                    Text("Project-notes.pdf")
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
                     Text(TanzeelFormat.speed(speed * 1_048_576))
@@ -259,7 +259,7 @@ struct LiveActivityHero: View {
                         .foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Holiday-video.mp4")
+                    Text("Project-notes.pdf")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Text(t("الملف ٣ من ٥", "File 3 of 5"))
@@ -334,8 +334,8 @@ private struct CatchFrame {
     var trayBump: Double = 1
 }
 
-/// A mini browser: a finger taps a video, a magnetic pulse grabs it, the file
-/// flies along an arc into the downloads tray and starts downloading.
+/// A mini browser: a finger taps a document link, a pulse grabs it, the file
+/// flies along an arc into the files tray and is saved.
 struct MagneticCatchHero: View {
     let accent: Color
     let lang: String
@@ -474,8 +474,8 @@ struct MagneticCatchHero: View {
             }
 
             HStack(spacing: 5) {
-                Image(systemName: "film.fill")
-                Text("MP4")
+                Image(systemName: "doc.fill")
+                Text("PDF")
             }
             .font(.caption.weight(.bold))
             .foregroundStyle(.white)
@@ -509,16 +509,16 @@ struct MagneticCatchHero: View {
                     .fill(LinearGradient(colors: [Color(red: 0.12, green: 0.3, blue: 0.4),
                                                   Color(red: 0.05, green: 0.12, blue: 0.2)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "play.circle.fill")
+                Image(systemName: "doc.richtext.fill")
                     .font(.system(size: 42))
                     .foregroundStyle(.white.opacity(0.92))
                     .scaleEffect(1 + 0.12 * f.glow)
                 VStack {
                     Spacer()
                     HStack {
-                        Text("Holiday-video.mp4").font(.caption2.weight(.semibold))
+                        Text("Project-notes.pdf").font(.caption2.weight(.semibold))
                         Spacer()
-                        Text("HD").font(.caption2.weight(.heavy))
+                        Text("PDF").font(.caption2.weight(.heavy))
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(Capsule().fill(Color.white.opacity(0.2)))
                     }
@@ -567,7 +567,7 @@ struct MagneticCatchHero: View {
                 }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(t("التنزيلات", "Downloads"))
+                Text(t("الملفات", "Files"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                 ZStack(alignment: .leading) {
@@ -576,7 +576,7 @@ struct MagneticCatchHero: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .opacity(1 - f.delivered)
                     HStack(spacing: 6) {
-                        Text("Holiday-video.mp4")
+                        Text("Project-notes.pdf")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.white.opacity(0.85))
                         GeometryReader { geo in
