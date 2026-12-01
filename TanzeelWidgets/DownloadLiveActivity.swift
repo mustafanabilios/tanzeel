@@ -6,7 +6,7 @@ struct DownloadLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
             LockScreenDownloadView(state: context.state, isStale: context.isStale)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, context.state.direction)
                 .activitySystemActionForegroundColor(.teal)
                 .widgetURL(URL(string: "tanzeel://open"))
         } dynamicIsland: { context in
@@ -38,7 +38,7 @@ struct DownloadLiveActivity: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.center) {
-                    Text(state.currentFileName.isEmpty ? "تنزيل" : state.currentFileName)
+                    Text(state.currentFileName.isEmpty ? state.t("تنزيل", "Download") : state.currentFileName)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -55,7 +55,7 @@ struct DownloadLiveActivity: Widget {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     }
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, state.direction)
                     .padding(.horizontal, 6)
                     .padding(.top, 4)
                 }
@@ -126,7 +126,7 @@ struct LockScreenDownloadView: View {
             .foregroundStyle(.secondary)
 
             if isStale && state.isRunning {
-                Label("يستمر التنزيل في الخلفية — افتح التطبيق لتحديث العداد", systemImage: "arrow.triangle.2.circlepath")
+                Label(state.t("يستمر التنزيل في الخلفية — افتح التطبيق لتحديث العداد", "Still downloading in the background — open the app to refresh"), systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -146,6 +146,12 @@ struct LockScreenDownloadView: View {
 
 extension DownloadActivityAttributes.ContentState {
     var isRunning: Bool { phase == .downloading || phase == .waiting }
+
+    func t(_ arabic: String, _ english: String) -> String {
+        L10n.text(arabic, english, lang: language)
+    }
+
+    var direction: LayoutDirection { L10n.direction(for: language) }
 
     var displayFraction: Double {
         phase == .finished ? 1 : fractionCompleted
@@ -174,26 +180,31 @@ extension DownloadActivityAttributes.ContentState {
     var headline: String {
         switch phase {
         case .downloading, .waiting:
-            return activeCount > 1 ? "تنزيل \(activeCount) ملفات" : "جارٍ التنزيل"
-        case .paused: return "التنزيل متوقف مؤقتاً"
-        case .finished: return totalCount > 1 ? "اكتمل تنزيل \(completedCount) ملفات" : "اكتمل التنزيل"
-        case .failed: return "تعذّر إكمال التنزيل"
+            return activeCount > 1
+                ? t("تنزيل \(activeCount) ملفات", "Downloading \(activeCount) files")
+                : t("جارٍ التنزيل", "Downloading")
+        case .paused: return t("التنزيل متوقف مؤقتاً", "Download paused")
+        case .finished:
+            return totalCount > 1
+                ? t("اكتمل تنزيل \(completedCount) ملفات", "\(completedCount) files downloaded")
+                : t("اكتمل التنزيل", "Download complete")
+        case .failed: return t("تعذّر إكمال التنزيل", "Download couldn't finish")
         }
     }
 
     func speedText(isStale: Bool) -> String {
         switch phase {
-        case .downloading: return isStale ? "في الخلفية" : TanzeelFormat.speed(bytesPerSecond)
-        case .waiting: return "بانتظار الشبكة"
-        case .paused: return "متوقف"
-        case .finished: return "مكتمل"
-        case .failed: return "فشل"
+        case .downloading: return isStale ? t("في الخلفية", "In background") : TanzeelFormat.speed(bytesPerSecond)
+        case .waiting: return t("بانتظار الشبكة", "Waiting for network")
+        case .paused: return t("متوقف", "Paused")
+        case .finished: return t("مكتمل", "Complete")
+        case .failed: return t("فشل", "Failed")
         }
     }
 
     func etaText(isStale: Bool) -> String {
         guard phase == .downloading, !isStale else { return "—" }
-        return "متبقٍ " + TanzeelFormat.duration(secondsRemaining)
+        return TanzeelFormat.remaining(secondsRemaining, lang: language)
     }
 
     var sizeText: String {

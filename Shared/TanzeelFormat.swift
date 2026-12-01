@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// Formatting helpers used by the app and the Live Activity.
-/// Latin digits + short units so the numbers stay readable in an RTL layout.
+/// Latin digits + short units so the numbers stay readable in both RTL and LTR layouts.
 enum TanzeelFormat {
     static func bytes(_ value: Int64) -> String {
         guard value >= 0 else { return "—" }
@@ -23,16 +23,26 @@ enum TanzeelFormat {
         return bytes(Int64(bytesPerSecond)) + "/s"
     }
 
-    static func duration(_ seconds: Double?) -> String {
+    /// "2 h 5 m" / "2 س 5 د". Pass `lang` explicitly from places that don't share the app's
+    /// language setting (the Live Activity); otherwise the app language is used.
+    static func duration(_ seconds: Double?, lang: String = L10n.current) -> String {
         guard let seconds, seconds.isFinite, seconds >= 0 else { return "—" }
+        let ar = lang == "ar"
+        let h = ar ? "س" : "h", m = ar ? "د" : "m", s = ar ? "ث" : "s"
         let total = Int(seconds.rounded())
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
-        if hours > 99 { return "+99 س" }
-        if hours > 0 { return "\(hours) س \(minutes) د" }
-        if minutes > 0 { return "\(minutes) د \(secs) ث" }
-        return "\(secs) ث"
+        if hours > 99 { return "+99 \(h)" }
+        if hours > 0 { return "\(hours) \(h) \(minutes) \(m)" }
+        if minutes > 0 { return "\(minutes) \(m) \(secs) \(s)" }
+        return "\(secs) \(s)"
+    }
+
+    /// "متبقٍ 3 د" / "3 m left".
+    static func remaining(_ seconds: Double?, lang: String = L10n.current) -> String {
+        let value = duration(seconds, lang: lang)
+        return lang == "ar" ? "متبقٍ " + value : value + " left"
     }
 
     static func percent(_ fraction: Double) -> String {

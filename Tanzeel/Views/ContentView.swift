@@ -16,9 +16,9 @@ struct ContentView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .all: return "الكل"
-            case .active: return "قيد التنزيل"
-            case .done: return "المكتملة"
+            case .all: return tr("الكل", "All")
+            case .active: return tr("قيد التنزيل", "In progress")
+            case .done: return tr("المكتملة", "Completed")
             }
         }
     }
@@ -44,7 +44,7 @@ struct ContentView: View {
 
                 addButton
             }
-            .navigationTitle("تنزيل")
+            .navigationTitle(tr("تنزيل", "Download"))
             .toolbar { toolbarContent }
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
@@ -54,24 +54,24 @@ struct ContentView: View {
             }
             .quickLookPreview($previewURL)
             .confirmationDialog(
-                "حذف التنزيل",
+                tr("حذف التنزيل", "Delete download"),
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 titleVisibility: .visible,
                 presenting: pendingDelete
             ) { item in
                 if item.state == .completed {
-                    Button("حذف الملف من الجهاز", role: .destructive) {
+                    Button(tr("حذف الملف من الجهاز", "Delete file from device"), role: .destructive) {
                         manager.remove(item.id, deleteFile: true)
                     }
-                    Button("إزالة من القائمة فقط") {
+                    Button(tr("إزالة من القائمة فقط", "Remove from list only")) {
                         manager.remove(item.id, deleteFile: false)
                     }
                 } else {
-                    Button("إلغاء التنزيل وحذفه", role: .destructive) {
+                    Button(tr("إلغاء التنزيل وحذفه", "Cancel and delete download"), role: .destructive) {
                         manager.remove(item.id, deleteFile: true)
                     }
                 }
-                Button("تراجع", role: .cancel) {}
+                Button(tr("تراجع", "Keep"), role: .cancel) {}
             } message: { item in
                 Text(item.fileName)
             }
@@ -88,7 +88,7 @@ struct ContentView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                Picker("التصنيف", selection: $filter) {
+                Picker(tr("التصنيف", "Filter"), selection: $filter) {
                     ForEach(Filter.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -113,7 +113,7 @@ struct ContentView: View {
                         Button(role: .destructive) {
                             pendingDelete = item
                         } label: {
-                            Label("حذف", systemImage: "trash")
+                            Label(tr("حذف", "Delete"), systemImage: "trash")
                         }
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -125,7 +125,7 @@ struct ContentView: View {
                 }
 
                 if visibleItems.isEmpty {
-                    Text(filter == .done ? "لا توجد ملفات مكتملة بعد" : "لا توجد تنزيلات جارية")
+                    Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد تنزيلات جارية", "No downloads in progress"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -149,7 +149,7 @@ struct ContentView: View {
         Button {
             showAdd = true
         } label: {
-            Label("إضافة رابط", systemImage: "plus")
+            Label(tr("إضافة رابط", "Add link"), systemImage: "plus")
                 .font(.headline)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
@@ -169,7 +169,7 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "gearshape")
             }
-            .accessibilityLabel("الإعدادات")
+            .accessibilityLabel(tr("الإعدادات", "Settings"))
         }
 
         ToolbarItem(placement: .topBarTrailing) {
@@ -177,26 +177,26 @@ struct ContentView: View {
                 Button {
                     FilesAppOpener.openDownloadsFolder()
                 } label: {
-                    Label("فتح المجلد في تطبيق الملفات", systemImage: "folder")
+                    Label(tr("فتح المجلد في تطبيق الملفات", "Open folder in Files"), systemImage: "folder")
                 }
                 Divider()
                 Button {
                     manager.resumeAll()
                 } label: {
-                    Label("استئناف الكل", systemImage: "play.fill")
+                    Label(tr("استئناف الكل", "Resume all"), systemImage: "play.fill")
                 }
                 .disabled(!manager.hasPausedOrFailed)
                 Button {
                     manager.pauseAll()
                 } label: {
-                    Label("إيقاف الكل مؤقتاً", systemImage: "pause.fill")
+                    Label(tr("إيقاف الكل مؤقتاً", "Pause all"), systemImage: "pause.fill")
                 }
                 .disabled(!manager.hasActive)
                 Divider()
                 Button(role: .destructive) {
                     manager.clearCompleted()
                 } label: {
-                    Label("مسح المكتملة من القائمة", systemImage: "checkmark.circle.badge.xmark")
+                    Label(tr("مسح المكتملة من القائمة", "Clear completed from list"), systemImage: "checkmark.circle.badge.xmark")
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -219,14 +219,14 @@ struct ContentView: View {
     private func leadingSwipe(for item: DownloadItem) -> some View {
         switch item.state {
         case .waiting, .downloading:
-            Button { manager.pause(item.id) } label: { Label("إيقاف", systemImage: "pause.fill") }
+            Button { manager.pause(item.id) } label: { Label(tr("إيقاف", "Pause"), systemImage: "pause.fill") }
                 .tint(.orange)
         case .paused, .failed:
-            Button { manager.resume(item.id) } label: { Label("استئناف", systemImage: "play.fill") }
+            Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
                 .tint(.green)
         case .completed:
             if let url = item.localURL {
-                ShareLink(item: url) { Label("مشاركة", systemImage: "square.and.arrow.up") }
+                ShareLink(item: url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
                     .tint(.blue)
             }
         }
@@ -235,23 +235,23 @@ struct ContentView: View {
     @ViewBuilder
     private func contextMenu(for item: DownloadItem) -> some View {
         if item.state == .completed, let url = item.localURL {
-            Button { previewURL = url } label: { Label("معاينة", systemImage: "eye") }
-            ShareLink(item: url) { Label("مشاركة", systemImage: "square.and.arrow.up") }
+            Button { previewURL = url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
+            ShareLink(item: url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
             Button { FilesAppOpener.openDownloadsFolder() } label: {
-                Label("إظهار في تطبيق الملفات", systemImage: "folder")
+                Label(tr("إظهار في تطبيق الملفات", "Show in Files"), systemImage: "folder")
             }
         } else if item.state.isActive {
-            Button { manager.pause(item.id) } label: { Label("إيقاف مؤقت", systemImage: "pause.fill") }
+            Button { manager.pause(item.id) } label: { Label(tr("إيقاف مؤقت", "Pause"), systemImage: "pause.fill") }
         } else {
-            Button { manager.resume(item.id) } label: { Label("استئناف", systemImage: "play.fill") }
+            Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
         }
         Button {
             UIPasteboard.general.url = item.url
         } label: {
-            Label("نسخ الرابط", systemImage: "link")
+            Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
         }
         Divider()
-        Button(role: .destructive) { pendingDelete = item } label: { Label("حذف", systemImage: "trash") }
+        Button(role: .destructive) { pendingDelete = item } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
     }
 }
 
@@ -303,9 +303,9 @@ struct EmptyStateView: View {
                 .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
 
             VStack(spacing: 8) {
-                Text("ابدأ أول تنزيل")
+                Text(tr("ابدأ أول تنزيل", "Start your first download"))
                     .font(.title2.bold())
-                Text("الصق رابطاً أو أكثر، وتنزيل يكمل التحميل في الخلفية حتى النهاية ويحفظ الملفات في مجلده داخل تطبيق الملفات.")
+                Text(tr("الصق رابطاً أو أكثر، وتنزيل يكمل التحميل في الخلفية حتى النهاية ويحفظ الملفات في مجلده داخل تطبيق الملفات.", "Paste one or more links. Tanzeel keeps downloading in the background until the end and saves everything to its folder in the Files app."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -313,7 +313,7 @@ struct EmptyStateView: View {
             }
 
             Button(action: onAdd) {
-                Label("إضافة رابط", systemImage: "plus")
+                Label(tr("إضافة رابط", "Add link"), systemImage: "plus")
                     .font(.headline)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)

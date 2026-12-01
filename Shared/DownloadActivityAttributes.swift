@@ -28,6 +28,8 @@ struct DownloadActivityAttributes: ActivityAttributes {
         var completedCount: Int
         var totalCount: Int
         var updatedAt: Date
+        /// "ar" or "en" — the widget renders in the app's chosen language.
+        var language: String
     }
 
     var title: String

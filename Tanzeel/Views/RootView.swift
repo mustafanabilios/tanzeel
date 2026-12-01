@@ -12,12 +12,12 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("التنزيلات", systemImage: "arrow.down.circle", value: AppTab.downloads) {
+            Tab(tr("التنزيلات", "Downloads"), systemImage: "arrow.down.circle", value: AppTab.downloads) {
                 ContentView()
             }
             .badge(manager.snapshot.activeCount)
 
-            Tab("المتصفح", systemImage: "safari", value: AppTab.browser) {
+            Tab(tr("المتصفح", "Browser"), systemImage: "safari", value: AppTab.browser) {
                 BrowserView(openDownloads: { selection = .downloads })
             }
         }

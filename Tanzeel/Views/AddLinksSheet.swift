@@ -45,32 +45,32 @@ struct AddLinksSheet: View {
                         Spacer()
 
                         if !text.isEmpty {
-                            Button("مسح", role: .destructive) { text = "" }
+                            Button(tr("مسح", "Clear"), role: .destructive) { text = "" }
                                 .buttonStyle(.glass)
                         }
                     }
                 } header: {
-                    Text("الروابط")
+                    Text(tr("الروابط", "Links"))
                 } footer: {
                     Text(detected.isEmpty
-                         ? "ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر."
-                         : "تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للتنزيل.")
+                         ? tr("ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر.", "Paste one or more links, one per line.")
+                         : tr("تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للتنزيل.", "\(detected.count) \(detected.count == 1 ? "link" : "links") ready to download."))
                 }
 
                 if detected.count == 1 {
                     Section {
-                        TextField("اتركه فارغاً لاستخدام الاسم الأصلي", text: $customName)
+                        TextField(tr("اتركه فارغاً لاستخدام الاسم الأصلي", "Leave empty to keep the original name"), text: $customName)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     } header: {
-                        Text("اسم الملف (اختياري)")
+                        Text(tr("اسم الملف (اختياري)", "File name (optional)"))
                     } footer: {
-                        Text("إذا لم تكتب امتداداً، سيُضاف تلقائياً حسب نوع الملف من الخادم.")
+                        Text(tr("إذا لم تكتب امتداداً، سيُضاف تلقائياً حسب نوع الملف من الخادم.", "If you don't add an extension, it's added automatically from the server's file type."))
                     }
                 }
 
                 if !detected.isEmpty {
-                    Section("المعاينة") {
+                    Section(tr("المعاينة", "Preview")) {
                         ForEach(detected.prefix(20), id: \.self) { url in
                             HStack(spacing: 10) {
                                 FileIconView(fileName: FileNamer.initialName(for: url), tint: .teal)
@@ -89,7 +89,7 @@ struct AddLinksSheet: View {
                             }
                         }
                         if detected.count > 20 {
-                            Text("و \(detected.count - 20) روابط أخرى…")
+                            Text(tr("و \(detected.count - 20) روابط أخرى…", "and \(detected.count - 20) more links…"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -98,17 +98,17 @@ struct AddLinksSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(AmbientBackground())
-            .navigationTitle("إضافة تنزيل")
+            .navigationTitle(tr("إضافة تنزيل", "Add download"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("إلغاء") { dismiss() }
+                    Button(tr("إلغاء", "Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
                         startDownloads()
                     } label: {
-                        Label("تنزيل", systemImage: "arrow.down")
+                        Label(tr("تنزيل", "Download"), systemImage: "arrow.down")
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.teal)

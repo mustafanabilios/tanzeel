@@ -6,11 +6,11 @@ struct SummaryCard: View {
 
     private var headline: String {
         if snapshot.activeCount > 0 {
-            return snapshot.activeCount == 1 ? "يتم تنزيل ملف واحد" : "يتم تنزيل \(snapshot.activeCount) ملفات"
+            return snapshot.activeCount == 1 ? tr("يتم تنزيل ملف واحد", "Downloading 1 file") : tr("يتم تنزيل \(snapshot.activeCount) ملفات", "Downloading \(snapshot.activeCount) files")
         }
-        if snapshot.pausedCount > 0 { return "التنزيلات متوقفة مؤقتاً" }
-        if snapshot.failedCount > 0 && snapshot.completedInBatch == 0 { return "تعذّر إكمال التنزيلات" }
-        return "كل التنزيلات مكتملة"
+        if snapshot.pausedCount > 0 { return tr("التنزيلات متوقفة مؤقتاً", "Downloads paused") }
+        if snapshot.failedCount > 0 && snapshot.completedInBatch == 0 { return tr("تعذّر إكمال التنزيلات", "Downloads couldn't finish") }
+        return tr("كل التنزيلات مكتملة", "All downloads complete")
     }
 
     private var tint: Color {
@@ -44,7 +44,7 @@ struct SummaryCard: View {
                                 .truncationMode(.middle)
                         }
                         if snapshot.expectedBytes > 0 {
-                            Text("\(TanzeelFormat.bytes(snapshot.writtenBytes)) من \(TanzeelFormat.bytes(snapshot.expectedBytes))")
+                            Text(tr("\(TanzeelFormat.bytes(snapshot.writtenBytes)) من \(TanzeelFormat.bytes(snapshot.expectedBytes))", "\(TanzeelFormat.bytes(snapshot.writtenBytes)) of \(TanzeelFormat.bytes(snapshot.expectedBytes))"))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -55,10 +55,10 @@ struct SummaryCard: View {
                 .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 28))
 
                 HStack(spacing: 12) {
-                    StatPill(symbol: "speedometer", title: "السرعة", value: TanzeelFormat.speed(snapshot.speed))
-                    StatPill(symbol: "clock", title: "المتبقي", value: TanzeelFormat.duration(snapshot.eta))
+                    StatPill(symbol: "speedometer", title: tr("السرعة", "Speed"), value: TanzeelFormat.speed(snapshot.speed))
+                    StatPill(symbol: "clock", title: tr("المتبقي", "Time left"), value: TanzeelFormat.duration(snapshot.eta))
                     StatPill(symbol: "checkmark.circle",
-                             title: "المكتمل",
+                             title: tr("المكتمل", "Done"),
                              value: "\(snapshot.completedInBatch)/\(max(snapshot.batchTotal, snapshot.completedInBatch))")
                 }
             }

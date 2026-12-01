@@ -83,7 +83,7 @@ final class LiveActivityController {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             activity = try Activity.request(
-                attributes: DownloadActivityAttributes(title: "تنزيل"),
+                attributes: DownloadActivityAttributes(title: tr("تنزيل", "Download")),
                 content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(60)),
                 pushType: nil
             )
@@ -126,7 +126,8 @@ final class LiveActivityController {
             activeCount: s.activeCount,
             completedCount: s.completedInBatch,
             totalCount: max(s.batchTotal, 1),
-            updatedAt: Date()
+            updatedAt: Date(),
+            language: L10n.current
         )
     }
 
@@ -143,7 +144,8 @@ final class LiveActivityController {
             activeCount: 0,
             completedCount: s.completedInBatch,
             totalCount: max(s.batchTotal, 1),
-            updatedAt: Date()
+            updatedAt: Date(),
+            language: L10n.current
         )
     }
 }

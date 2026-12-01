@@ -14,7 +14,7 @@ final class ShareViewController: UIViewController {
         let root = ShareCardView(model: model) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, L10n.direction(for: L10n.current))
 
         let host = UIHostingController(rootView: root)
         host.view.backgroundColor = .clear
@@ -101,28 +101,28 @@ struct ShareCardView: View {
 
                 if model.isLoading {
                     ProgressView()
-                    Text("جارٍ قراءة الرابط…").font(.headline)
+                    Text(tr("جارٍ قراءة الرابط…", "Reading the link…")).font(.headline)
                 } else if model.links.isEmpty {
-                    Text("لم يتم العثور على رابط").font(.headline)
-                    Text("شارك رابطاً يبدأ بـ http أو https.")
+                    Text(tr("لم يتم العثور على رابط", "No link found")).font(.headline)
+                    Text(tr("شارك رابطاً يبدأ بـ http أو https.", "Share a link that starts with http or https."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(model.links.count == 1 ? "أُضيف الرابط إلى تنزيل" : "أُضيفت \(model.links.count) روابط إلى تنزيل")
+                    Text(model.links.count == 1 ? tr("أُضيف الرابط إلى تنزيل", "Link added to Tanzeel") : tr("أُضيفت \(model.links.count) روابط إلى تنزيل", "\(model.links.count) links added to Tanzeel"))
                         .font(.headline)
                     Text(model.links.first?.lastPathComponent ?? "")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("افتح تطبيق تنزيل وسيبدأ التحميل فوراً ويستمر في الخلفية.")
+                    Text(tr("افتح تطبيق تنزيل وسيبدأ التحميل فوراً ويستمر في الخلفية.", "Open Tanzeel and the download starts right away and keeps going in the background."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
 
                 Button(action: onDone) {
-                    Text("تم")
+                    Text(tr("تم", "Done"))
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)

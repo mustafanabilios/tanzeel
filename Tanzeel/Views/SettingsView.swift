@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.notifications) private var notifications = true
     @AppStorage(AppSettings.Keys.autoCatch) private var autoCatch = true
 
+    @AppStorage(L10n.storageKey, store: L10n.defaults) private var languageChoice = AppLanguage.system.rawValue
+    @AppStorage(OnboardingView.completedKey) private var onboardingCompleted = true
+
     @State private var usedSpace: Int64 = 0
     @State private var activitiesAllowed = true
 
@@ -19,21 +22,39 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle(isOn: $allowsCellular) {
-                        Label("السماح ببيانات الجوال", systemImage: "antenna.radiowaves.left.and.right")
+                    Picker(selection: $languageChoice) {
+                        Text(tr("لغة الجهاز", "System")).tag(AppLanguage.system.rawValue)
+                        Text("العربية").tag(AppLanguage.arabic.rawValue)
+                        Text("English").tag(AppLanguage.english.rawValue)
+                    } label: {
+                        Label(tr("اللغة", "Language"), systemImage: "globe")
                     }
-                    Stepper(value: $maxConnections, in: 1...8) {
-                        Label("تنزيلات متزامنة لكل موقع: \(maxConnections)", systemImage: "arrow.down.to.line.compact")
+                    Button {
+                        dismiss()
+                        onboardingCompleted = false
+                    } label: {
+                        Label(tr("عرض شاشات الترحيب", "Show welcome tour"), systemImage: "sparkles")
                     }
                 } header: {
-                    Text("الشبكة")
+                    Text(tr("عام", "General"))
+                }
+
+                Section {
+                    Toggle(isOn: $allowsCellular) {
+                        Label(tr("السماح ببيانات الجوال", "Allow cellular data"), systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    Stepper(value: $maxConnections, in: 1...8) {
+                        Label(tr("تنزيلات متزامنة لكل موقع: \(maxConnections)", "Simultaneous downloads per site: \(maxConnections)"), systemImage: "arrow.down.to.line.compact")
+                    }
+                } header: {
+                    Text(tr("الشبكة", "Network"))
                 } footer: {
-                    Text("عدد التنزيلات المتزامنة يُطبَّق عند فتح التطبيق في المرة القادمة.")
+                    Text(tr("عدد التنزيلات المتزامنة يُطبَّق عند فتح التطبيق في المرة القادمة.", "The simultaneous downloads limit applies the next time the app opens."))
                 }
 
                 Section {
                     Toggle(isOn: $liveActivity) {
-                        Label("النشاط المباشر (Live Activity)", systemImage: "platter.filled.top.iphone")
+                        Label(tr("النشاط المباشر (Live Activity)", "Live Activity"), systemImage: "platter.filled.top.iphone")
                     }
                     .onChange(of: liveActivity) { _, enabled in
                         if !enabled { LiveActivityController.shared.endNow() }
@@ -41,60 +62,76 @@ struct SettingsView: View {
                     }
 
                     Toggle(isOn: $continuedProcessing) {
-                        Label("تحديث مباشر في الخلفية", systemImage: "bolt.horizontal.circle")
+                        Label(tr("تحديث مباشر في الخلفية", "Live updates in background"), systemImage: "bolt.horizontal.circle")
                     }
 
                     Toggle(isOn: $notifications) {
-                        Label("إشعار عند اكتمال التنزيل", systemImage: "bell.badge")
+                        Label(tr("إشعار عند اكتمال التنزيل", "Notify when a download finishes"), systemImage: "bell.badge")
                     }
 
                     if !activitiesAllowed {
-                        Label("الأنشطة المباشرة مغلقة من إعدادات النظام لهذا التطبيق.", systemImage: "exclamationmark.triangle")
+                        Label(tr("الأنشطة المباشرة مغلقة من إعدادات النظام لهذا التطبيق.", "Live Activities are turned off for this app in system Settings."), systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                     }
                 } header: {
-                    Text("الخلفية والإشعارات")
+                    Text(tr("الخلفية والإشعارات", "Background & notifications"))
                 } footer: {
-                    Text("التحميل نفسه يستمر في الخلفية دائماً حتى ينتهي الملف — حتى لو أغلق النظام التطبيق. خيار «تحديث مباشر في الخلفية» يستخدم ميزة iOS 26 لإبقاء التطبيق نشطاً حتى تتحدث نسبة التقدم والسرعة والوقت المتبقي في النشاط المباشر لحظة بلحظة.")
+                    Text(tr("التحميل نفسه يستمر في الخلفية دائماً حتى ينتهي الملف — حتى لو أغلق النظام التطبيق. خيار «تحديث مباشر في الخلفية» يستخدم ميزة iOS 26 لإبقاء التطبيق نشطاً حتى تتحدث نسبة التقدم والسرعة والوقت المتبقي في النشاط المباشر لحظة بلحظة.", "Downloads always keep running in the background until the file is complete — even if iOS closes the app. “Live updates in background” uses an iOS 26 feature to keep the app active so progress, speed and time left update live in the Live Activity."))
                 }
 
                 Section {
                     Toggle(isOn: $autoCatch) {
-                        Label("الالتقاط التلقائي للروابط", systemImage: "wand.and.sparkles")
+                        Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
                     }
                     Button(role: .destructive) {
                         BrowserModel.shared.clearWebsiteData()
                     } label: {
-                        Label("مسح بيانات التصفح", systemImage: "trash")
+                        Label(tr("مسح بيانات التصفح", "Clear browsing data"), systemImage: "trash")
                     }
                 } header: {
-                    Text("المتصفح")
+                    Text(tr("المتصفح", "Browser"))
                 } footer: {
-                    Text("لما يكون مفعّل، أي فيديو أو ملف بتفتحه أو بتضغط زر تحميله في المتصفح بينضاف للتنزيلات فوراً، ومعه الكوكيز تبعت الموقع عشان الروابط اللي بتحتاج تسجيل دخول تشتغل.")
+                    Text(tr("لما يكون مفعّل، أي رابط ملف بتضغط زر تحميله في المتصفح بينضاف للتنزيلات فوراً، ومعه الكوكيز تبعت الموقع عشان الروابط اللي بتحتاج تسجيل دخول تشتغل.", "When on, any file link you tap “download” on in the browser goes straight to your downloads — along with the site's cookies, so links that need a sign-in still work."))
                 }
 
                 Section {
-                    LabeledContent("المساحة المستخدمة", value: TanzeelFormat.bytes(usedSpace))
-                    LabeledContent("عدد الملفات", value: "\(manager.items.filter { $0.state == .completed }.count)")
+                    LabeledContent(tr("المساحة المستخدمة", "Storage used"), value: TanzeelFormat.bytes(usedSpace))
+                    LabeledContent(tr("عدد الملفات", "Files"), value: "\(manager.items.filter { $0.state == .completed }.count)")
                     Button {
                         FilesAppOpener.openDownloadsFolder()
                     } label: {
-                        Label("فتح مجلد تنزيل في تطبيق الملفات", systemImage: "folder")
+                        Label(tr("فتح مجلد تنزيل في تطبيق الملفات", "Open the Tanzeel folder in Files"), systemImage: "folder")
                     }
                 } header: {
-                    Text("التخزين")
+                    Text(tr("التخزين", "Storage"))
                 } footer: {
-                    Text("الملفات محفوظة في: الملفات › على الـ iPhone › Tanzeel")
+                    Text(tr("الملفات محفوظة في: الملفات › على الـ iPhone › Tanzeel", "Files are saved in: Files › On My iPhone › Tanzeel"))
+                }
+
+                Section {
+                    Link(destination: URL(string: "https://tanzeel-site-frx5.freemilk.app/privacy.html")!) {
+                        Label(tr("سياسة الخصوصية", "Privacy Policy"), systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://tanzeel-site-frx5.freemilk.app/support.html")!) {
+                        Label(tr("الدعم والمساعدة", "Support"), systemImage: "questionmark.circle")
+                    }
+                    Link(destination: URL(string: "mailto:mustafanabil@outlook.com")!) {
+                        Label(tr("راسلنا", "Contact us"), systemImage: "envelope")
+                    }
+                    LabeledContent(tr("الإصدار", "Version"),
+                                   value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+                } header: {
+                    Text(tr("حول التطبيق", "About"))
                 }
 
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("نصائح")
+                        Text(tr("نصائح", "Tips"))
                             .font(.headline)
-                        Text("• يمكنك مشاركة أي رابط من Safari أو Telegram إلى «تنزيل» عبر قائمة المشاركة.")
-                        Text("• لا تسحب التطبيق من قائمة التطبيقات المفتوحة أثناء التحميل؛ iOS يوقف التنزيلات عند الإغلاق القسري، وتستكمل تلقائياً من حيث توقفت عند فتحه مرة أخرى.")
-                        Text("• رابط سريع للاختصارات: tanzeel://add?url=LINK")
+                        Text(tr("• يمكنك مشاركة أي رابط من Safari أو Telegram إلى «تنزيل» عبر قائمة المشاركة.", "• Share any link from Safari or Telegram to Tanzeel using the share sheet."))
+                        Text(tr("• لا تسحب التطبيق من قائمة التطبيقات المفتوحة أثناء التحميل؛ iOS يوقف التنزيلات عند الإغلاق القسري، وتستكمل تلقائياً من حيث توقفت عند فتحه مرة أخرى.", "• Don't swipe the app away from the app switcher while downloading — iOS stops downloads on force-quit. They resume automatically from where they stopped when you reopen it."))
+                        Text(tr("• رابط سريع للاختصارات: tanzeel://add?url=LINK", "• Shortcuts link: tanzeel://add?url=LINK"))
                             .textSelection(.enabled)
                     }
                     .font(.footnote)
@@ -103,11 +140,11 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(AmbientBackground())
-            .navigationTitle("الإعدادات")
+            .navigationTitle(tr("الإعدادات", "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(tr("تم", "Done")) { dismiss() }
                 }
             }
             .task {

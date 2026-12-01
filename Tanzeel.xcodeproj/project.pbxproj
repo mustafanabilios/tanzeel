@@ -75,6 +75,11 @@
 			path = SharedGroup;
 			sourceTree = "<group>";
 		};
+		8111B1B483086626964A629B /* Localization */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Localization;
+			sourceTree = "<group>";
+		};
 		980CAA947FE3430F2DB1F2FE /* Config */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Config;
@@ -115,6 +120,7 @@
 				53F5F7DA224E4B9F582972BB /* TanzeelShare */,
 				99BC66A12F427CFD50A71EE3 /* Shared */,
 				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+				8111B1B483086626964A629B /* Localization */,
 				980CAA947FE3430F2DB1F2FE /* Config */,
 				6472D7CE9CB59045CF265160 /* Products */,
 			);
@@ -152,6 +158,7 @@
 				A5F9C682954550111AF617DD /* Tanzeel */,
 				99BC66A12F427CFD50A71EE3 /* Shared */,
 				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+				8111B1B483086626964A629B /* Localization */,
 			);
 			name = Tanzeel;
 			packageProductDependencies = (
@@ -176,6 +183,7 @@
 			fileSystemSynchronizedGroups = (
 				83EBABDB0389F2F368351785 /* TanzeelWidgets */,
 				99BC66A12F427CFD50A71EE3 /* Shared */,
+				8111B1B483086626964A629B /* Localization */,
 			);
 			name = TanzeelWidgets;
 			packageProductDependencies = (
@@ -200,6 +208,7 @@
 			fileSystemSynchronizedGroups = (
 				53F5F7DA224E4B9F582972BB /* TanzeelShare */,
 				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+				8111B1B483086626964A629B /* Localization */,
 			);
 			name = TanzeelShare;
 			packageProductDependencies = (
@@ -230,9 +239,10 @@
 				};
 			};
 			buildConfigurationList = F8E62CFD1F53644587528FF3 /* Build configuration list for PBXProject "Tanzeel" */;
-			developmentRegion = ar;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				en,
 				ar,
 				Base,
 			);
@@ -509,7 +519,7 @@
 				DEVELOPMENT_TEAM = HVBAS84WPA;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TanzeelShare-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "تنزيل";
+				INFOPLIST_KEY_CFBundleDisplayName = Tanzeel;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -537,7 +547,7 @@
 				DEVELOPMENT_TEAM = HVBAS84WPA;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TanzeelShare-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "تنزيل";
+				INFOPLIST_KEY_CFBundleDisplayName = Tanzeel;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -14,10 +14,8 @@ struct TanzeelApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            AppShell()
                 .environment(manager)
-                .environment(\.layoutDirection, .rightToLeft)
-                .environment(\.locale, Locale(identifier: "ar"))
                 .onOpenURL { url in handle(url) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -63,5 +61,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return
         }
         DownloadManager.shared.setBackgroundCompletionHandler(completionHandler)
+    }
+}
+
+/// Applies the chosen language (direction + locale) and shows onboarding on first launch.
+struct AppShell: View {
+    @AppStorage(L10n.storageKey, store: L10n.defaults) private var languageChoice = AppLanguage.system.rawValue
+    @AppStorage(OnboardingView.completedKey) private var onboardingCompleted = false
+
+    var body: some View {
+        let lang = L10n.resolve(languageChoice)
+        ZStack {
+            RootView()
+                .id(lang) // rebuild every screen so all strings switch instantly
+
+            if !onboardingCompleted {
+                OnboardingView(lang: lang) {
+                    NotificationService.shared.requestAuthorizationIfNeeded()
+                    withAnimation(.smooth(duration: 0.7)) { onboardingCompleted = true }
+                }
+                .transition(.asymmetric(insertion: .opacity,
+                                        removal: .opacity.combined(with: .scale(scale: 1.12))))
+                .zIndex(1)
+            }
+        }
+        .environment(\.layoutDirection, L10n.direction(for: lang))
+        .environment(\.locale, L10n.locale(for: lang))
+        .onChange(of: languageChoice) { _, _ in
+            DownloadManager.shared.appDidBecomeActive() // re-render the Live Activity in the new language
+        }
     }
 }

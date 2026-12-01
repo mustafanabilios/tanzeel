@@ -94,7 +94,7 @@ struct BrowserView: View {
                 addressField
 
                 if addressFocused {
-                    Button("إلغاء") { addressFocused = false }
+                    Button(tr("إلغاء", "Cancel")) { addressFocused = false }
                         .buttonStyle(.glass)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
@@ -113,7 +113,7 @@ struct BrowserView: View {
                         .buttonStyle(.glassProminent)
                         .tint(.teal)
                         .transition(.scale.combined(with: .opacity))
-                        .accessibilityLabel("الملفات المكتشفة في الصفحة")
+                        .accessibilityLabel(tr("الملفات المكتشفة في الصفحة", "Files found on this page"))
                     }
 
                     moreMenu
@@ -132,14 +132,14 @@ struct BrowserView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
 
-            TextField("ابحث أو أدخل رابطاً", text: $addressText)
+            TextField(tr("ابحث أو أدخل رابطاً", "Search or enter a link"), text: $addressText)
                 .focused($addressFocused)
                 .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
                 .multilineTextAlignment(addressFocused ? .leading : .center)
-                .environment(\.layoutDirection, addressFocused ? .leftToRight : .rightToLeft)
+                .environment(\.layoutDirection, addressFocused ? .leftToRight : L10n.direction(for: L10n.current))
                 .onSubmit {
                     browser.submit(addressText)
                     addressFocused = false
@@ -183,33 +183,33 @@ struct BrowserView: View {
     private var moreMenu: some View {
         Menu {
             Toggle(isOn: $autoCatch) {
-                Label("الالتقاط التلقائي للروابط", systemImage: "wand.and.sparkles")
+                Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
                 Button {
                     browser.catchLink(url)
                 } label: {
-                    Label("تنزيل رابط هذه الصفحة", systemImage: "arrow.down.doc")
+                    Label(tr("تنزيل رابط هذه الصفحة", "Download this page's link"), systemImage: "arrow.down.doc")
                 }
                 Button {
                     showMedia = true
                 } label: {
-                    Label("الملفات المكتشفة (\(browser.foundMedia.count))", systemImage: "list.bullet.rectangle")
+                    Label(tr("الملفات المكتشفة (\(browser.foundMedia.count))", "Files found (\(browser.foundMedia.count))"), systemImage: "list.bullet.rectangle")
                 }
                 Divider()
                 ShareLink(item: url) {
-                    Label("مشاركة الصفحة", systemImage: "square.and.arrow.up")
+                    Label(tr("مشاركة الصفحة", "Share page"), systemImage: "square.and.arrow.up")
                 }
                 Button {
                     UIPasteboard.general.url = url
                 } label: {
-                    Label("نسخ الرابط", systemImage: "link")
+                    Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
                 }
                 Button {
                     UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 } label: {
-                    Label("فتح في Safari", systemImage: "safari")
+                    Label(tr("فتح في Safari", "Open in Safari"), systemImage: "safari")
                 }
             }
 
@@ -217,24 +217,24 @@ struct BrowserView: View {
             Button {
                 browser.goForward()
             } label: {
-                Label("للأمام", systemImage: "chevron.forward")
+                Label(tr("للأمام", "Forward"), systemImage: "chevron.forward")
             }
             .disabled(!browser.canGoForward)
             Button {
                 browser.goHome()
             } label: {
-                Label("الصفحة الرئيسية", systemImage: "house")
+                Label(tr("الصفحة الرئيسية", "Start page"), systemImage: "house")
             }
             Button {
                 openDownloads()
             } label: {
-                Label("عرض التنزيلات", systemImage: "arrow.down.circle")
+                Label(tr("عرض التنزيلات", "Show downloads"), systemImage: "arrow.down.circle")
             }
             Divider()
             Button(role: .destructive) {
                 browser.clearWebsiteData()
             } label: {
-                Label("مسح بيانات التصفح", systemImage: "trash")
+                Label(tr("مسح بيانات التصفح", "Clear browsing data"), systemImage: "trash")
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -279,7 +279,7 @@ private struct ToastView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if !toast.isError {
-                Button("عرض", action: onShow)
+                Button(tr("عرض", "View"), action: onShow)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.glassProminent)
                     .tint(.teal)
@@ -309,7 +309,7 @@ private struct StartPageView: View {
     private let quickSites: [QuickSite] = [
         QuickSite(title: "Google", symbol: "magnifyingglass", url: "https://www.google.com"),
         QuickSite(title: "DuckDuckGo", symbol: "shield.lefthalf.filled", url: "https://duckduckgo.com"),
-        QuickSite(title: "Archive", symbol: "building.columns", url: "https://archive.org"),
+        QuickSite(title: "Wikipedia", symbol: "book.closed", url: "https://www.wikipedia.org"),
         QuickSite(title: "GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: "https://github.com")
     ]
 
@@ -322,9 +322,9 @@ private struct StartPageView: View {
                         .foregroundStyle(.teal)
                         .frame(width: 92, height: 92)
                         .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
-                    Text("متصفح تنزيل")
+                    Text(tr("متصفح تنزيل", "Tanzeel Browser"))
                         .font(.title2.bold())
-                    Text("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.")
+                    Text(tr("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.", "Open any site — every file you tap downloads automatically in the background."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -336,8 +336,8 @@ private struct StartPageView: View {
                     Image(systemName: autoCatch ? "wand.and.sparkles" : "hand.raised")
                         .foregroundStyle(autoCatch ? Color.teal : Color.orange)
                     Text(autoCatch
-                         ? "الالتقاط التلقائي مفعّل — الفيديوهات والملفات تنضاف للتنزيلات فوراً."
-                         : "الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».")
+                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات اللي بتضغطها تنضاف للتنزيلات فوراً.", "Auto-catch is on — file links you tap go straight to your downloads.")
+                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».", "Auto-catch is off — long-press any link and choose “Download with Tanzeel”."))
                         .font(.footnote)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -365,7 +365,7 @@ private struct StartPageView: View {
 
                 if !browser.history.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("زرتها مؤخراً")
+                        Text(tr("زرتها مؤخراً", "Recently visited"))
                             .font(.headline)
                         VStack(spacing: 0) {
                             ForEach(browser.history) { entry in
@@ -418,9 +418,9 @@ struct CaughtMediaSheet: View {
         NavigationStack {
             List {
                 if browser.foundMedia.isEmpty {
-                    ContentUnavailableView("لا توجد ملفات مكتشفة",
+                    ContentUnavailableView(tr("لا توجد ملفات مكتشفة", "No files found"),
                                            systemImage: "magnifyingglass",
-                                           description: Text("شغّل الفيديو في الصفحة أو انتظر تحميلها، وسيظهر هنا تلقائياً."))
+                                           description: Text(tr("شغّل الفيديو في الصفحة أو انتظر تحميلها، وسيظهر هنا تلقائياً.", "Play the video on the page or wait for it to load — it will show up here automatically.")))
                         .listRowBackground(Color.clear)
                 } else {
                     Section {
@@ -453,23 +453,23 @@ struct CaughtMediaSheet: View {
                                 Button {
                                     UIPasteboard.general.url = media.url
                                 } label: {
-                                    Label("نسخ الرابط", systemImage: "link")
+                                    Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
                                 }
                             }
                         }
                     } footer: {
-                        Text("الفيديوهات اللي بتشتغل كبث مباشر (HLS/blob) ما بتظهر هنا لأنها مش ملف واحد.")
+                        Text(tr("الفيديوهات اللي بتشتغل كبث مباشر (HLS/blob) ما بتظهر هنا لأنها مش ملف واحد.", "Videos that play as live streams (HLS/blob) don't appear here because they aren't a single file."))
                     }
                 }
             }
-            .navigationTitle("ملفات الصفحة")
+            .navigationTitle(tr("ملفات الصفحة", "Page files"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("إغلاق") { dismiss() }
+                    Button(tr("إغلاق", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تنزيل الكل") {
+                    Button(tr("تنزيل الكل", "Download all")) {
                         browser.catchAllFoundMedia()
                         dismiss()
                     }

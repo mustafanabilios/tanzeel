@@ -263,7 +263,7 @@ final class DownloadManager {
             NotificationService.shared.notifyFinished(fileName: destination.lastPathComponent)
         } catch {
             items[index].state = .failed
-            items[index].errorMessage = "تعذّر نقل الملف إلى مجلد التنزيلات"
+            items[index].errorMessage = tr("تعذّر نقل الملف إلى مجلد التنزيلات", "Couldn't move the file into the downloads folder")
         }
         speeds[id] = nil
         meters[id] = nil
@@ -316,7 +316,7 @@ final class DownloadManager {
         if info.succeeded {
             if items[index].state.isActive {
                 // Finished without a file (very rare): retry from scratch.
-                scheduleRetry(id, message: "إعادة المحاولة…")
+                scheduleRetry(id, message: tr("إعادة المحاولة…", "Retrying…"))
             }
             didChange(forceActivity: false)
             return
@@ -331,10 +331,10 @@ final class DownloadManager {
             // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
             startTask(for: id)
         } else if info.isTransient && items[index].retryCount < 8 {
-            scheduleRetry(id, message: (info.message ?? "خطأ في الشبكة") + " — إعادة المحاولة…")
+            scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
         } else {
             items[index].state = .failed
-            items[index].errorMessage = info.message ?? "فشل التحميل"
+            items[index].errorMessage = info.message ?? tr("فشل التحميل", "Download failed")
             notifyIfBatchFinished()
         }
         didChange(forceActivity: true)
@@ -561,12 +561,12 @@ final class DownloadManager {
 
     private static func httpMessage(_ code: Int) -> String {
         switch code {
-        case 401, 403: return "الخادم رفض الوصول (\(code)) — قد يكون الرابط منتهي الصلاحية"
-        case 404, 410: return "الملف غير موجود على الخادم (\(code))"
-        case 416: return "لا يمكن استكمال التحميل من الخادم (416)"
-        case 429: return "طلبات كثيرة — حاول لاحقاً (429)"
-        case 500...599: return "خطأ في الخادم (\(code))"
-        default: return "استجابة غير متوقعة من الخادم (\(code))"
+        case 401, 403: return tr("الخادم رفض الوصول (\(code)) — قد يكون الرابط منتهي الصلاحية", "The server denied access (\(code)) — the link may have expired")
+        case 404, 410: return tr("الملف غير موجود على الخادم (\(code))", "File not found on the server (\(code))")
+        case 416: return tr("لا يمكن استكمال التحميل من الخادم (416)", "The server can't resume this download (416)")
+        case 429: return tr("طلبات كثيرة — حاول لاحقاً (429)", "Too many requests — try again later (429)")
+        case 500...599: return tr("خطأ في الخادم (\(code))", "Server error (\(code))")
+        default: return tr("استجابة غير متوقعة من الخادم (\(code))", "Unexpected server response (\(code))")
         }
     }
 }

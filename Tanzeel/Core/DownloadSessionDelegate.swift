@@ -34,20 +34,20 @@ struct CompletionInfo {
     static func arabicMessage(for error: URLError?) -> String? {
         guard let error else { return nil }
         switch error.code {
-        case .notConnectedToInternet: return "لا يوجد اتصال بالإنترنت"
-        case .timedOut: return "انتهت مهلة الاتصال بالخادم"
-        case .networkConnectionLost: return "انقطع الاتصال أثناء التحميل"
-        case .cannotFindHost, .dnsLookupFailed: return "تعذّر العثور على الخادم"
-        case .cannotConnectToHost: return "تعذّر الاتصال بالخادم"
-        case .badURL, .unsupportedURL: return "الرابط غير صالح"
+        case .notConnectedToInternet: return tr("لا يوجد اتصال بالإنترنت", "No internet connection")
+        case .timedOut: return tr("انتهت مهلة الاتصال بالخادم", "The server took too long to respond")
+        case .networkConnectionLost: return tr("انقطع الاتصال أثناء التحميل", "The connection was lost during the download")
+        case .cannotFindHost, .dnsLookupFailed: return tr("تعذّر العثور على الخادم", "Couldn't find the server")
+        case .cannotConnectToHost: return tr("تعذّر الاتصال بالخادم", "Couldn't connect to the server")
+        case .badURL, .unsupportedURL: return tr("الرابط غير صالح", "Invalid link")
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
-            return "فشل الاتصال الآمن بالخادم"
-        case .fileDoesNotExist, .resourceUnavailable: return "الملف غير موجود على الخادم"
-        case .userAuthenticationRequired, .userCancelledAuthentication: return "الخادم يطلب تسجيل الدخول"
-        case .cannotWriteToFile, .cannotCreateFile, .cannotMoveFile: return "تعذّر حفظ الملف — تحقق من المساحة المتاحة"
-        case .dataNotAllowed: return "بيانات الجوال غير مسموحة لهذا التحميل"
-        case .cancelled: return "تم الإيقاف"
+            return tr("فشل الاتصال الآمن بالخادم", "Secure connection to the server failed")
+        case .fileDoesNotExist, .resourceUnavailable: return tr("الملف غير موجود على الخادم", "File not found on the server")
+        case .userAuthenticationRequired, .userCancelledAuthentication: return tr("الخادم يطلب تسجيل الدخول", "The server requires signing in")
+        case .cannotWriteToFile, .cannotCreateFile, .cannotMoveFile: return tr("تعذّر حفظ الملف — تحقق من المساحة المتاحة", "Couldn't save the file — check available storage")
+        case .dataNotAllowed: return tr("بيانات الجوال غير مسموحة لهذا التحميل", "Cellular data isn't allowed for this download")
+        case .cancelled: return tr("تم الإيقاف", "Stopped")
         default: return nil
         }
     }
@@ -147,7 +147,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                 DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: suggested, mimeType: mimeType)
             }
         } catch {
-            let message = "تعذّر حفظ الملف: \(error.localizedDescription)"
+            let message = tr("تعذّر حفظ الملف: \(error.localizedDescription)", "Couldn't save the file: \(error.localizedDescription)")
             onMain {
                 DownloadManager.shared.handleLocalFailure(id: id, taskIdentifier: taskID, message: message)
             }

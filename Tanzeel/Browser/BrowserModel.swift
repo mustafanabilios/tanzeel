@@ -14,9 +14,9 @@ struct CaughtMedia: Identifiable, Hashable {
 
     var kindTitle: String {
         switch kind {
-        case "video": return "فيديو"
-        case "audio": return "صوت"
-        default: return "ملف"
+        case "video": return tr("فيديو", "Video")
+        case "audio": return tr("صوت", "Audio")
+        default: return tr("ملف", "File")
         }
     }
 }
@@ -131,7 +131,7 @@ final class BrowserModel {
                                                  completionHandler: {})
         history = []
         UserDefaults.standard.removeObject(forKey: Self.historyKey)
-        showToast("تم مسح بيانات التصفح", message: "الكوكيز والسجل وذاكرة المواقع", isError: false)
+        showToast(tr("تم مسح بيانات التصفح", "Browsing data cleared"), message: tr("الكوكيز والسجل وذاكرة المواقع", "Cookies, history and site data"), isError: false)
     }
 
     static func url(fromInput text: String) -> URL? {
@@ -152,8 +152,8 @@ final class BrowserModel {
     /// Hands a link to the background downloader, carrying the site's session with it.
     func catchLink(_ url: URL, suggestedName: String? = nil, referer: URL? = nil) {
         guard LinkCatcher.isDownloadable(url) else {
-            showToast("لا يمكن تنزيل هذا الرابط مباشرة",
-                      message: "يبدو أنه بث مباشر وليس ملفاً واحداً",
+            showToast(tr("لا يمكن تنزيل هذا الرابط مباشرة", "This link can't be downloaded directly"),
+                      message: tr("يبدو أنه بث مباشر وليس ملفاً واحداً", "It looks like a live stream, not a single file"),
                       isError: true)
             return
         }
@@ -163,7 +163,7 @@ final class BrowserModel {
             let added = DownloadManager.shared.add(urls: [url], customName: suggestedName, headers: headers)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(added > 0 ? .success : .warning)
-            self.showToast(added > 0 ? "أُضيف إلى التنزيلات" : "موجود في التنزيلات مسبقاً",
+            self.showToast(added > 0 ? tr("أُضيف إلى التنزيلات", "Added to downloads") : tr("موجود في التنزيلات مسبقاً", "Already in your downloads"),
                            message: suggestedName ?? FileNamer.initialName(for: url),
                            isError: false)
         }
@@ -228,7 +228,7 @@ final class BrowserModel {
         // Cancelled, or interrupted because we caught the file — not real errors.
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
         if nsError.domain == "WebKitErrorDomain" && (nsError.code == 102 || nsError.code == 204) { return }
-        showToast("تعذّر فتح الصفحة", message: nsError.localizedDescription, isError: true)
+        showToast(tr("تعذّر فتح الصفحة", "Couldn't open the page"), message: nsError.localizedDescription, isError: true)
     }
 
     func receiveMedia(_ body: Any) {
@@ -288,8 +288,8 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         let scheme = url.scheme?.lowercased() ?? ""
 
         if scheme == "magnet" {
-            model.showToast("روابط التورنت (magnet) غير مدعومة",
-                            message: "iOS لا يسمح بتطبيقات التورنت — استخدم رابطاً مباشراً للملف",
+            model.showToast(tr("روابط التورنت (magnet) غير مدعومة", "Torrent (magnet) links aren't supported"),
+                            message: tr("iOS لا يسمح بتطبيقات التورنت — استخدم رابطاً مباشراً للملف", "iOS doesn't allow torrent clients — use a direct file link"),
                             isError: true)
             return .cancel
         }
@@ -373,7 +373,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 guard let link, LinkCatcher.isDownloadable(link) else {
                     return UIMenu(title: "", children: suggested)
                 }
-                let download = UIAction(title: "تنزيل بواسطة تنزيل",
+                let download = UIAction(title: tr("تنزيل بواسطة تنزيل", "Download with Tanzeel"),
                                         image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
                     MainActor.assumeIsolated {
                         self?.model?.catchLink(link, referer: referer)

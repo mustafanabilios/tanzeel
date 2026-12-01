@@ -39,8 +39,8 @@ final class ContinuedProcessingController {
 
         let request = BGContinuedProcessingTaskRequest(
             identifier: identifier,
-            title: "تنزيل الملفات",
-            subtitle: "جارٍ التحضير…"
+            title: tr("تنزيل الملفات", "Downloading files"),
+            subtitle: tr("جارٍ التحضير…", "Preparing…")
         )
         request.strategy = .queue
         do {
@@ -63,14 +63,14 @@ final class ContinuedProcessingController {
 
         var parts = [TanzeelFormat.percent(snapshot.fraction)]
         if snapshot.speed > 0 { parts.append(TanzeelFormat.speed(snapshot.speed)) }
-        if let eta = snapshot.eta { parts.append("متبقٍ " + TanzeelFormat.duration(eta)) }
+        if let eta = snapshot.eta { parts.append(TanzeelFormat.remaining(eta)) }
         let subtitle = parts.joined(separator: " • ")
         guard subtitle != lastSubtitle else { return }
         lastSubtitle = subtitle
 
         let title = snapshot.activeCount > 1
-            ? "تنزيل \(snapshot.activeCount) ملفات"
-            : (snapshot.currentName.isEmpty ? "تنزيل ملف" : snapshot.currentName)
+            ? tr("تنزيل \(snapshot.activeCount) ملفات", "Downloading \(snapshot.activeCount) files")
+            : (snapshot.currentName.isEmpty ? tr("تنزيل ملف", "Downloading a file") : snapshot.currentName)
         task.updateTitle(title, subtitle: subtitle)
     }
 

@@ -60,7 +60,7 @@ struct DownloadRow: View {
 
     private var sizeText: String {
         item.hasKnownSize
-            ? "\(TanzeelFormat.bytes(item.bytesWritten)) من \(TanzeelFormat.bytes(item.totalBytes))"
+            ? tr("\(TanzeelFormat.bytes(item.bytesWritten)) من \(TanzeelFormat.bytes(item.totalBytes))", "\(TanzeelFormat.bytes(item.bytesWritten)) of \(TanzeelFormat.bytes(item.totalBytes))")
             : TanzeelFormat.bytes(item.bytesWritten)
     }
 
@@ -69,15 +69,15 @@ struct DownloadRow: View {
         case .downloading:
             var parts = [sizeText, TanzeelFormat.speed(speed)]
             if let eta = item.secondsRemaining(speed: speed) {
-                parts.append("متبقٍ " + TanzeelFormat.duration(eta))
+                parts.append(TanzeelFormat.remaining(eta))
             }
             if item.hasKnownSize { parts.insert(TanzeelFormat.percent(item.fraction), at: 0) }
             return parts.joined(separator: " • ")
         case .waiting:
             if let message = item.errorMessage { return message }
-            return item.bytesWritten > 0 ? "\(sizeText) • بانتظار الشبكة…" : "بانتظار البدء…"
+            return item.bytesWritten > 0 ? tr("\(sizeText) • بانتظار الشبكة…", "\(sizeText) • Waiting for network…") : tr("بانتظار البدء…", "Waiting to start…")
         case .paused:
-            return item.bytesWritten > 0 ? "متوقف مؤقتاً • \(sizeText)" : "متوقف مؤقتاً"
+            return item.bytesWritten > 0 ? tr("متوقف مؤقتاً • \(sizeText)", "Paused • \(sizeText)") : tr("متوقف مؤقتاً", "Paused")
         case .completed:
             var parts = [TanzeelFormat.bytes(item.totalBytes > 0 ? item.totalBytes : item.bytesWritten)]
             if let date = item.completedAt {
@@ -85,7 +85,7 @@ struct DownloadRow: View {
             }
             return parts.joined(separator: " • ")
         case .failed:
-            return item.errorMessage ?? "فشل التحميل"
+            return item.errorMessage ?? tr("فشل التحميل", "Download failed")
         }
     }
 
