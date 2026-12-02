@@ -164,7 +164,8 @@ jobs:
           path.write_text("-----BEGIN %s-----\n"%label+"\n".join(lines)+"\n-----END %s-----\n"%label)
           print("wrote", path.name, "bytes", path.stat().st_size)
           PY
-          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP"/upload.log
+          if grep -q "UPLOAD FAILED" "$RUNNER_TEMP"/upload.log; then echo "altool upload failed"; rm -f ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8; exit 1; fi
           rm -f ~/.private_keys/AuthKey_${ASC_KEY_ID}.p8
       - name: Keep logs on failure
         if: failure()
