@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var previewURL: URL?
     @State private var pendingDelete: DownloadItem?
+    @State private var refreshing: DownloadItem?
     @State private var filter: Filter = .all
 
     enum Filter: String, CaseIterable, Identifiable {
@@ -17,7 +18,7 @@ struct ContentView: View {
         var title: String {
             switch self {
             case .all: return tr("الكل", "All")
-            case .active: return tr("جارٍ النقل", "In progress")
+            case .active: return tr("قيد التنزيل", "In progress")
             case .done: return tr("المكتملة", "Completed")
             }
         }
@@ -44,7 +45,7 @@ struct ContentView: View {
 
                 addButton
             }
-            .navigationTitle(tr("Tanzeel للملفات", "Tanzeel Files"))
+            .navigationTitle(tr("تنزيل", "Download"))
             .toolbar { toolbarContent }
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
@@ -52,9 +53,13 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .sheet(item: $refreshing) { item in
+                RefreshLinkSheet(item: item)
+                    .presentationDetents([.medium, .large])
+            }
             .quickLookPreview($previewURL)
             .confirmationDialog(
-                tr("حذف الملف", "Delete file"),
+                tr("حذف التنزيل", "Delete download"),
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 titleVisibility: .visible,
                 presenting: pendingDelete
@@ -67,7 +72,7 @@ struct ContentView: View {
                         manager.remove(item.id, deleteFile: false)
                     }
                 } else {
-                    Button(tr("إلغاء النقل وحذف الملف", "Cancel and delete file"), role: .destructive) {
+                    Button(tr("إلغاء التنزيل وحذفه", "Cancel and delete download"), role: .destructive) {
                         manager.remove(item.id, deleteFile: true)
                     }
                 }
@@ -102,6 +107,8 @@ struct ContentView: View {
                     DownloadRow(
                         item: item,
                         speed: manager.speeds[item.id] ?? 0,
+                        pieceFractions: item.state == .completed ? [] : manager.pieceFractions(for: item),
+                        connections: manager.activeConnections(for: item.id),
                         onPrimaryAction: { primaryAction(for: item) }
                     )
                     .contentShape(Rectangle())
@@ -125,7 +132,7 @@ struct ContentView: View {
                 }
 
                 if visibleItems.isEmpty {
-                    Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد عمليات جارية", "No transfers in progress"))
+                    Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد تنزيلات جارية", "No downloads in progress"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -209,6 +216,7 @@ struct ContentView: View {
     private func primaryAction(for item: DownloadItem) {
         switch item.state {
         case .waiting, .downloading: manager.pause(item.id)
+        case .failed where item.needsNewLink: refreshing = item
         case .paused, .failed: manager.resume(item.id)
         case .completed:
             if let url = item.localURL { previewURL = url }
@@ -244,6 +252,11 @@ struct ContentView: View {
             Button { manager.pause(item.id) } label: { Label(tr("إيقاف مؤقت", "Pause"), systemImage: "pause.fill") }
         } else {
             Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
+        }
+        if item.canRefreshLink {
+            Button { refreshing = item } label: {
+                Label(tr("تحديث الرابط", "Refresh link"), systemImage: "link.badge.plus")
+            }
         }
         Button {
             UIPasteboard.general.url = item.url
@@ -303,9 +316,9 @@ struct EmptyStateView: View {
                 .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
 
             VStack(spacing: 8) {
-                Text(tr("أضف أول ملف", "Add your first file"))
+                Text(tr("ابدأ أول تنزيل", "Start your first download"))
                     .font(.title2.bold())
-                Text(tr("الصق رابطاً لملف تملك حق حفظه. Tanzeel يكمل النقل في الخلفية ويحفظ الملف في مجلده داخل تطبيق الملفات.", "Paste a link to a file you have the right to keep. Tanzeel can finish the transfer in the background and saves it to its folder in the Files app."))
+                Text(tr("الصق رابطاً أو أكثر، وتنزيل يكمل التحميل في الخلفية حتى النهاية ويحفظ الملفات في مجلده داخل تطبيق الملفات.", "Paste one or more links. Tanzeel keeps downloading in the background until the end and saves everything to its folder in the Files app."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

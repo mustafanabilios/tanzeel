@@ -31,7 +31,35 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     /// so links that need the site's session still download in the background.
     var requestHeaders: [String: String]?
 
+    // MARK: Multi-connection engine (all optional so older saved lists still decode)
+
+    /// Byte ranges downloaded in parallel. nil = classic single-connection transfer
+    /// (server without range support or unknown size).
+    var pieces: [DownloadPiece]?
+    /// Strong ETag or Last-Modified sent as If-Range, so a file that changed on the
+    /// server is never stitched together from two different versions.
+    var validator: String?
+    /// The page the link was caught on — opened again to refresh an expired link.
+    var pageURL: URL?
+    /// The server rejected the link (401/403/410) — waiting for a fresh link.
+    var linkExpired: Bool?
+    /// Short live status ("Preparing connections…", "Merging…", "Converting to MP4…").
+    var note: String?
+
+    // MARK: Video streams (HLS)
+
+    var stream: StreamDetails?
+    /// Progress for transfers whose byte size is only estimated (streams).
+    var fractionOverride: Double?
+
+    var isStream: Bool { stream != nil }
+    var isSegmented: Bool { (pieces?.count ?? 0) > 1 }
+    var needsNewLink: Bool { linkExpired == true }
+    /// Completed pieces are kept, so a fresh link continues where this one stopped.
+    var canRefreshLink: Bool { !isStream && state != .completed && (state == .failed || state == .paused) }
+
     var fraction: Double {
+        if let fractionOverride, state != .completed { return min(1, max(0, fractionOverride)) }
         guard totalBytes > 0 else { return state == .completed ? 1 : 0 }
         return min(1, Double(bytesWritten) / Double(totalBytes))
     }
@@ -47,6 +75,27 @@ struct DownloadItem: Identifiable, Codable, Equatable {
         guard totalBytes > 0, speed > 1 else { return nil }
         return Double(max(0, totalBytes - bytesWritten)) / speed
     }
+}
+
+/// One byte range of a multi-connection download.
+struct DownloadPiece: Codable, Equatable, Hashable {
+    var index: Int
+    var start: Int64
+    /// Inclusive.
+    var end: Int64
+    var done: Bool = false
+
+    var length: Int64 { end - start + 1 }
+    var rangeHeader: String { "bytes=\(start)-\(end)" }
+}
+
+/// What the user picked in the video quality sheet.
+struct StreamDetails: Codable, Equatable {
+    var peakBitrate: Int
+    var audioOnly: Bool
+    var title: String
+    var qualityLabel: String
+    var estimatedBytes: Int64?
 }
 
 /// Aggregate view of the current batch — drives the summary card,

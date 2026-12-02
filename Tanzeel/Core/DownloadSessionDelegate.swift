@@ -53,16 +53,18 @@ struct CompletionInfo {
     }
 }
 
+/// Facts about a finished piece, collected on the delegate queue.
+struct PieceArrival {
+    var statusCode: Int
+    var contentRange: ContentRange?
+    var fileSize: Int64
+}
+
 /// URLSession delegate. Runs on URLSession's private serial queue;
 /// everything that touches app state hops to the main actor in FIFO order.
 final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var lastForward: [Int: TimeInterval] = [:]
-
-    private static func itemID(of task: URLSessionTask) -> UUID? {
-        guard let description = task.taskDescription else { return nil }
-        return UUID(uuidString: description)
-    }
 
     private func onMain(_ work: @escaping @MainActor () -> Void) {
         DispatchQueue.main.async {
@@ -77,21 +79,21 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                     didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
-        guard let id = Self.itemID(of: downloadTask) else { return }
+        guard let tag = TaskTag(downloadTask.taskDescription) else { return }
         let taskID = downloadTask.taskIdentifier
         let now = ProcessInfo.processInfo.systemUptime
 
         // Throttle to ~4 updates/second per task to keep the UI light.
         lock.lock()
-        let last = lastForward[taskID] ?? 0
+        let last = lastForward[taskID]
         let isLastChunk = totalBytesExpectedToWrite > 0 && totalBytesWritten >= totalBytesExpectedToWrite
-        let forward = isLastChunk || now - last >= 0.25
+        let forward = last == nil || isLastChunk || now - (last ?? 0) >= 0.25
         if forward { lastForward[taskID] = now }
         lock.unlock()
         guard forward else { return }
 
         onMain {
-            DownloadManager.shared.handleProgress(id: id,
+            DownloadManager.shared.handleProgress(tag: tag,
                                                   taskIdentifier: taskID,
                                                   written: totalBytesWritten,
                                                   expected: totalBytesExpectedToWrite)
@@ -102,10 +104,10 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                     downloadTask: URLSessionDownloadTask,
                     didResumeAtOffset fileOffset: Int64,
                     expectedTotalBytes: Int64) {
-        guard let id = Self.itemID(of: downloadTask) else { return }
+        guard let tag = TaskTag(downloadTask.taskDescription) else { return }
         let taskID = downloadTask.taskIdentifier
         onMain {
-            DownloadManager.shared.handleProgress(id: id,
+            DownloadManager.shared.handleProgress(tag: tag,
                                                   taskIdentifier: taskID,
                                                   written: fileOffset,
                                                   expected: expectedTotalBytes)
@@ -117,13 +119,45 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
     func urlSession(_ session: URLSession,
                     downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
-        guard let id = Self.itemID(of: downloadTask) else {
+        guard let tag = TaskTag(downloadTask.taskDescription) else {
             try? FileManager.default.removeItem(at: location)
             return
         }
         let taskID = downloadTask.taskIdentifier
-        let response = downloadTask.response
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        let response = downloadTask.response as? HTTPURLResponse
+        let status = response?.statusCode ?? 200
+        let id = tag.id
+
+        if let index = tag.piece {
+            // The temp file is deleted when this method returns: park it now, verify on main.
+            let incoming = DownloadPaths.incomingPieceURL(for: id, index: index)
+            let arrival = PieceArrival(statusCode: status,
+                                       contentRange: ContentRange(response?.value(forHTTPHeaderField: "Content-Range")),
+                                       fileSize: DownloadPaths.fileSize(location) ?? -1)
+            guard (200..<300).contains(status) else {
+                try? FileManager.default.removeItem(at: location)
+                onMain {
+                    DownloadManager.shared.handlePieceHTTPError(id: id, index: index, taskIdentifier: taskID, statusCode: status)
+                }
+                return
+            }
+            do {
+                if FileManager.default.fileExists(atPath: incoming.path) {
+                    try FileManager.default.removeItem(at: incoming)
+                }
+                try FileManager.default.moveItem(at: location, to: incoming)
+                onMain {
+                    DownloadManager.shared.handlePieceArrival(id: id, index: index, taskIdentifier: taskID, arrival: arrival)
+                }
+            } catch {
+                let message = tr("تعذّر حفظ الملف: \(error.localizedDescription)", "Couldn't save the file: \(error.localizedDescription)")
+                onMain {
+                    DownloadManager.shared.handleLocalFailure(id: id, taskIdentifier: taskID, message: message)
+                }
+            }
+            return
+        }
+
         let suggested = response?.suggestedFilename
         let mimeType = response?.mimeType
 
@@ -135,8 +169,6 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
             return
         }
 
-        // The temp file is deleted as soon as this method returns,
-        // so move it synchronously into our private staging folder.
         let staged = DownloadPaths.stagedURL(for: id)
         do {
             if FileManager.default.fileExists(atPath: staged.path) {
@@ -162,10 +194,10 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         lastForward[taskID] = nil
         lock.unlock()
 
-        guard let id = Self.itemID(of: task) else { return }
+        guard let tag = TaskTag(task.taskDescription) else { return }
         let info = CompletionInfo(error: error)
         onMain {
-            DownloadManager.shared.handleCompletion(id: id, taskIdentifier: taskID, info: info)
+            DownloadManager.shared.handleCompletion(tag: tag, taskIdentifier: taskID, info: info)
         }
     }
 

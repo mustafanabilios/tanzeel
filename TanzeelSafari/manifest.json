@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "Tanzeel",
+  "description": "Catch videos and download links in Safari and send them to Tanzeel \u2014 with multi-connection, background downloading.",
+  "version": "1.0",
+  "icons": {
+    "48": "icon-48.png",
+    "64": "icon-64.png",
+    "96": "icon-96.png",
+    "128": "icon-128.png",
+    "256": "icon-256.png",
+    "512": "icon-512.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Tanzeel",
+    "default_icon": {
+      "16": "toolbar-16.png",
+      "19": "toolbar-19.png",
+      "32": "toolbar-32.png",
+      "38": "toolbar-38.png"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "activeTab",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "exclude_matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtu.be/*",
+        "*://*.youtube-nocookie.com/*",
+        "*://*.googlevideo.com/*",
+        "*://*.ytimg.com/*",
+        "*://*.vimeo.com/*",
+        "*://*.vimeocdn.com/*",
+        "*://*.soundcloud.com/*",
+        "*://*.sndcdn.com/*",
+        "*://*.spotify.com/*",
+        "*://*.scdn.co/*",
+        "*://*.music.apple.com/*",
+        "*://*.netflix.com/*",
+        "*://*.nflxvideo.net/*",
+        "*://*.primevideo.com/*",
+        "*://*.disneyplus.com/*",
+        "*://*.hulu.com/*",
+        "*://*.tiktok.com/*",
+        "*://*.tiktokcdn.com/*",
+        "*://*.instagram.com/*",
+        "*://*.cdninstagram.com/*",
+        "*://*.facebook.com/*",
+        "*://*.fbcdn.net/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

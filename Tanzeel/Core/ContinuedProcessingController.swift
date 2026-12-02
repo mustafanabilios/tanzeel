@@ -39,7 +39,7 @@ final class ContinuedProcessingController {
 
         let request = BGContinuedProcessingTaskRequest(
             identifier: identifier,
-            title: tr("حفظ الملفات", "Saving files"),
+            title: tr("تنزيل الملفات", "Downloading files"),
             subtitle: tr("جارٍ التحضير…", "Preparing…")
         )
         request.strategy = .queue
@@ -69,8 +69,8 @@ final class ContinuedProcessingController {
         lastSubtitle = subtitle
 
         let title = snapshot.activeCount > 1
-            ? tr("حفظ \(snapshot.activeCount) ملفات", "Saving \(snapshot.activeCount) files")
-            : (snapshot.currentName.isEmpty ? tr("حفظ ملف", "Saving a file") : snapshot.currentName)
+            ? tr("تنزيل \(snapshot.activeCount) ملفات", "Downloading \(snapshot.activeCount) files")
+            : (snapshot.currentName.isEmpty ? tr("تنزيل ملف", "Downloading a file") : snapshot.currentName)
         task.updateTitle(title, subtitle: subtitle)
     }
 

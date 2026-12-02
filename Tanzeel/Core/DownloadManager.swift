@@ -2,17 +2,44 @@ import Foundation
 import Observation
 import UIKit
 
+/// A short message shown as a banner over the app (link refreshed, site blocked…).
+struct ManagerNotice: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let isError: Bool
+}
+
+/// A video stream waiting for the user to choose a quality.
+struct PendingStream: Identifiable {
+    let id = UUID()
+    let url: URL
+    let headers: [String: String]
+    let title: String?
+    let pageURL: URL?
+}
+
+enum RefreshOutcome {
+    case refreshed
+    case sizeMismatch(expected: Int64, found: Int64)
+    case failed(String)
+}
+
 /// The download engine.
 ///
-/// Background strategy (the core requirement of the app):
-/// 1. Every transfer runs in a *background* `URLSession`. The transfer is executed by the
-///    system daemon (nsurlsessiond), not by our process — so it keeps going with no time
-///    limit while the app is in the background, suspended, or even terminated by iOS,
-///    until the file is complete. iOS relaunches the app in the background when it's done.
-/// 2. Resumable: pausing, failures and app termination produce resume data, so the
-///    transfer continues from the last byte instead of restarting.
-/// 3. While transfers run, an iOS 26 `BGContinuedProcessingTask` keeps the app process
-///    alive in the background, so the Live Activity gets live progress, speed and ETA.
+/// 1. **Background, without a time limit.** Every transfer runs in a *background* `URLSession`,
+///    executed by the system daemon (nsurlsessiond) — it keeps going while the app is
+///    suspended or terminated by iOS, until the file is complete.
+/// 2. **Multi-connection acceleration (IDM-style).** A short probe (`Range: bytes=0-0`) checks
+///    whether the server really honours byte ranges. If so, the file is split into many
+///    pieces that download in parallel — all created up front in the background session, so
+///    the system keeps feeding free connections with the next piece even while the app sleeps.
+///    Pieces are verified (status, Content-Range, size, If-Range) before they're merged.
+/// 3. **Resume that survives anything.** Finished pieces are kept on disk; an interrupted
+///    piece resumes from its resume data, which is checked so a bad blob can never corrupt
+///    the file. When the link itself expires, a fresh link (pasted, or caught again in the
+///    browser) is matched by size and the download continues from where it stopped.
+/// 4. **Video streams (HLS)** go through `HLSDownloader` and appear here like any other item.
 @MainActor
 @Observable
 final class DownloadManager {
@@ -25,17 +52,32 @@ final class DownloadManager {
     private(set) var items: [DownloadItem] = []
     private(set) var speeds: [UUID: Double] = [:]
     private(set) var snapshot = DownloadSnapshot()
+    /// Bytes received so far by each running piece (drives the segmented progress bar).
+    private(set) var pieceProgress: [UUID: [Int: Int64]] = [:]
+    var notice: ManagerNotice?
+    /// A stream link that arrived from Safari, a pasted .m3u8 or a URL — shows the quality sheet.
+    var pendingStream: PendingStream?
+    /// The item whose expired link the user is refreshing through the browser.
+    var refreshTargetID: UUID?
 
     private let delegate = DownloadSessionDelegate()
     @ObservationIgnored private var session: URLSession!
     @ObservationIgnored private var tasks: [UUID: URLSessionDownloadTask] = [:]
+    @ObservationIgnored private var pieceTasks: [UUID: [Int: URLSessionDownloadTask]] = [:]
+    @ObservationIgnored private var resumedTasks: Set<Int> = []
+    @ObservationIgnored private var unreliableResume: Set<UUID> = []
+    @ObservationIgnored private var probing: Set<UUID> = []
+    @ObservationIgnored private var probedIDs: Set<UUID> = []
+    @ObservationIgnored private var merging: Set<UUID> = []
     @ObservationIgnored private var meters: [UUID: SpeedMeter] = [:]
     @ObservationIgnored private var pausing: Set<UUID> = []
     @ObservationIgnored private var removing: Set<UUID> = []
+    @ObservationIgnored private var retryPending: Set<UUID> = []
     @ObservationIgnored private var saveWork: DispatchWorkItem?
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var backgroundCompletionHandler: (() -> Void)?
     @ObservationIgnored private var finishedEventsWithoutHandler = false
+    @ObservationIgnored private var waitingForMerges = false
     @ObservationIgnored private var didReconcile = false
 
     private init() {
@@ -47,27 +89,64 @@ final class DownloadManager {
         config.allowsCellularAccess = true          // per-request setting narrows this
         config.allowsExpensiveNetworkAccess = true
         config.allowsConstrainedNetworkAccess = true
-        config.httpMaximumConnectionsPerHost = AppSettings.maxConnectionsPerHost
+        config.httpMaximumConnectionsPerHost = AppSettings.connectionsPerServer
         config.timeoutIntervalForRequest = 120
         config.timeoutIntervalForResource = 7 * 24 * 60 * 60 // a full week per file
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
 
+        let streams = HLSDownloader.shared
+        streams.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
+        streams.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
+        streams.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
+        streams.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
+
         reconcileWithSystem()
+        DispatchQueue.main.async { HLSDownloader.shared.reconcile() }
     }
 
-    // MARK: - Public API
+    // MARK: - Adding
 
     @discardableResult
-    func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil) -> Int {
-        let fresh = urls.filter { url in
-            !StreamingHostBlocklist.isBlocked(url)
-            && !items.contains { $0.url == url && $0.state != .completed }
+    func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil, pageURL: URL? = nil) -> Int {
+        var candidates: [URL] = []
+        for url in urls {
+            if MediaPolicy.isBlocked(url) {
+                post(tr("غير مسموح", "Not allowed"), MediaPolicy.blockedMessage, isError: true)
+                continue
+            }
+            // A stream playlist isn't a file: let the user pick a quality instead.
+            if url.pathExtension.lowercased() == "m3u8" {
+                pendingStream = PendingStream(url: url, headers: headers ?? [:], title: customName,
+                                              pageURL: pageURL ?? Self.referer(in: headers))
+                continue
+            }
+            candidates.append(url)
         }
-        guard !fresh.isEmpty else { return 0 }
 
-        if !items.contains(where: { $0.state.isActive || $0.state == .paused }) {
-            AppSettings.batchStartedAt = Date()
+        // The same link caught again with a fresh session (new cookies) revives an expired download.
+        var revived = 0
+        if let headers, !headers.isEmpty {
+            for url in candidates {
+                guard let existing = items.first(where: { $0.url == url && $0.state != .completed }),
+                      !existing.state.isActive,
+                      existing.id == refreshTargetID || existing.needsNewLink,
+                      let i = index(of: existing.id) else { continue }
+                items[i].requestHeaders = headers
+                if items[i].pieces != nil { DownloadPaths.deletePieceResumeData(for: existing.id) }
+                if refreshTargetID == existing.id { refreshTargetID = nil }
+                resume(existing.id)
+                revived += 1
+                post(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
+                     tr("«\(existing.fileName)» يكمل من حيث توقف", "“\(existing.fileName)” continues where it stopped"),
+                     isError: false)
+            }
         }
+
+        let fresh = candidates.filter { url in
+            !items.contains { $0.url == url && $0.state != .completed }
+        }
+        guard !fresh.isEmpty else { return revived }
+        markBatchStartIfIdle()
 
         let trimmedName = customName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let useCustom = fresh.count == 1 && !trimmedName.isEmpty
@@ -76,38 +155,79 @@ final class DownloadManager {
             let name = useCustom ? FileNamer.sanitize(trimmedName) : FileNamer.initialName(for: url)
             var item = DownloadItem(id: UUID(), url: url, fileName: name, hasCustomName: useCustom, state: .waiting)
             item.requestHeaders = (headers?.isEmpty ?? true) ? nil : headers
+            item.pageURL = pageURL ?? Self.referer(in: headers)
             items.insert(item, at: 0)
-            startTask(for: item.id)
+            prepare(item.id)
         }
 
         NotificationService.shared.requestAuthorizationIfNeeded()
         didChange(forceActivity: true)
         ContinuedProcessingController.shared.beginIfNeeded()
-        return fresh.count
+        return fresh.count + revived
     }
+
+    /// Adds the quality the user picked in the video sheet.
+    func addStream(_ choice: StreamChoice, pageURL: URL? = nil) {
+        guard !MediaPolicy.isBlocked(choice.streamURL), !MediaPolicy.isBlocked(pageURL) else {
+            post(tr("غير مسموح", "Not allowed"), MediaPolicy.blockedMessage, isError: true)
+            return
+        }
+        let base = FileNamer.sanitize(choice.title)
+        let name = (base.isEmpty ? "Video" : base) + (choice.audioOnly ? ".m4a" : ".mp4")
+        var item = DownloadItem(id: UUID(), url: choice.streamURL, fileName: name, hasCustomName: true, state: .waiting)
+        item.requestHeaders = choice.headers.isEmpty ? nil : choice.headers
+        item.pageURL = pageURL ?? Self.referer(in: choice.headers)
+        item.stream = StreamDetails(peakBitrate: choice.variant.bandwidth,
+                                    audioOnly: choice.audioOnly,
+                                    title: choice.title,
+                                    qualityLabel: choice.audioOnly ? tr("صوت", "Audio") : choice.variant.label,
+                                    estimatedBytes: choice.estimatedBytes)
+        item.totalBytes = choice.estimatedBytes ?? -1
+        item.fractionOverride = 0
+
+        markBatchStartIfIdle()
+        items.insert(item, at: 0)
+        startStream(item.id)
+        NotificationService.shared.requestAuthorizationIfNeeded()
+        didChange(forceActivity: true)
+        ContinuedProcessingController.shared.beginIfNeeded()
+    }
+
+    /// Links queued by the Share extension and the Safari extension.
+    func drainInbox() {
+        for entry in SharedInbox.drainEntries() {
+            guard let url = URL(string: entry.url) else { continue }
+            if entry.isStream {
+                if MediaPolicy.isBlocked(url) {
+                    post(tr("غير مسموح", "Not allowed"), MediaPolicy.blockedMessage, isError: true)
+                    continue
+                }
+                pendingStream = PendingStream(url: url, headers: entry.headers ?? [:], title: entry.title,
+                                              pageURL: Self.referer(in: entry.headers))
+            } else {
+                add(urls: [url], headers: entry.headers)
+            }
+        }
+    }
+
+    // MARK: - Controls
 
     func pause(_ id: UUID) {
         guard let index = index(of: id), items[index].state.isActive else { return }
         items[index].state = .paused
         items[index].errorMessage = nil
+        items[index].note = nil
         speeds[id] = nil
         meters[id] = nil
 
-        if let task = tasks[id] {
+        if items[index].isStream {
+            HLSDownloader.shared.pause(id: id)
+        } else if items[index].pieces != nil {
+            cancelPieceTasks(id, keepResumeData: true)
+        } else if let task = tasks[id] {
             cancelKeepingResumeData(id: id, task: task)
         }
         didChange(forceActivity: true)
-    }
-
-    private func cancelKeepingResumeData(id: UUID, task: URLSessionDownloadTask) {
-        pausing.insert(id)
-        task.cancel(byProducingResumeData: { data in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if let data { DownloadStore.saveResumeData(data, for: id) }
-                }
-            }
-        })
     }
 
     func resume(_ id: UUID) {
@@ -115,10 +235,13 @@ final class DownloadManager {
         let state = items[index].state
         guard state == .paused || state == .failed || state == .waiting else { return }
         if state == .failed { items[index].retryCount = 0 }
+        items[index].linkExpired = nil
+        items[index].errorMessage = nil
         if !items.contains(where: { $0.id != id && ($0.state.isActive || $0.state == .paused) }) {
             AppSettings.batchStartedAt = Date()
         }
-        startTask(for: id)
+        items[index].state = .waiting
+        startTransfer(id)
         didChange(forceActivity: true)
         ContinuedProcessingController.shared.beginIfNeeded()
     }
@@ -139,11 +262,14 @@ final class DownloadManager {
     func remove(_ id: UUID, deleteFile: Bool) {
         guard let index = index(of: id) else { return }
         let item = items[index]
+        if item.isStream { HLSDownloader.shared.cancel(id: id) }
         if let task = tasks[id] {
             removing.insert(id)
             task.cancel()
             tasks[id] = nil
         }
+        cancelPieceTasks(id, keepResumeData: false)
+        DownloadPaths.deletePieces(for: id)
         DownloadStore.deleteResumeData(for: id)
         try? FileManager.default.removeItem(at: DownloadPaths.stagedURL(for: id))
         if deleteFile, let url = item.localURL {
@@ -152,6 +278,8 @@ final class DownloadManager {
         items.remove(at: index)
         speeds[id] = nil
         meters[id] = nil
+        pieceProgress[id] = nil
+        if refreshTargetID == id { refreshTargetID = nil }
         didChange(forceActivity: true)
     }
 
@@ -163,13 +291,70 @@ final class DownloadManager {
     var hasActive: Bool { items.contains { $0.state.isActive } }
     var hasPausedOrFailed: Bool { items.contains { $0.state == .paused || $0.state == .failed } }
 
-    /// Called when the scene becomes active.
-    func appDidBecomeActive() {
-        let shared = SharedInbox.drain()
-        if !shared.isEmpty { add(urls: shared) }
-        for item in items where item.state.isActive && tasks[item.id] == nil && didReconcile {
-            startTask(for: item.id)
+    /// Per-piece completion (0...1) in file order, for the segmented bar.
+    func pieceFractions(for item: DownloadItem) -> [Double] {
+        guard let pieces = item.pieces else { return [] }
+        let live = pieceProgress[item.id] ?? [:]
+        return pieces.sorted { $0.index < $1.index }.map { piece in
+            if piece.done { return 1 }
+            return min(1, Double(live[piece.index] ?? 0) / Double(max(1, piece.length)))
         }
+    }
+
+    /// Connections currently receiving data for this item.
+    func activeConnections(for id: UUID) -> Int {
+        min(pieceProgress[id]?.count ?? 0, AppSettings.connectionsPerServer)
+    }
+
+    // MARK: - Refreshing an expired link
+
+    /// Swaps in a fresh link for the same file and continues from the pieces already on disk.
+    func refreshLink(_ id: UUID, with url: URL, headers: [String: String]? = nil) async -> RefreshOutcome {
+        guard let item = items.first(where: { $0.id == id }) else {
+            return .failed(tr("التنزيل غير موجود", "The download no longer exists"))
+        }
+        guard !MediaPolicy.isBlocked(url) else { return .failed(MediaPolicy.blockedMessage) }
+
+        var candidate = item
+        candidate.url = url
+        candidate.validator = nil
+        // Old cookies only make sense for the same site.
+        if let headers {
+            candidate.requestHeaders = headers.isEmpty ? nil : headers
+        } else if url.host != item.url.host {
+            candidate.requestHeaders = nil
+        }
+
+        guard let probe = await RangeProbe.run(makeRequest(for: candidate)) else {
+            return .failed(tr("تعذّر الوصول إلى الرابط الجديد", "Couldn't reach the new link"))
+        }
+        guard (200..<300).contains(probe.statusCode) else {
+            return .failed(Self.httpMessage(probe.statusCode))
+        }
+        if item.pieces != nil {
+            guard probe.acceptsRanges else {
+                return .failed(tr("الرابط الجديد لا يدعم الاستكمال", "The new link doesn't support resuming"))
+            }
+            guard probe.totalBytes == item.totalBytes else {
+                return .sizeMismatch(expected: item.totalBytes, found: probe.totalBytes)
+            }
+        }
+        adoptLink(id, url: url, headers: candidate.requestHeaders, pageURL: nil, probe: probe)
+        return .refreshed
+    }
+
+    /// The user wants to catch a fresh link in the browser: the next link with the same
+    /// size is attached to this download automatically.
+    func beginBrowserRefresh(_ id: UUID) {
+        refreshTargetID = id
+    }
+
+    // MARK: - App lifecycle
+
+    func appDidBecomeActive() {
+        drainInbox()
+        HLSDownloader.shared.appDidBecomeActive()
+        if didReconcile { restartOrphans() }
         // Foreground is the only moment a Live Activity / continued task can be started.
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: true)
@@ -193,6 +378,11 @@ final class DownloadManager {
     }
 
     func backgroundEventsFinished() {
+        // Merging pieces may still be running — hand control back only when it's done.
+        guard merging.isEmpty else {
+            waitingForMerges = true
+            return
+        }
         saveNow()
         recomputeSnapshot()
         guard let handler = backgroundCompletionHandler else {
@@ -210,21 +400,72 @@ final class DownloadManager {
 
     // MARK: - Delegate callbacks (main actor)
 
-    func handleProgress(id: UUID, taskIdentifier: Int, written: Int64, expected: Int64) {
+    func handleProgress(tag: TaskTag, taskIdentifier: Int, written: Int64, expected: Int64) {
+        if let piece = tag.piece {
+            handlePieceProgress(id: tag.id, pieceIndex: piece, taskIdentifier: taskIdentifier,
+                                written: written, expected: expected)
+            return
+        }
+        let id = tag.id
         guard let index = index(of: id), isCurrent(id, taskIdentifier) else { return }
         guard items[index].state.isActive else { return }
         items[index].state = .downloading
         items[index].bytesWritten = max(0, written)
         if expected > 0 { items[index].totalBytes = expected }
         items[index].errorMessage = nil
-
-        let meter = meters[id] ?? SpeedMeter()
-        meter.add(bytes: written)
-        meters[id] = meter
-        speeds[id] = meter.speed
-
+        measure(id, bytes: items[index].bytesWritten)
         recomputeSnapshot()
         ensureTicker()
+    }
+
+    func handleCompletion(tag: TaskTag, taskIdentifier: Int, info: CompletionInfo) {
+        if let piece = tag.piece {
+            handlePieceCompletion(id: tag.id, pieceIndex: piece, taskIdentifier: taskIdentifier, info: info)
+            return
+        }
+        let id = tag.id
+        if let data = info.resumeData { DownloadStore.saveResumeData(data, for: id) }
+
+        if removing.remove(id) != nil { return }
+        guard let index = index(of: id) else { return }
+
+        // A stale task (e.g. an old one cancelled during relaunch) — keep its resume data only.
+        if let current = tasks[id], current.taskIdentifier != taskIdentifier { return }
+        tasks[id] = nil
+        speeds[id] = nil
+        meters[id] = nil
+
+        if pausing.remove(id) != nil {
+            items[index].state = .paused
+            didChange(forceActivity: true)
+            return
+        }
+
+        // Success was already handled in finalizeStagedFile / handleServerError.
+        if info.succeeded {
+            if items[index].state.isActive {
+                scheduleRetry(id, message: tr("إعادة المحاولة…", "Retrying…"))
+            }
+            didChange(forceActivity: false)
+            return
+        }
+
+        guard items[index].state.isActive else {
+            didChange(forceActivity: false)
+            return
+        }
+
+        if info.isCancelled {
+            // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
+            startTask(for: id)
+        } else if info.isTransient && items[index].retryCount < 8 {
+            scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
+        } else {
+            items[index].state = .failed
+            items[index].errorMessage = info.message ?? tr("فشل التحميل", "Download failed")
+            notifyIfBatchFinished()
+        }
+        didChange(forceActivity: true)
     }
 
     func finalizeStagedFile(id: UUID, suggestedName: String?, mimeType: String?) {
@@ -254,6 +495,9 @@ final class DownloadManager {
             items[index].localFileName = destination.lastPathComponent
             items[index].completedAt = Date()
             items[index].errorMessage = nil
+            items[index].note = nil
+            items[index].linkExpired = nil
+            items[index].fractionOverride = nil
             if let size {
                 items[index].bytesWritten = Int64(size)
                 items[index].totalBytes = Int64(size)
@@ -261,6 +505,7 @@ final class DownloadManager {
                 items[index].bytesWritten = items[index].totalBytes
             }
             DownloadStore.deleteResumeData(for: id)
+            DownloadPaths.deletePieces(for: id)
             NotificationService.shared.notifyFinished(fileName: destination.lastPathComponent)
         } catch {
             items[index].state = .failed
@@ -269,6 +514,7 @@ final class DownloadManager {
         speeds[id] = nil
         meters[id] = nil
         tasks[id] = nil
+        pieceProgress[id] = nil
         didChange(forceActivity: true)
         notifyIfBatchFinished()
     }
@@ -279,6 +525,7 @@ final class DownloadManager {
         DownloadStore.deleteResumeData(for: id)
         items[index].state = .failed
         items[index].errorMessage = Self.httpMessage(statusCode)
+        if Self.isExpiredStatus(statusCode) { items[index].linkExpired = true }
         speeds[id] = nil
         meters[id] = nil
         didChange(forceActivity: true)
@@ -286,62 +533,244 @@ final class DownloadManager {
     }
 
     func handleLocalFailure(id: UUID, taskIdentifier: Int, message: String) {
-        guard let index = index(of: id), isCurrent(id, taskIdentifier) else { return }
+        guard index(of: id) != nil, isCurrent(id, taskIdentifier) else { return }
         tasks[id] = nil
-        items[index].state = .failed
-        items[index].errorMessage = message
-        speeds[id] = nil
-        meters[id] = nil
+        fail(id, message: message)
         didChange(forceActivity: true)
     }
 
-    func handleCompletion(id: UUID, taskIdentifier: Int, info: CompletionInfo) {
-        if let data = info.resumeData { DownloadStore.saveResumeData(data, for: id) }
+    // MARK: - Pieces: progress & arrival
 
-        if removing.remove(id) != nil { return }
-        guard let index = index(of: id) else { return }
+    private func handlePieceProgress(id: UUID, pieceIndex: Int, taskIdentifier: Int, written: Int64, expected: Int64) {
+        guard let index = index(of: id),
+              let task = pieceTasks[id]?[pieceIndex], task.taskIdentifier == taskIdentifier,
+              items[index].state.isActive,
+              let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }) else { return }
 
-        // A stale task (e.g. an old one cancelled during relaunch) — keep its resume data only.
-        if let current = tasks[id], current.taskIdentifier != taskIdentifier { return }
-        tasks[id] = nil
-        speeds[id] = nil
-        meters[id] = nil
-
-        if pausing.remove(id) != nil {
-            items[index].state = .paused
-            didChange(forceActivity: true)
-            return
-        }
-
-        // Success was already handled in finalizeStagedFile / handleServerError.
-        if info.succeeded {
-            if items[index].state.isActive {
-                // Finished without a file (very rare): retry from scratch.
-                scheduleRetry(id, message: tr("إعادة المحاولة…", "Retrying…"))
+        // The server is sending something other than this piece — stop it right away
+        // instead of finding out after downloading the wrong bytes.
+        if expected > 0 && expected != piece.length {
+            task.cancel()
+            pieceTasks[id]?[pieceIndex] = nil
+            pieceProgress[id]?[pieceIndex] = nil
+            let status = (task.response as? HTTPURLResponse)?.statusCode
+            if resumedTasks.remove(taskIdentifier) != nil || status == 206 {
+                unreliableResume.insert(id)
+                startPieces(id)
+            } else {
+                rangeRejected(id)
             }
-            didChange(forceActivity: false)
             return
         }
 
-        guard items[index].state.isActive else {
-            didChange(forceActivity: false)
+        var live = pieceProgress[id] ?? [:]
+        live[pieceIndex] = min(max(0, written), piece.length)
+        pieceProgress[id] = live
+        recomputePieceBytes(at: index)
+        items[index].state = .downloading
+        items[index].errorMessage = nil
+        if items[index].note != nil, !merging.contains(id) { items[index].note = nil }
+        measure(id, bytes: items[index].bytesWritten)
+        recomputeSnapshot()
+        ensureTicker()
+    }
+
+    func handlePieceArrival(id: UUID, index pieceIndex: Int, taskIdentifier: Int, arrival: PieceArrival) {
+        let incoming = DownloadPaths.incomingPieceURL(for: id, index: pieceIndex)
+        let fm = FileManager.default
+        guard let index = index(of: id),
+              var pieces = items[index].pieces,
+              let position = pieces.firstIndex(where: { $0.index == pieceIndex }) else {
+            try? fm.removeItem(at: incoming)
             return
         }
+        let wasResumed = resumedTasks.remove(taskIdentifier) != nil
+        if pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier {
+            pieceTasks[id]?[pieceIndex] = nil
+        }
+        let piece = pieces[position]
+        guard !piece.done else {
+            try? fm.removeItem(at: incoming)
+            return
+        }
+
+        // The server ignored the range and sent the whole file — fine if it's all there.
+        if arrival.statusCode == 200 {
+            let total = items[index].totalBytes
+            if total > 0, arrival.fileSize == total {
+                cancelPieceTasks(id, keepResumeData: false)
+                let staged = DownloadPaths.stagedURL(for: id)
+                try? fm.removeItem(at: staged)
+                if (try? fm.moveItem(at: incoming, to: staged)) != nil {
+                    items[index].pieces = nil
+                    DownloadPaths.deletePieces(for: id)
+                    finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil)
+                    return
+                }
+            }
+            try? fm.removeItem(at: incoming)
+            rangeRejected(id)
+            return
+        }
+
+        let rangeMatches = arrival.contentRange.map { range in
+            // A resumed piece answers with a later start; the size check below proves it is complete.
+            range.end == piece.end && range.start >= piece.start && range.start <= piece.end
+        } ?? false
+
+        if arrival.fileSize == piece.length && rangeMatches {
+            let destination = DownloadPaths.pieceURL(for: id, index: pieceIndex)
+            try? fm.removeItem(at: destination)
+            do {
+                try fm.moveItem(at: incoming, to: destination)
+                pieces[position].done = true
+                items[index].pieces = pieces
+                items[index].retryCount = 0
+                pieceProgress[id]?[pieceIndex] = nil
+                recomputePieceBytes(at: index)
+                scheduleSave()
+                mergeIfComplete(id)
+            } catch {
+                try? fm.removeItem(at: incoming)
+                fail(id, message: tr("تعذّر حفظ جزء من الملف — تحقق من المساحة المتاحة", "Couldn't save part of the file — check available storage"))
+            }
+        } else {
+            // Wrong bytes: throw them away and fetch this piece again, cleanly.
+            try? fm.removeItem(at: incoming)
+            pieceProgress[id]?[pieceIndex] = nil
+            if wasResumed || arrival.contentRange != nil {
+                unreliableResume.insert(id) // a ranged reply with wrong bytes: refetch this piece cleanly
+            } else {
+                rangeRejected(id)
+                return
+            }
+            items[index].retryCount += 1
+            if items[index].retryCount > 10 {
+                fail(id, message: tr("الخادم يرسل بيانات غير مكتملة", "The server keeps sending incomplete data"))
+            } else if items[index].state.isActive {
+                startPieces(id)
+            }
+        }
+        didChange(forceActivity: false)
+    }
+
+    func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int) {
+        resumedTasks.remove(taskIdentifier)
+        guard let index = index(of: id) else { return }
+        if pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier {
+            pieceTasks[id]?[pieceIndex] = nil
+        }
+        pieceProgress[id]?[pieceIndex] = nil
+        guard items[index].state.isActive else { return }
+
+        switch statusCode {
+        case 401, 403, 404, 410:
+            expire(id, statusCode: statusCode)
+        case 416:
+            // The file on the server changed size — start over with a fresh plan.
+            restartFromScratch(id)
+        case 408, 425, 429, 500...599:
+            schedulePieceRetry(id, message: Self.httpMessage(statusCode))
+        default:
+            fail(id, message: Self.httpMessage(statusCode))
+        }
+        didChange(forceActivity: true)
+    }
+
+    private func handlePieceCompletion(id: UUID, pieceIndex: Int, taskIdentifier: Int, info: CompletionInfo) {
+        let isCurrentTask = pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier
+        let wasResumed = resumedTasks.remove(taskIdentifier) != nil
+        guard let index = index(of: id) else { return }
+        let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: pieceIndex)
+
+        guard isCurrentTask else {
+            // Cancelled by us (pause/expiry) — keep the resume data while the piece is idle.
+            if let data = info.resumeData, pieceTasks[id]?[pieceIndex] == nil {
+                try? data.write(to: resumeURL, options: [.atomic])
+            }
+            return
+        }
+        pieceTasks[id]?[pieceIndex] = nil
+
+        if info.succeeded {
+            // Finished without delivering a file (very rare): fetch the piece again.
+            if items[index].state.isActive,
+               items[index].pieces?.first(where: { $0.index == pieceIndex })?.done == false {
+                schedulePieceRetry(id, message: tr("إعادة المحاولة…", "Retrying…"))
+            }
+            return
+        }
+
+        if let data = info.resumeData {
+            try? data.write(to: resumeURL, options: [.atomic])
+        } else {
+            pieceProgress[id]?[pieceIndex] = nil
+        }
+        if wasResumed && info.resumeData == nil {
+            unreliableResume.insert(id)
+            if items[index].state.isActive, !info.isCancelled {
+                startPieces(id) // next attempt is a clean ranged request
+                return
+            }
+        }
+        guard items[index].state.isActive else { return }
 
         if info.isCancelled {
-            // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
-            startTask(for: id)
-        } else if info.isTransient && items[index].retryCount < 8 {
-            scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
+            startPieces(id) // cancelled by the system (force-quit) — pick up where we stopped
+        } else if info.isTransient {
+            schedulePieceRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة الاتصال…", " — reconnecting…"))
         } else {
-            items[index].state = .failed
-            items[index].errorMessage = info.message ?? tr("فشل التحميل", "Download failed")
-            notifyIfBatchFinished()
+            fail(id, message: info.message ?? tr("فشل التحميل", "Download failed"))
         }
+        recomputePieceBytes(at: index)
         didChange(forceActivity: true)
     }
 
-    // MARK: - Internals
+    // MARK: - Streams
+
+    private func handleStreamProgress(id: UUID, fraction: Double) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        items[index].state = .downloading
+        items[index].fractionOverride = fraction
+        items[index].errorMessage = nil
+        if let estimate = items[index].stream?.estimatedBytes, estimate > 0 {
+            items[index].bytesWritten = Int64(Double(estimate) * fraction)
+            measure(id, bytes: items[index].bytesWritten)
+        }
+        recomputeSnapshot()
+        ensureTicker()
+    }
+
+    private func handleStreamStatus(id: UUID, status: String?) {
+        guard let index = index(of: id) else { return }
+        items[index].note = status
+        if status != nil, items[index].state != .completed { items[index].state = .downloading }
+    }
+
+    private func handleStreamFailure(id: UUID, message: String) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        fail(id, message: message)
+        didChange(forceActivity: true)
+    }
+
+    private func startStream(_ id: UUID) {
+        guard let index = index(of: id), let details = items[index].stream else { return }
+        items[index].state = .waiting
+        items[index].errorMessage = nil
+        if HLSDownloader.shared.hasTask(id: id), HLSDownloader.shared.resume(id: id) {
+            items[index].state = .downloading
+        } else {
+            HLSDownloader.shared.start(id: id,
+                                       url: items[index].url,
+                                       headers: items[index].requestHeaders ?? [:],
+                                       peakBitrate: details.peakBitrate,
+                                       audioOnly: details.audioOnly,
+                                       title: details.title)
+        }
+        ensureTicker()
+    }
+
+    // MARK: - Internals: starting transfers
 
     private func index(of id: UUID) -> Int? {
         items.firstIndex { $0.id == id }
@@ -350,6 +779,17 @@ final class DownloadManager {
     private func isCurrent(_ id: UUID, _ taskIdentifier: Int) -> Bool {
         guard let task = tasks[id] else { return true }
         return task.taskIdentifier == taskIdentifier
+    }
+
+    private static func referer(in headers: [String: String]?) -> URL? {
+        guard let value = headers?["Referer"], let url = URL(string: value), LinkCatcher.isWebURL(url) else { return nil }
+        return url
+    }
+
+    private func markBatchStartIfIdle() {
+        if !items.contains(where: { $0.state.isActive || $0.state == .paused }) {
+            AppSettings.batchStartedAt = Date()
+        }
     }
 
     private func makeRequest(for item: DownloadItem) -> URLRequest {
@@ -366,6 +806,193 @@ final class DownloadManager {
         return request
     }
 
+    /// Chooses the right engine for the item.
+    private func startTransfer(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        if items[index].isStream {
+            startStream(id)
+        } else if items[index].pieces != nil {
+            startPieces(id)
+        } else if probing.contains(id) {
+            return
+        } else if !probedIDs.contains(id), items[index].bytesWritten == 0, !DownloadStore.hasResumeData(for: id) {
+            prepare(id)
+        } else {
+            startTask(for: id)
+        }
+    }
+
+    /// Probes the server, names the file and plans the pieces, then starts.
+    private func prepare(_ id: UUID) {
+        guard let index = index(of: id), !probing.contains(id) else { return }
+        probing.insert(id)
+        items[index].state = .waiting
+        items[index].note = tr("جارٍ فحص الرابط وتجهيز الاتصالات…", "Checking the link and preparing connections…")
+        let request = makeRequest(for: items[index])
+        Task { @MainActor in
+            let probe = await RangeProbe.run(request)
+            self.applyProbe(id, probe: probe)
+        }
+    }
+
+    private func applyProbe(_ id: UUID, probe: ProbeResult?) {
+        probing.remove(id)
+        guard let index = index(of: id) else { return }
+        items[index].note = nil
+        guard items[index].state == .waiting else { return } // paused or removed meanwhile
+        probedIDs.insert(id)
+
+        if let probe, let target = refreshTarget(for: items[index], probe: probe) {
+            let fresh = items.remove(at: index)
+            let name = items.first(where: { $0.id == target })?.fileName ?? fresh.fileName
+            adoptLink(target, url: fresh.url, headers: fresh.requestHeaders, pageURL: fresh.pageURL, probe: probe)
+            post(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
+                 tr("«\(name)» يكمل من حيث توقف", "“\(name)” continues where it stopped"),
+                 isError: false)
+            return
+        }
+
+        if let probe {
+            items[index].fileName = FileNamer.finalName(current: items[index].fileName,
+                                                        isCustom: items[index].hasCustomName,
+                                                        suggested: probe.suggestedName,
+                                                        mimeType: probe.mimeType)
+            if probe.totalBytes > 0 { items[index].totalBytes = probe.totalBytes }
+            if probe.acceptsRanges, probe.totalBytes > 0 {
+                items[index].pieces = PiecePlanner.plan(total: probe.totalBytes, connections: AppSettings.connectionsPerServer)
+                items[index].validator = probe.validator
+            }
+        }
+        startTransfer(id)
+        didChange(forceActivity: true)
+    }
+
+    /// A newly probed link that is the same file as a download whose link expired.
+    private func refreshTarget(for item: DownloadItem, probe: ProbeResult) -> UUID? {
+        guard probe.acceptsRanges, probe.totalBytes > 0 else { return nil }
+        let candidateName = FileNamer.finalName(current: item.fileName, isCustom: false,
+                                                suggested: probe.suggestedName, mimeType: probe.mimeType)
+        return items.first { other in
+            guard other.id != item.id, !other.isStream, other.state != .completed,
+                  !other.state.isActive, other.totalBytes == probe.totalBytes else { return false }
+            if other.id == refreshTargetID { return true }
+            return (other.needsNewLink || other.state == .failed) && Self.sameFileName(other.fileName, candidateName)
+        }?.id
+    }
+
+    private static func sameFileName(_ a: String, _ b: String) -> Bool {
+        func base(_ name: String) -> String {
+            var stem = (name as NSString).deletingPathExtension.lowercased()
+            if let range = stem.range(of: #" \(\d+\)$"#, options: .regularExpression) { stem.removeSubrange(range) }
+            return stem
+        }
+        return base(a) == base(b)
+    }
+
+    private func adoptLink(_ id: UUID, url: URL, headers: [String: String]?, pageURL: URL?, probe: ProbeResult) {
+        guard let index = index(of: id) else { return }
+        if let task = tasks[id] { removing.insert(id); task.cancel(); tasks[id] = nil }
+        cancelPieceTasks(id, keepResumeData: false)
+
+        items[index].url = url
+        items[index].requestHeaders = (headers?.isEmpty ?? true) ? nil : headers
+        if let pageURL { items[index].pageURL = pageURL }
+        items[index].linkExpired = nil
+        items[index].errorMessage = nil
+        items[index].retryCount = 0
+        items[index].validator = probe.validator
+        // Resume blobs remember the old URL — drop them. Finished pieces stay.
+        DownloadPaths.deletePieceResumeData(for: id)
+        DownloadStore.deleteResumeData(for: id)
+        pieceProgress[id] = nil
+        if items[index].pieces == nil {
+            items[index].bytesWritten = 0
+            if probe.acceptsRanges, probe.totalBytes > 0 {
+                items[index].totalBytes = probe.totalBytes
+                items[index].pieces = PiecePlanner.plan(total: probe.totalBytes, connections: AppSettings.connectionsPerServer)
+            }
+        }
+        recomputePieceBytes(at: index)
+        probedIDs.insert(id)
+        if refreshTargetID == id { refreshTargetID = nil }
+        markBatchStartIfIdle()
+        items[index].state = .waiting
+        startTransfer(id)
+        didChange(forceActivity: true)
+        ContinuedProcessingController.shared.beginIfNeeded()
+    }
+
+    /// Creates a background task for every unfinished piece that has none. All of them are
+    /// queued at once; the session runs `connectionsPerServer` in parallel and starts the next
+    /// as soon as one finishes — without needing the app to be awake.
+    private func startPieces(_ id: UUID) {
+        guard let index = index(of: id), let pieces = items[index].pieces else { return }
+        var running = pieceTasks[id] ?? [:]
+        let useResumeData = !unreliableResume.contains(id)
+
+        for piece in pieces where !piece.done && running[piece.index] == nil {
+            let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: piece.index)
+            let task: URLSessionDownloadTask
+            if useResumeData, let data = try? Data(contentsOf: resumeURL) {
+                task = session.downloadTask(withResumeData: data)
+                resumedTasks.insert(task.taskIdentifier)
+            } else {
+                var request = makeRequest(for: items[index])
+                request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
+                request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                if let validator = items[index].validator {
+                    request.setValue(validator, forHTTPHeaderField: "If-Range")
+                }
+                task = session.downloadTask(with: request)
+                pieceProgress[id]?[piece.index] = nil
+            }
+            try? FileManager.default.removeItem(at: resumeURL)
+            task.taskDescription = TaskTag(id: id, piece: piece.index).description
+            // Earlier pieces first, so the file fills in roughly from the start.
+            task.priority = piece.index < AppSettings.connectionsPerServer
+                ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
+            running[piece.index] = task
+            task.resume()
+        }
+        pieceTasks[id] = running
+        items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
+        items[index].errorMessage = nil
+        if running.isEmpty { mergeIfComplete(id) }
+        ensureTicker()
+    }
+
+    private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool) {
+        guard let running = pieceTasks[id] else { return }
+        pieceTasks[id] = nil
+        for (pieceIndex, task) in running {
+            resumedTasks.remove(task.taskIdentifier)
+            if keepResumeData {
+                task.cancel(byProducingResumeData: { data in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            guard let data, DownloadManager.shared.pieceTasks[id]?[pieceIndex] == nil else { return }
+                            try? data.write(to: DownloadPaths.pieceResumeURL(for: id, index: pieceIndex), options: [.atomic])
+                        }
+                    }
+                })
+            } else {
+                task.cancel()
+            }
+        }
+    }
+
+    private func cancelKeepingResumeData(id: UUID, task: URLSessionDownloadTask) {
+        pausing.insert(id)
+        task.cancel(byProducingResumeData: { data in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let data { DownloadStore.saveResumeData(data, for: id) }
+                }
+            }
+        })
+    }
+
+    /// Classic single-connection transfer (server without range support).
     private func startTask(for id: UUID) {
         guard let index = index(of: id), tasks[id] == nil else { return }
 
@@ -377,12 +1004,141 @@ final class DownloadManager {
             task = session.downloadTask(with: makeRequest(for: items[index]))
             items[index].bytesWritten = 0
         }
-        task.taskDescription = id.uuidString
+        task.taskDescription = TaskTag(id: id, piece: nil).description
         tasks[id] = task
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
         task.resume()
         ensureTicker()
+    }
+
+    // MARK: - Internals: recovery
+
+    private func mergeIfComplete(_ id: UUID) {
+        guard let index = index(of: id), let pieces = items[index].pieces, !pieces.isEmpty,
+              pieces.allSatisfy(\.done), !merging.contains(id) else { return }
+        merging.insert(id)
+        cancelPieceTasks(id, keepResumeData: false)
+        items[index].state = .downloading
+        items[index].note = tr("جارٍ دمج الأجزاء…", "Merging pieces…")
+        let total = items[index].totalBytes
+
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.merge") { background.end() }
+
+        Task { @MainActor in
+            do {
+                try await PieceMerger.merge(id: id, pieces: pieces, total: total)
+                self.merging.remove(id)
+                self.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil)
+            } catch {
+                self.merging.remove(id)
+                self.recoverFromMergeFailure(id, error: error)
+            }
+            background.end()
+            if self.waitingForMerges, self.merging.isEmpty {
+                self.waitingForMerges = false
+                self.backgroundEventsFinished()
+            }
+        }
+    }
+
+    private func recoverFromMergeFailure(_ id: UUID, error: Error) {
+        guard let index = index(of: id), var pieces = items[index].pieces else { return }
+        items[index].note = nil
+        if let mergeError = error as? PieceMerger.MergeError, case .missingPiece = mergeError {
+            for position in pieces.indices
+            where !FileManager.default.fileExists(atPath: DownloadPaths.pieceURL(for: id, index: pieces[position].index).path) {
+                pieces[position].done = false
+            }
+            items[index].pieces = pieces
+        } else {
+            items[index].retryCount += 1
+            if items[index].retryCount > 3 {
+                fail(id, message: error.localizedDescription)
+                return
+            }
+            DownloadPaths.deletePieces(for: id)
+            items[index].pieces = PiecePlanner.plan(total: items[index].totalBytes, connections: AppSettings.connectionsPerServer)
+        }
+        recomputePieceBytes(at: index)
+        items[index].state = .waiting
+        startPieces(id)
+        didChange(forceActivity: true)
+    }
+
+    /// The server doesn't really serve ranges — fall back to one classic connection.
+    private func rangeRejected(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        cancelPieceTasks(id, keepResumeData: false)
+        DownloadPaths.deletePieces(for: id)
+        items[index].pieces = nil
+        items[index].validator = nil
+        items[index].bytesWritten = 0
+        pieceProgress[id] = nil
+        probedIDs.insert(id)
+        guard items[index].state.isActive else { return }
+        startTask(for: id)
+        didChange(forceActivity: false)
+    }
+
+    private func restartFromScratch(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        cancelPieceTasks(id, keepResumeData: false)
+        DownloadPaths.deletePieces(for: id)
+        items[index].pieces = nil
+        items[index].validator = nil
+        items[index].bytesWritten = 0
+        items[index].totalBytes = -1
+        pieceProgress[id] = nil
+        probedIDs.remove(id)
+        prepare(id)
+    }
+
+    private func expire(_ id: UUID, statusCode: Int) {
+        guard let index = index(of: id) else { return }
+        cancelPieceTasks(id, keepResumeData: true)
+        items[index].state = .failed
+        items[index].linkExpired = true
+        items[index].note = nil
+        items[index].errorMessage = tr("انتهت صلاحية الرابط (\(statusCode)) — حدّثه وكمّل من حيث توقف",
+                                       "The link expired (\(statusCode)) — refresh it to continue where it stopped")
+        speeds[id] = nil
+        meters[id] = nil
+        notifyIfBatchFinished()
+    }
+
+    private func fail(_ id: UUID, message: String) {
+        guard let index = index(of: id) else { return }
+        if items[index].pieces != nil { cancelPieceTasks(id, keepResumeData: true) }
+        items[index].state = .failed
+        items[index].note = nil
+        items[index].errorMessage = message
+        speeds[id] = nil
+        meters[id] = nil
+        notifyIfBatchFinished()
+    }
+
+    private func schedulePieceRetry(_ id: UUID, message: String) {
+        guard let index = index(of: id), !retryPending.contains(id) else { return }
+        retryPending.insert(id)
+        items[index].retryCount += 1
+        guard items[index].retryCount <= 12 else {
+            retryPending.remove(id)
+            fail(id, message: message)
+            return
+        }
+        items[index].note = message
+        let delay = min(60, pow(2, Double(min(items[index].retryCount, 6))))
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.retryPending.remove(id)
+                guard let self, let i = self.index(of: id), self.items[i].state.isActive else { return }
+                self.items[i].note = nil
+                self.startPieces(id)
+                self.didChange(forceActivity: false)
+            }
+        }
     }
 
     private func scheduleRetry(_ id: UUID, message: String) {
@@ -415,13 +1171,37 @@ final class DownloadManager {
     private func attach(_ systemTasks: [URLSessionTask]) {
         for task in systemTasks {
             guard let downloadTask = task as? URLSessionDownloadTask,
-                  let description = task.taskDescription,
-                  let id = UUID(uuidString: description),
-                  let index = index(of: id),
+                  let tag = TaskTag(task.taskDescription),
+                  let index = index(of: tag.id),
                   items[index].state != .completed else {
                 task.cancel()
                 continue
             }
+            let id = tag.id
+
+            if let pieceIndex = tag.piece {
+                guard let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done else {
+                    task.cancel()
+                    continue
+                }
+                var running = pieceTasks[id] ?? [:]
+                running[pieceIndex] = downloadTask
+                pieceTasks[id] = running
+                if items[index].state == .paused || items[index].state == .failed {
+                    cancelPieceTasks(id, keepResumeData: true)
+                    continue
+                }
+                let received = downloadTask.countOfBytesReceived
+                if received > 0 {
+                    var live = pieceProgress[id] ?? [:]
+                    live[pieceIndex] = min(received, piece.length)
+                    pieceProgress[id] = live
+                }
+                recomputePieceBytes(at: index)
+                items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
+                continue
+            }
+
             tasks[id] = downloadTask
             if items[index].state == .paused || items[index].state == .failed {
                 // The user paused it before the app died — make sure it stays paused.
@@ -436,11 +1216,15 @@ final class DownloadManager {
             items[index].state = received > 0 ? .downloading : .waiting
         }
 
+        recoverPiecesOnDisk()
+
         // Files that finished while we weren't around but never got finalized.
         for item in items where item.state != .completed {
-            if FileManager.default.fileExists(atPath: DownloadPaths.stagedURL(for: item.id).path) {
-                finalizeStagedFile(id: item.id, suggestedName: nil, mimeType: nil)
-            }
+            let staged = DownloadPaths.stagedURL(for: item.id)
+            guard FileManager.default.fileExists(atPath: staged.path) else { continue }
+            // A merge interrupted by the app dying leaves a partial file — never finalize that.
+            if item.pieces != nil, DownloadPaths.fileSize(staged) != item.totalBytes { continue }
+            finalizeStagedFile(id: item.id, suggestedName: nil, mimeType: nil)
         }
 
         // Give the session a moment to deliver pending "cancelled + resume data" events
@@ -449,13 +1233,80 @@ final class DownloadManager {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.didReconcile = true
-                for item in self.items where item.state.isActive && self.tasks[item.id] == nil {
-                    self.startTask(for: item.id)
-                }
+                self.restartOrphans()
                 self.didChange(forceActivity: false)
             }
         }
         didChange(forceActivity: false)
+    }
+
+    /// Pieces that reached the disk while the app was dying but weren't recorded yet.
+    private func recoverPiecesOnDisk() {
+        let fm = FileManager.default
+        for index in items.indices where items[index].state != .completed {
+            guard var pieces = items[index].pieces else { continue }
+            let id = items[index].id
+            var changed = false
+            for position in pieces.indices where !pieces[position].done {
+                let piece = pieces[position]
+                let part = DownloadPaths.pieceURL(for: id, index: piece.index)
+                let incoming = DownloadPaths.incomingPieceURL(for: id, index: piece.index)
+                if DownloadPaths.fileSize(part) == piece.length {
+                    pieces[position].done = true
+                    changed = true
+                } else if DownloadPaths.fileSize(incoming) == piece.length {
+                    try? fm.removeItem(at: part)
+                    if (try? fm.moveItem(at: incoming, to: part)) != nil {
+                        pieces[position].done = true
+                        changed = true
+                    }
+                }
+            }
+            if changed {
+                items[index].pieces = pieces
+                recomputePieceBytes(at: index)
+            }
+        }
+    }
+
+    private func restartOrphans() {
+        for item in items where item.state.isActive {
+            let id = item.id
+            if item.isStream {
+                if !HLSDownloader.shared.hasTask(id: id) { startStream(id) }
+            } else if let pieces = item.pieces {
+                if pieces.allSatisfy(\.done) {
+                    mergeIfComplete(id)
+                } else if pieces.contains(where: { !$0.done && pieceTasks[id]?[$0.index] == nil }) {
+                    startPieces(id)
+                }
+            } else if tasks[id] == nil, !probing.contains(id) {
+                startTransfer(id)
+            }
+        }
+    }
+
+    // MARK: - Internals: bookkeeping
+
+    private func recomputePieceBytes(at index: Int) {
+        guard items.indices.contains(index), let pieces = items[index].pieces else { return }
+        let live = pieceProgress[items[index].id] ?? [:]
+        var total: Int64 = 0
+        for piece in pieces {
+            total += piece.done ? piece.length : min(live[piece.index] ?? 0, piece.length)
+        }
+        items[index].bytesWritten = total
+    }
+
+    private func measure(_ id: UUID, bytes: Int64) {
+        let meter = meters[id] ?? SpeedMeter()
+        meter.add(bytes: bytes)
+        meters[id] = meter
+        speeds[id] = meter.speed
+    }
+
+    private func post(_ title: String, _ message: String, isError: Bool) {
+        notice = ManagerNotice(title: title, message: message, isError: isError)
     }
 
     private func didChange(forceActivity: Bool) {
@@ -560,7 +1411,11 @@ final class DownloadManager {
         NotificationService.shared.notifyBatchFinished(completed: s.completedInBatch, failed: s.failedCount)
     }
 
-    private static func httpMessage(_ code: Int) -> String {
+    private static func isExpiredStatus(_ code: Int) -> Bool {
+        [401, 403, 404, 410].contains(code)
+    }
+
+    static func httpMessage(_ code: Int) -> String {
         switch code {
         case 401, 403: return tr("الخادم رفض الوصول (\(code)) — قد يكون الرابط منتهي الصلاحية", "The server denied access (\(code)) — the link may have expired")
         case 404, 410: return tr("الملف غير موجود على الخادم (\(code))", "File not found on the server (\(code))")

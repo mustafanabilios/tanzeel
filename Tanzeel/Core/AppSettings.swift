@@ -15,7 +15,7 @@ enum AppSettings {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             Keys.allowsCellular: true,
-            Keys.maxConnections: 4,
+            Keys.maxConnections: 8,
             Keys.liveActivity: true,
             Keys.continuedProcessing: true,
             Keys.notifications: true,
@@ -25,9 +25,10 @@ enum AppSettings {
 
     static var allowsCellular: Bool { UserDefaults.standard.bool(forKey: Keys.allowsCellular) }
 
-    static var maxConnectionsPerHost: Int {
+    /// Parallel connections per server — the "acceleration" level of the piece engine.
+    static var connectionsPerServer: Int {
         let value = UserDefaults.standard.integer(forKey: Keys.maxConnections)
-        return min(8, max(1, value == 0 ? 4 : value))
+        return min(16, max(1, value == 0 ? 8 : value))
     }
 
     static var liveActivityEnabled: Bool { UserDefaults.standard.bool(forKey: Keys.liveActivity) }

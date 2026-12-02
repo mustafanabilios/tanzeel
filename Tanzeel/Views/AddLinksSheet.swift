@@ -9,22 +9,6 @@ struct AddLinksSheet: View {
     @FocusState private var editorFocused: Bool
 
     private var detected: [URL] { LinkExtractor.extract(from: text) }
-    private var savable: [URL] { detected.filter { !StreamingHostBlocklist.isBlocked($0) } }
-    private var blockedCount: Int { detected.count - savable.count }
-
-
-    private var footerText: String {
-        if detected.isEmpty {
-            return tr("ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر.", "Paste one or more links, one per line.")
-        }
-        if savable.isEmpty {
-            return tr("هذه الروابط من منصات بث أو تواصل ولا يمكن حفظ وسائطها.", "These links are from streaming or social platforms, and their media can't be saved.")
-        }
-        if blockedCount > 0 {
-            return tr("\(savable.count) جاهزة للحفظ. تم تجاوز \(blockedCount) من منصات البث أو التواصل.", "\(savable.count) ready to save. \(blockedCount) from streaming or social platforms were skipped.")
-        }
-        return tr("تم اكتشاف \(savable.count) \(savable.count == 1 ? "رابط" : "روابط") جاهزة للحفظ.", "\(savable.count) \(savable.count == 1 ? "link" : "links") ready to save.")
-    }
 
     var body: some View {
         NavigationStack {
@@ -68,10 +52,12 @@ struct AddLinksSheet: View {
                 } header: {
                     Text(tr("الروابط", "Links"))
                 } footer: {
-                    Text(footerText)
+                    Text(detected.isEmpty
+                         ? tr("ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر.", "Paste one or more links, one per line.")
+                         : tr("تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للتنزيل.", "\(detected.count) \(detected.count == 1 ? "link" : "links") ready to download."))
                 }
 
-                if savable.count == 1 {
+                if detected.count == 1 {
                     Section {
                         TextField(tr("اتركه فارغاً لاستخدام الاسم الأصلي", "Leave empty to keep the original name"), text: $customName)
                             .textInputAutocapitalization(.never)
@@ -112,7 +98,7 @@ struct AddLinksSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(AmbientBackground())
-            .navigationTitle(tr("إضافة رابط", "Add link"))
+            .navigationTitle(tr("إضافة تنزيل", "Add download"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -122,11 +108,11 @@ struct AddLinksSheet: View {
                     Button {
                         startDownloads()
                     } label: {
-                        Label(tr("حفظ", "Save"), systemImage: "square.and.arrow.down")
+                        Label(tr("تنزيل", "Download"), systemImage: "arrow.down")
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.teal)
-                     .disabled(savable.isEmpty)
+                    .disabled(detected.isEmpty)
                 }
             }
             .onAppear { editorFocused = true }
@@ -136,7 +122,7 @@ struct AddLinksSheet: View {
     }
 
     private func startDownloads() {
-        let urls = savable
+        let urls = detected
         guard !urls.isEmpty else { return }
         manager.add(urls: urls, customName: urls.count == 1 ? customName : nil)
         dismiss()

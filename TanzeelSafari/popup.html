@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tanzeel</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="glass head">
+    <img src="icon-96.png" alt="" class="logo">
+    <div class="titles">
+      <h1 id="title">Tanzeel</h1>
+      <p id="subtitle"></p>
+    </div>
+  </header>
+
+  <section id="blocked" class="glass notice" hidden>
+    <div class="notice-icon">⛔︎</div>
+    <p id="blockedText"></p>
+  </section>
+
+  <section id="content">
+    <ul id="list" class="list"></ul>
+    <div id="empty" class="glass notice" hidden>
+      <div class="notice-icon">🔍︎</div>
+      <p id="emptyText"></p>
+    </div>
+    <div class="actions">
+      <button id="downloadAll" class="btn primary" hidden></button>
+      <button id="sendPage" class="btn"></button>
+    </div>
+  </section>
+
+  <label class="glass toggle">
+    <span id="toggleText"></span>
+    <input id="catchLinks" type="checkbox" checked>
+    <span class="switch" aria-hidden="true"></span>
+  </label>
+
+  <div id="status" class="status" role="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

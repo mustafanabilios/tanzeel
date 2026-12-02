@@ -12,6 +12,7 @@ struct BrowserView: View {
     @State private var showMedia = false
     @FocusState private var addressFocused: Bool
 
+    @Environment(DownloadManager.self) private var manager
     private var browser: BrowserModel { BrowserModel.shared }
 
     var body: some View {
@@ -31,7 +32,33 @@ struct BrowserView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomBar
+            VStack(spacing: 10) {
+                if let stream = browser.foundStreams.last, !addressFocused {
+                    VideoCatchPill {
+                        browser.prepareStream(stream.url)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .scale(scale: 0.8)).combined(with: .opacity))
+                }
+                bottomBar
+            }
+            .animation(.spring(response: 0.45, dampingFraction: 0.75), value: browser.foundStreams.count)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let target = manager.refreshTargetID,
+               let item = manager.items.first(where: { $0.id == target }) {
+                RefreshModeBanner(fileName: item.fileName) {
+                    withAnimation(.smooth) { manager.refreshTargetID = nil }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth, value: manager.refreshTargetID)
+        .sheet(item: Binding(get: { browser.pendingStream }, set: { browser.pendingStream = $0 })) { pending in
+            VideoQualitySheet(streamURL: pending.url, headers: pending.headers, pageTitle: pending.title) { choice in
+                manager.addStream(choice, pageURL: pending.pageURL)
+                browser.showToast(tr("أُضيف إلى التنزيلات", "Added to downloads"),
+                                  message: choice.title, isError: false)
+            }
         }
         .overlay(alignment: .top) {
             if let toast = browser.toast {
@@ -98,13 +125,13 @@ struct BrowserView: View {
                         .buttonStyle(.glass)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
-                    if !browser.foundMedia.isEmpty {
+                    if !(browser.foundMedia.isEmpty && browser.foundStreams.isEmpty) {
                         Button {
                             showMedia = true
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.down.circle.fill")
-                                Text("\(browser.foundMedia.count)")
+                                Text("\(browser.foundMedia.count + browser.foundStreams.count)")
                                     .monospacedDigit()
                             }
                             .font(.system(size: 15, weight: .bold))
@@ -183,16 +210,14 @@ struct BrowserView: View {
     private var moreMenu: some View {
         Menu {
             Toggle(isOn: $autoCatch) {
-                Label(tr("الالتقاط التلقائي لروابط الملفات", "Auto-catch file links"), systemImage: "wand.and.sparkles")
+                Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
-                if !StreamingHostBlocklist.isBlocked(url) {
                 Button {
                     browser.catchLink(url)
                 } label: {
-                    Label(tr("حفظ رابط هذه الصفحة", "Save this page's link"), systemImage: "square.and.arrow.down")
-                }
+                    Label(tr("تنزيل رابط هذه الصفحة", "Download this page's link"), systemImage: "arrow.down.doc")
                 }
                 Button {
                     showMedia = true
@@ -230,7 +255,7 @@ struct BrowserView: View {
             Button {
                 openDownloads()
             } label: {
-                Label(tr("عرض الملفات", "Show files"), systemImage: "folder")
+                Label(tr("عرض التنزيلات", "Show downloads"), systemImage: "arrow.down.circle")
             }
             Divider()
             Button(role: .destructive) {
@@ -311,7 +336,7 @@ private struct StartPageView: View {
     private let quickSites: [QuickSite] = [
         QuickSite(title: "Google", symbol: "magnifyingglass", url: "https://www.google.com"),
         QuickSite(title: "DuckDuckGo", symbol: "shield.lefthalf.filled", url: "https://duckduckgo.com"),
-        QuickSite(title: "Wikipedia", symbol: "book.closed", url: "https://www.wikipedia.org"),
+        QuickSite(title: "Archive", symbol: "building.columns", url: "https://archive.org"),
         QuickSite(title: "GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: "https://github.com")
     ]
 
@@ -324,9 +349,9 @@ private struct StartPageView: View {
                         .foregroundStyle(.teal)
                         .frame(width: 92, height: 92)
                         .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
-                    Text(tr("متصفح Tanzeel Files", "Tanzeel Files Browser"))
+                    Text(tr("متصفح تنزيل", "Tanzeel Browser"))
                         .font(.title2.bold())
-                    Text(tr("افتح موقعاً واضغط رابط ملف — مثل مستند أو أرشيف — ليُحفظ في تطبيق الملفات.", "Open a site and tap a file link — a document or archive, for example — to save it in the Files app."))
+                    Text(tr("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.", "Open any site — every file you tap downloads automatically in the background."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -338,8 +363,8 @@ private struct StartPageView: View {
                     Image(systemName: autoCatch ? "wand.and.sparkles" : "hand.raised")
                         .foregroundStyle(autoCatch ? Color.teal : Color.orange)
                     Text(autoCatch
-                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات التي تضغطها تُحفظ فوراً.", "Auto-catch is on — file links you tap are saved right away.")
-                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على رابط ملف واختر «حفظ في Tanzeel».", "Auto-catch is off — long-press a file link and choose “Save to Tanzeel”."))
+                         ? tr("الالتقاط التلقائي مفعّل — الفيديوهات والملفات تنضاف للتنزيلات فوراً.", "Auto-catch is on — videos and files go straight to your downloads.")
+                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».", "Auto-catch is off — long-press any link and choose “Download with Tanzeel”."))
                         .font(.footnote)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -411,6 +436,65 @@ private struct StartPageView: View {
 
 // MARK: - Caught media sheet
 
+/// IDM-style floating "Download this video" button.
+private struct VideoCatchPill: View {
+    var action: () -> Void
+    @State private var glow = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "play.rectangle.on.rectangle.fill")
+                    .symbolEffect(.pulse, options: .repeating)
+                Text(tr("تحميل الفيديو", "Download video"))
+                    .font(.subheadline.weight(.bold))
+                Image(systemName: "chevron.up.circle.fill")
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(.purple)
+        .shadow(color: .purple.opacity(glow ? 0.55 : 0.15), radius: glow ? 18 : 6)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { glow = true }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: glow)
+    }
+}
+
+/// Shown while the user is catching a fresh link for an expired download.
+private struct RefreshModeBanner: View {
+    let fileName: String
+    var onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link.badge.plus")
+                .foregroundStyle(.teal)
+                .symbolEffect(.pulse, options: .repeating)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tr("اضغط زر التحميل من جديد", "Tap the download button again"))
+                    .font(.footnote.weight(.semibold))
+                Text(tr("لتحديث رابط «\(fileName)»", "to refresh “\(fileName)”"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Button(tr("إلغاء", "Cancel"), action: onCancel)
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.glass)
+        }
+        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+}
+
 struct CaughtMediaSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -419,12 +503,42 @@ struct CaughtMediaSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if browser.foundMedia.isEmpty {
+                if !browser.foundStreams.isEmpty {
+                    Section {
+                        ForEach(browser.foundStreams) { media in
+                            Button {
+                                dismiss()
+                                browser.prepareStream(media.url)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    FileIconView(fileName: "video.mp4", tint: .purple)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(media.label.isEmpty ? tr("فيديو", "Video") : media.label)
+                                            .font(.subheadline.weight(.semibold))
+                                            .lineLimit(1)
+                                        Text("\(media.kindTitle) • \(media.url.host ?? "")")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    Label(tr("الجودة", "Quality"), systemImage: "slider.horizontal.3")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.purple)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        Text(tr("فيديوهات بجودات متعددة", "Videos with multiple qualities"))
+                    }
+                }
+                if browser.foundMedia.isEmpty && browser.foundStreams.isEmpty {
                     ContentUnavailableView(tr("لا توجد ملفات مكتشفة", "No files found"),
                                            systemImage: "magnifyingglass",
                                            description: Text(tr("شغّل الفيديو في الصفحة أو انتظر تحميلها، وسيظهر هنا تلقائياً.", "Play the video on the page or wait for it to load — it will show up here automatically.")))
                         .listRowBackground(Color.clear)
-                } else {
+                } else if !browser.foundMedia.isEmpty {
                     Section {
                         ForEach(browser.foundMedia) { media in
                             HStack(spacing: 12) {
@@ -460,7 +574,7 @@ struct CaughtMediaSheet: View {
                             }
                         }
                     } footer: {
-                        Text(tr("الفيديوهات اللي بتشتغل كبث مباشر (HLS/blob) ما بتظهر هنا لأنها مش ملف واحد.", "Videos that play as live streams (HLS/blob) don't appear here because they aren't a single file."))
+                        Text(tr("الفيديوهات المحمية (DRM) أو من مواقع ما بتسمح بالتحميل ما بتظهر هنا.", "DRM-protected videos and videos from sites that don't allow downloading don't appear here."))
                     }
                 }
             }
@@ -471,7 +585,7 @@ struct CaughtMediaSheet: View {
                     Button(tr("إغلاق", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("حفظ الكل", "Save all")) {
+                    Button(tr("تنزيل الكل", "Download all")) {
                         browser.catchAllFoundMedia()
                         dismiss()
                     }

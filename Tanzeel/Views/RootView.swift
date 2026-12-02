@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Two tabs: downloads list and the in-app browser.
+/// Two tabs: downloads list and the in-app browser, plus app-wide sheets and banners.
 struct RootView: View {
     @Environment(DownloadManager.self) private var manager
-    @State private var selection: AppTab = .downloads
+    @Bindable private var router = AppRouter.shared
 
     enum AppTab: Hashable {
         case downloads
@@ -11,16 +11,44 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView(selection: $selection) {
-            Tab(tr("الملفات", "Files"), systemImage: "folder", value: AppTab.downloads) {
+        @Bindable var bindable = manager
+
+        TabView(selection: $router.tab) {
+            Tab(tr("التنزيلات", "Downloads"), systemImage: "arrow.down.circle", value: AppTab.downloads) {
                 ContentView()
             }
             .badge(manager.snapshot.activeCount)
 
             Tab(tr("المتصفح", "Browser"), systemImage: "safari", value: AppTab.browser) {
-                BrowserView(openDownloads: { selection = .downloads })
+                BrowserView(openDownloads: { router.tab = .downloads })
             }
         }
         .tint(.teal)
+        // Streams from Safari, a pasted .m3u8 or a tanzeel:// link: pick a quality.
+        .sheet(item: $bindable.pendingStream) { pending in
+            VideoQualitySheet(streamURL: pending.url, headers: pending.headers, pageTitle: pending.title) { choice in
+                manager.addStream(choice, pageURL: pending.pageURL)
+                router.tab = .downloads
+            }
+        }
+        .overlay(alignment: .top) {
+            if let notice = manager.notice {
+                NoticeBanner(notice: notice)
+                    .id(notice.id)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { withAnimation(.smooth) { manager.notice = nil } }
+                    .task(id: notice.id) {
+                        try? await Task.sleep(for: .seconds(3.5))
+                        withAnimation(.smooth) {
+                            if manager.notice?.id == notice.id { manager.notice = nil }
+                        }
+                    }
+            }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: manager.notice)
+        .sensoryFeedback(trigger: manager.notice) { _, new in
+            guard let new else { return nil }
+            return new.isError ? .warning : .success
+        }
     }
 }

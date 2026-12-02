@@ -3,6 +3,9 @@ import SwiftUI
 struct DownloadRow: View {
     let item: DownloadItem
     let speed: Double
+    /// Per-piece progress for multi-connection downloads (empty = classic bar).
+    var pieceFractions: [Double] = []
+    var connections: Int = 0
     var onPrimaryAction: () -> Void
 
     private var tint: Color {
@@ -20,14 +23,21 @@ struct DownloadRow: View {
             FileIconView(fileName: item.fileName, tint: tint)
 
             VStack(alignment: .leading, spacing: 7) {
-                Text(item.fileName)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Text(item.fileName)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    badges
+                }
 
                 if item.state != .completed {
-                    CapsuleBar(fraction: item.fraction, tint: tint, height: 6)
-                        .animation(.smooth(duration: 0.4), value: item.fraction)
+                    if pieceFractions.count > 1 {
+                        PieceBar(fractions: pieceFractions, tint: tint, isLive: item.state == .downloading)
+                    } else {
+                        CapsuleBar(fraction: item.fraction, tint: tint, height: 6)
+                            .animation(.smooth(duration: 0.4), value: item.fraction)
+                    }
                 }
 
                 HStack(spacing: 6) {
@@ -47,6 +57,32 @@ struct DownloadRow: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 
+    /// ⚡︎×8 while several connections are pulling, quality label for videos.
+    @ViewBuilder
+    private var badges: some View {
+        if item.state == .downloading, connections > 1 {
+            Label("×\(connections)", systemImage: "bolt.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(.yellow)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .glassEffect(.regular.tint(.yellow.opacity(0.18)), in: .capsule)
+                .contentTransition(.numericText(value: Double(connections)))
+                .animation(.smooth, value: connections)
+                .fixedSize()
+        }
+        if let stream = item.stream, item.state != .completed {
+            Text(stream.qualityLabel)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.purple)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .glassEffect(.regular.tint(.purple.opacity(0.18)), in: .capsule)
+                .fixedSize()
+        }
+    }
+
     @ViewBuilder
     private var statusIcon: some View {
         switch item.state {
@@ -59,7 +95,10 @@ struct DownloadRow: View {
     }
 
     private var sizeText: String {
-        item.hasKnownSize
+        if item.isStream, item.state != .completed {
+            return item.hasKnownSize ? "~" + TanzeelFormat.bytes(item.totalBytes) : TanzeelFormat.percent(item.fraction)
+        }
+        return item.hasKnownSize
             ? tr("\(TanzeelFormat.bytes(item.bytesWritten)) من \(TanzeelFormat.bytes(item.totalBytes))", "\(TanzeelFormat.bytes(item.bytesWritten)) of \(TanzeelFormat.bytes(item.totalBytes))")
             : TanzeelFormat.bytes(item.bytesWritten)
     }
@@ -67,6 +106,7 @@ struct DownloadRow: View {
     private var statusLine: String {
         switch item.state {
         case .downloading:
+            if let note = item.note { return note }
             var parts = [sizeText, TanzeelFormat.speed(speed)]
             if let eta = item.secondsRemaining(speed: speed) {
                 parts.append(TanzeelFormat.remaining(eta))
@@ -74,6 +114,7 @@ struct DownloadRow: View {
             if item.hasKnownSize { parts.insert(TanzeelFormat.percent(item.fraction), at: 0) }
             return parts.joined(separator: " • ")
         case .waiting:
+            if let note = item.note { return note }
             if let message = item.errorMessage { return message }
             return item.bytesWritten > 0 ? tr("\(sizeText) • بانتظار الشبكة…", "\(sizeText) • Waiting for network…") : tr("بانتظار البدء…", "Waiting to start…")
         case .paused:
@@ -95,7 +136,7 @@ struct DownloadRow: View {
             switch item.state {
             case .waiting, .downloading: return "pause.fill"
             case .paused: return "play.fill"
-            case .failed: return "arrow.clockwise"
+            case .failed: return item.needsNewLink ? "link.badge.plus" : "arrow.clockwise"
             case .completed: return "eye.fill"
             }
         }()
@@ -109,6 +150,36 @@ struct DownloadRow: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .tint(tint)
+    }
+}
+
+/// One cell per piece, filling independently — the multi-connection download made visible.
+struct PieceBar: View {
+    let fractions: [Double]
+    let tint: Color
+    var isLive: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let count = fractions.count
+            guard count > 0 else { return }
+            let gap: CGFloat = count > 48 ? 0.5 : 1.5
+            let width = max(0.5, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+            for (index, fraction) in fractions.enumerated() {
+                let x = CGFloat(index) * (width + gap)
+                let track = CGRect(x: x, y: 0, width: width, height: size.height)
+                context.fill(Path(roundedRect: track, cornerRadius: 1.5), with: .color(tint.opacity(0.16)))
+                guard fraction > 0 else { continue }
+                let fill = CGRect(x: x, y: 0, width: width * CGFloat(fraction), height: size.height)
+                let color = fraction >= 1 ? tint : tint.opacity(isLive ? 0.75 : 0.5)
+                context.fill(Path(roundedRect: fill, cornerRadius: 1.5), with: .color(color))
+            }
+        }
+        .frame(height: 7)
+        .clipShape(Capsule())
+        .animation(.smooth(duration: 0.4), value: fractions)
+        .accessibilityElement()
+        .accessibilityValue(TanzeelFormat.percent(fractions.reduce(0, +) / Double(max(1, fractions.count))))
     }
 }
 

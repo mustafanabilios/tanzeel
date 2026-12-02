@@ -4,7 +4,7 @@ on:
     inputs:
       build_number:
         description: "CFBundleVersion (must be higher than any uploaded build)"
-        default: "11"
+        default: "12"
 jobs:
   build:
     runs-on: macos-15
@@ -26,6 +26,7 @@ jobs:
           PROFILE_B64: ${{ secrets.PROFILE_B64 }}
           PROFILE_WIDGETS_B64: ${{ secrets.PROFILE_WIDGETS_B64 }}
           PROFILE_SHARE_B64: ${{ secrets.PROFILE_SHARE_B64 }}
+          PROFILE_SAFARI_B64: ${{ secrets.PROFILE_SAFARI_B64 }}
         run: |
           KC="$RUNNER_TEMP/tanzeel.keychain-db"; KCP=$(uuidgen)
           echo "$DIST_P12_B64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
@@ -50,6 +51,7 @@ jobs:
           install_profile "$PROFILE_B64" "$RUNNER_TEMP/app.mobileprovision"
           install_profile "$PROFILE_WIDGETS_B64" "$RUNNER_TEMP/widgets.mobileprovision"
           install_profile "$PROFILE_SHARE_B64" "$RUNNER_TEMP/share.mobileprovision"
+          install_profile "$PROFILE_SAFARI_B64" "$RUNNER_TEMP/safari.mobileprovision"
           ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
       - name: Set manual signing and build number
         run: |
@@ -58,6 +60,7 @@ jobs:
           p=Path("Tanzeel.xcodeproj/project.pbxproj")
           t=p.read_text()
           def specifier_for(block):
+              if "com.mustafanabil.tanzeel.safari;" in block: return "TanzeelSafari_gha"
               if "com.mustafanabil.tanzeel.widgets;" in block: return "TanzeelWidgets_gha"
               if "com.mustafanabil.tanzeel.share;" in block: return "TanzeelShare_gha"
               if "com.mustafanabil.tanzeel;" in block: return "Tanzeel_gha"
@@ -84,7 +87,6 @@ jobs:
           p.write_text("".join(out))
           print("signing patched")
           PY
-          xcrun agvtool new-version -all "$BUILD_NUMBER"
       - name: Archive
         run: |
           set -o pipefail
@@ -108,6 +110,7 @@ jobs:
               <key>com.mustafanabil.tanzeel</key><string>Tanzeel_gha</string>
               <key>com.mustafanabil.tanzeel.widgets</key><string>TanzeelWidgets_gha</string>
               <key>com.mustafanabil.tanzeel.share</key><string>TanzeelShare_gha</string>
+              <key>com.mustafanabil.tanzeel.safari</key><string>TanzeelSafari_gha</string>
             </dict>
             <key>uploadSymbols</key><true/>
           </dict></plist>

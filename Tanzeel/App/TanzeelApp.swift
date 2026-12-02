@@ -27,17 +27,40 @@ struct TanzeelApp: App {
         }
     }
 
-    /// tanzeel://add?url=<encoded link>   (works from Shortcuts, Safari bookmarks, etc.)
+    /// tanzeel://add?url=<link>[&name=][&referer=][&cookie=][&ua=][&kind=stream][&title=]
+    /// tanzeel://inbox  — opened by the Safari extension after queueing links.
     private func handle(_ url: URL) {
         guard url.scheme?.lowercased() == "tanzeel" else { return }
-        guard url.host == "add" else { return }
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let links = (components?.queryItems ?? [])
-            .filter { $0.name == "url" }
-            .compactMap { $0.value }
-            .flatMap { LinkExtractor.extract(from: $0) }
-        let name = components?.queryItems?.first { $0.name == "name" }?.value
-        if !links.isEmpty { manager.add(urls: links, customName: name) }
+        switch url.host?.lowercased() {
+        case "inbox":
+            manager.drainInbox()
+        case "add":
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let query = components?.queryItems ?? []
+            func value(_ name: String) -> String? {
+                query.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 }
+            }
+            let links = query
+                .filter { $0.name == "url" }
+                .compactMap { $0.value }
+                .flatMap { LinkExtractor.extract(from: $0) }
+            guard !links.isEmpty else { return }
+
+            var headers: [String: String] = [:]
+            if let referer = value("referer") { headers["Referer"] = referer }
+            if let cookie = value("cookie") { headers["Cookie"] = cookie }
+            if let agent = value("ua") { headers["User-Agent"] = agent }
+
+            if value("kind") == "stream", let link = links.first {
+                manager.pendingStream = PendingStream(url: link, headers: headers, title: value("title"),
+                                                      pageURL: value("referer").flatMap(URL.init(string:)))
+            } else {
+                manager.add(urls: links, customName: value("name"), headers: headers.isEmpty ? nil : headers)
+            }
+            AppRouter.shared.tab = .downloads
+        default:
+            break
+        }
     }
 }
 
@@ -47,7 +70,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AppSettings.registerDefaults()
         // Re-create the background session immediately so iOS can deliver events
         // for transfers that finished while the app was not running.
-        _ = DownloadManager.shared
+        _ = DownloadManager.shared      // also recreates the video-stream session
         _ = LiveActivityController.shared
         return true
     }
@@ -56,11 +79,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
-        guard identifier == DownloadManager.sessionIdentifier else {
+        switch identifier {
+        case DownloadManager.sessionIdentifier:
+            DownloadManager.shared.setBackgroundCompletionHandler(completionHandler)
+        case HLSDownloader.sessionIdentifier:
+            _ = DownloadManager.shared // wires the stream callbacks before events arrive
+            HLSDownloader.shared.setBackgroundCompletionHandler(completionHandler)
+        default:
             completionHandler()
-            return
         }
-        DownloadManager.shared.setBackgroundCompletionHandler(completionHandler)
     }
 }
 

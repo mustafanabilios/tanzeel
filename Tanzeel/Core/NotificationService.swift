@@ -16,14 +16,14 @@ final class NotificationService {
     }
 
     func notifyFinished(fileName: String) {
-        post(title: tr("تم حفظ الملف ✅", "File saved ✅"), body: fileName, id: "file-\(UUID().uuidString)")
+        post(title: tr("اكتمل التنزيل ✅", "Download complete ✅"), body: fileName, id: "file-\(UUID().uuidString)")
     }
 
     func notifyBatchFinished(completed: Int, failed: Int) {
         let body = failed > 0
             ? tr("اكتمل \(completed) — فشل \(failed). افتح التطبيق لإعادة المحاولة.", "\(completed) done — \(failed) failed. Open the app to retry.")
-            : tr("تم حفظ \(completed) ملفات في مجلد Tanzeel داخل تطبيق الملفات.", "\(completed) files saved to the Tanzeel folder in the Files app.")
-        post(title: tr("اكتملت قائمة الملفات", "File list finished"), body: body, id: "batch-\(UUID().uuidString)")
+            : tr("تم تنزيل \(completed) ملفات وحفظها في مجلد تنزيل داخل تطبيق الملفات.", "\(completed) files downloaded and saved to the Tanzeel folder in the Files app.")
+        post(title: tr("انتهت قائمة التنزيل", "Download queue finished"), body: body, id: "batch-\(UUID().uuidString)")
     }
 
     private func post(title: String, body: String, id: String) {
