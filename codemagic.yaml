@@ -19,7 +19,7 @@ workflows:
         XCODE_SCHEME: "Tanzeel"
         APP_STORE_APPLE_ID: "6840929992"
     scripts:
-      - name: Install App Store profiles (app, widgets, share)
+      - name: Install App Store profiles (app, widgets, share, action)
         script: |
           PP="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$PP"
@@ -38,7 +38,7 @@ workflows:
           TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
           AS=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
           NEXT=$(( ${TF:-0} > ${AS:-0} ? ${TF:-0} + 1 : ${AS:-0} + 1 ))
-          # VERSIONING_SYSTEM = apple-generic on all 3 targets, so app + extensions get the same build number.
+          # VERSIONING_SYSTEM = apple-generic on all 4 targets, so app + extensions get the same build number.
           agvtool new-version -all $NEXT
       - name: Build IPA
         script: |
