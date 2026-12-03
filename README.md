@@ -6,7 +6,7 @@
 
 1. افتح `Tanzeel.xcodeproj`.
 2. لكل واحد من الـ targets الأربعة (**Tanzeel** و **TanzeelWidgets** و **TanzeelShare** و **TanzeelAction**) روح على *Signing & Capabilities* واختار الـ **Team** تبعك.
-3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الأربعة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة وإضافة الإجراء، وكمان في `SharedGroup/SharedInbox.swift`.
+3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الأربعة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة، (إضافة الإجراء ما بتستعمل App Group، بتستعمل Keychain group مشترك `com.mustafanabil.tanzeel.inbox` ما بيحتاج أي إعداد بموقع Apple)، وكمان في `SharedGroup/SharedInbox.swift`.
 4. شغّله على **جهاز حقيقي**. الـ Live Activity والتحميل في الخلفية ما بيشتغلوا صح على المحاكي.
 
 ## كيف شغّال التحميل في الخلفية

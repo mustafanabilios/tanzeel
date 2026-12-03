@@ -26,7 +26,6 @@ jobs:
           PROFILE_B64: ${{ secrets.PROFILE_B64 }}
           PROFILE_WIDGETS_B64: ${{ secrets.PROFILE_WIDGETS_B64 }}
           PROFILE_SHARE_B64: ${{ secrets.PROFILE_SHARE_B64 }}
-          PROFILE_ACTION_B64: ${{ secrets.PROFILE_ACTION_B64 }}
         run: |
           KC="$RUNNER_TEMP/tanzeel.keychain-db"; KCP=$(uuidgen)
           echo "$DIST_P12_B64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
@@ -51,8 +50,84 @@ jobs:
           install_profile "$PROFILE_B64" "$RUNNER_TEMP/app.mobileprovision"
           install_profile "$PROFILE_WIDGETS_B64" "$RUNNER_TEMP/widgets.mobileprovision"
           install_profile "$PROFILE_SHARE_B64" "$RUNNER_TEMP/share.mobileprovision"
-          install_profile "$PROFILE_ACTION_B64" "$RUNNER_TEMP/action.mobileprovision"
           ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+      - name: Register action extension and create its profile (App Store Connect API)
+        # Creates com.mustafanabil.tanzeel.action if missing, then a fresh App Store profile
+        # "TanzeelAction_gha" for the distribution certificate imported above, and installs it.
+        # The action extension only uses a keychain access group (no App Group), so nothing
+        # here needs the Developer website.
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet pyjwt cryptography
+          security find-identity -v -p codesigning > "$RUNNER_TEMP/identities.txt"
+          "$RUNNER_TEMP/asc-venv/bin/python" - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
+          import jwt
+
+          BUNDLE = "com.mustafanabil.tanzeel.action"
+          PROFILE_NAME = "TanzeelAction_gha"
+          API = "https://api.appstoreconnect.apple.com/v1"
+
+          k = os.environ["ASC_PRIVATE_KEY"].replace("\r\n", "\n").replace("\r", "\n").replace("\\n", "\n").strip()
+          m = re.search(r"-----BEGIN ([A-Z ]*PRIVATE KEY)-----(.*)-----END \1-----", k, re.S)
+          if not m:
+              raise SystemExit("ASC_PRIVATE_KEY is not a PEM private key")
+          body = re.sub(r"\s+", "", m.group(2))
+          pem = "-----BEGIN %s-----\n%s\n-----END %s-----\n" % (m.group(1), "\n".join(body[i:i+64] for i in range(0, len(body), 64)), m.group(1))
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 1000, "aud": "appstoreconnect-v1"},
+                             pem, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+
+          def call(method, path, payload=None):
+              req = urllib.request.Request(API + path, method=method,
+                                           data=json.dumps(payload).encode() if payload is not None else None,
+                                           headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      raw = r.read()
+                      return json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raise SystemExit("%s %s -> %s\n%s" % (method, path, e.code, e.read().decode()))
+
+          # 1. Bundle ID
+          found = [b for b in call("GET", "/bundleIds?filter[identifier]=%s&limit=200" % BUNDLE)["data"]
+                   if b["attributes"]["identifier"] == BUNDLE]
+          if found:
+              bundle_id = found[0]["id"]
+              print("bundle id exists:", BUNDLE)
+          else:
+              bundle_id = call("POST", "/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                  "identifier": BUNDLE, "name": "Tanzeel Action", "platform": "IOS"}}})["data"]["id"]
+              print("bundle id created:", BUNDLE)
+
+          # 2. The distribution certificate whose identity is in the keychain (match by SHA-1)
+          hashes = set(re.findall(r"\b([0-9A-F]{40})\b", pathlib.Path(os.environ["RUNNER_TEMP"], "identities.txt").read_text()))
+          certs = call("GET", "/certificates?filter[certificateType]=DISTRIBUTION,IOS_DISTRIBUTION&limit=200")["data"]
+          cert_ids = [c["id"] for c in certs
+                      if hashlib.sha1(base64.b64decode(c["attributes"]["certificateContent"])).hexdigest().upper() in hashes]
+          if not cert_ids:
+              raise SystemExit("No App Store Connect distribution certificate matches the imported .p12")
+          print("certificate:", cert_ids[0])
+
+          # 3. Fresh App Store profile with a fixed name
+          for old in call("GET", "/profiles?filter[name]=%s&limit=200" % PROFILE_NAME)["data"]:
+              call("DELETE", "/profiles/" + old["id"])
+              print("deleted old profile", old["id"])
+          prof = call("POST", "/profiles", {"data": {"type": "profiles",
+              "attributes": {"name": PROFILE_NAME, "profileType": "IOS_APP_STORE"},
+              "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_id}},
+                                "certificates": {"data": [{"type": "certificates", "id": cert_ids[0]}]}}}})["data"]["attributes"]
+          content = base64.b64decode(prof["profileContent"])
+          home = pathlib.Path.home()
+          for d in ("Library/MobileDevice/Provisioning Profiles", "Library/Developer/Xcode/UserData/Provisioning Profiles"):
+              (home / d).mkdir(parents=True, exist_ok=True)
+              (home / d / (prof["uuid"] + ".mobileprovision")).write_bytes(content)
+          print("installed", PROFILE_NAME, prof["uuid"])
+          PY
       - name: Set manual signing and build number
         run: |
           python3 - <<'PY'
