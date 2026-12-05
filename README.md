@@ -5,8 +5,8 @@
 ## التشغيل (Xcode 26)
 
 1. افتح `Tanzeel.xcodeproj`.
-2. لكل واحد من الـ targets الثلاثة (**Tanzeel** و **TanzeelWidgets** و **TanzeelShare**) روح على *Signing & Capabilities* واختار الـ **Team** تبعك.
-3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الثلاثة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة، وكمان في `SharedGroup/SharedInbox.swift`.
+2. لكل واحد من الـ targets الأربعة (**Tanzeel** و **TanzeelWidgets** و **TanzeelShare** و **TanzeelAction**) روح على *Signing & Capabilities* واختار الـ **Team** تبعك.
+3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الأربعة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة، (إضافة الإجراء ما بتستعمل App Group، بتستعمل Keychain group مشترك `com.mustafanabil.tanzeel.inbox` ما بيحتاج أي إعداد بموقع Apple)، وكمان في `SharedGroup/SharedInbox.swift`.
 4. شغّله على **جهاز حقيقي**. الـ Live Activity والتحميل في الخلفية ما بيشتغلوا صح على المحاكي.
 
 ## كيف شغّال التحميل في الخلفية
@@ -24,6 +24,7 @@
 ## إضافة الروابط
 - زر **إضافة رابط**: بتقدر تحط رابط واحد أو كذا رابط (كل واحد في سطر)، وفيه زر لصق واسم ملف اختياري.
 - **قائمة المشاركة**: من Safari أو Telegram اختار «تنزيل». الرابط بينضاف، وبيبدأ تحميله لما تفتح التطبيق.
+- **قائمة الإجراءات**: بنفس ورقة المشاركة، تحت «نسخ» و«إضافة إلى قائمة القراءة»، في إجراء **«تنزيل بواسطة Tanzeel» / «Download by Tanzeel»** (`TanzeelAction`، نوعه Action Extension). بيعمل نفس الشي بالضبط. إذا ما ظهر، اضغط «تعديل الإجراءات…» بآخر القائمة وفعّله.
 - **الاختصارات / الروابط**: `tanzeel://add?url=<الرابط بعد الترميز>&name=<اسم اختياري>`
 
 ## المتصفح والالتقاط التلقائي
@@ -72,7 +73,9 @@
 ```
 Tanzeel/            التطبيق (Views, Core, Models, Browser, Assets)
 TanzeelWidgets/     الـ Live Activity والـ Dynamic Island
-TanzeelShare/       إضافة المشاركة
+TanzeelShare/       إضافة المشاركة (صف التطبيقات)
+TanzeelAction/      إضافة الإجراء «تنزيل بواسطة Tanzeel» (قائمة الإجراءات)
+ShareCore/          الكود المشترك بين الإضافتين (قراءة الروابط + البطاقة)
 Shared/             مشترك بين التطبيق والـ Widget (ActivityAttributes + التنسيق)
 SharedGroup/        مشترك بين التطبيق وإضافة المشاركة (App Group inbox)
 Config/             Info.plist و entitlements
