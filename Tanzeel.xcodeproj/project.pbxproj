@@ -290,6 +290,7 @@
 			fileSystemSynchronizedGroups = (
 				A82DE3926C48290A7BB3D5ED /* TanzeelSafari */,
 				7A8693CB6E8AEE103B2E287C /* SharedGroup */,
+				8111B1B483086626964A629B /* Localization */,
 			);
 			name = TanzeelSafari;
 			packageProductDependencies = (
