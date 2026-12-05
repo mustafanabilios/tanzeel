@@ -500,7 +500,12 @@ def iap():
         except SystemExit as e:
             print("  availability:", str(e)[:200])
         sched = call("GET", "/v2/inAppPurchases/%s/iapPriceSchedule" % iid, ok404=True)
-        if not (sched and sched.get("data")):
+        manual = []
+        if sched and sched.get("data"):
+            manual = get_all("/v1/inAppPurchasePriceSchedules/%s/manualPrices?limit=50" % sched["data"]["id"]) \
+                if call("GET", "/v1/inAppPurchasePriceSchedules/%s/manualPrices?limit=1" % sched["data"]["id"], ok404=True) else []
+        print("  manual prices:", len(manual))
+        if not manual:
             point = next(p for p in get_all("/v2/inAppPurchases/%s/pricePoints?filter[territory]=USA&limit=200" % iid)
                          if p["attributes"]["customerPrice"] == spec["usd"])
             call("POST", "/v1/inAppPurchasePriceSchedules", {
