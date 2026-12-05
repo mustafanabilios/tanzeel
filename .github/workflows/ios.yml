@@ -64,6 +64,9 @@ jobs:
       - name: Apply metadata and media
         if: ${{ startsWith(inputs.appstore_action, 'apply') }}
         run: python3 tools/asc.py apply "${{ inputs.appstore_version }}" "${{ inputs.build_number }}"
+      - name: In-app purchases
+        if: ${{ inputs.appstore_action == 'iap' }}
+        run: python3 tools/asc.py iap
       - name: Submit for review
         if: ${{ endsWith(inputs.appstore_action, 'submit') }}
         run: python3 tools/asc.py submit "${{ inputs.appstore_version }}"

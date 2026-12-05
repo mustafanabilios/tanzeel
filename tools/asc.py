@@ -326,6 +326,203 @@ def submit(version):
     print("submitted for review:", r["data"]["attributes"].get("state"))
 
 
+
+
+
+# ---------------------------------------------------------------- in-app purchases (Pro 1.2)
+
+PRO = {
+    "group": "Tanzeel Pro",
+    "subs": [
+        {"id": "com.mustafanabil.tanzeel.pro.annual", "name": "Pro Yearly", "period": "ONE_YEAR", "level": 1,
+         "usd": "14.99", "trial": "ONE_WEEK",
+         "loc": {"en-US": ("Tanzeel Pro Yearly", "Faster transfers and every Pro feature."),
+                 "ar-SA": ("Tanzeel Pro سنوي", "نقل أسرع وكل ميزات Pro.")}},
+        {"id": "com.mustafanabil.tanzeel.pro.monthly", "name": "Pro Monthly", "period": "ONE_MONTH", "level": 2,
+         "usd": "2.99", "trial": None,
+         "loc": {"en-US": ("Tanzeel Pro Monthly", "Faster transfers and every Pro feature."),
+                 "ar-SA": ("Tanzeel Pro شهري", "نقل أسرع وكل ميزات Pro.")}},
+    ],
+    "iaps": [
+        {"id": "com.mustafanabil.tanzeel.pro.lifetime", "name": "Pro Lifetime A", "usd": "29.99",
+         "loc": {"en-US": ("Tanzeel Pro Lifetime", "Every Pro feature, one payment."),
+                 "ar-SA": ("Tanzeel Pro مدى الحياة", "كل ميزات Pro بدفعة واحدة.")}},
+        {"id": "com.mustafanabil.tanzeel.pro.lifetime.b", "name": "Pro Lifetime B", "usd": "9.99",
+         "loc": {"en-US": ("Tanzeel Pro Lifetime", "Every Pro feature, one payment."),
+                 "ar-SA": ("Tanzeel Pro مدى الحياة", "كل ميزات Pro بدفعة واحدة.")}},
+    ],
+}
+
+
+def rel(t, i):
+    return {"data": {"type": t, "id": i}}
+
+
+def all_territories():
+    return [t["id"] for t in get_all("/v1/territories?limit=200")]
+
+
+def review_shot_path():
+    for p in sorted((ROOT / "iap").glob("*.png")) + sorted((ROOT / "screenshots" / "en").glob("*.png")):
+        return p
+    return None
+
+
+def upload_review_shot(kind, rel_name, rel_type, parent_id, existing):
+    if existing:
+        return
+    path = review_shot_path()
+    if not path:
+        print("no review screenshot available")
+        return
+    data = path.read_bytes()
+    res = call("POST", "/v1/" + kind, {"data": {"type": kind, "attributes": {"fileName": path.name, "fileSize": len(data)},
+                                                "relationships": {rel_name: rel(rel_type, parent_id)}}})["data"]
+    for op in res["attributes"]["uploadOperations"]:
+        req = urllib.request.Request(op["url"], method=op["method"], data=data[op["offset"]:op["offset"] + op["length"]],
+                                     headers={h["name"]: h["value"] for h in op["requestHeaders"]})
+        urllib.request.urlopen(req, timeout=300).read()
+    call("PATCH", "/v1/%s/%s" % (kind, res["id"]), {"data": {"type": kind, "id": res["id"], "attributes": {
+        "uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}}})
+    print("  review screenshot uploaded")
+
+
+def iap():
+    aid = app()["id"]
+    territories = all_territories()
+    print("territories:", len(territories))
+
+    # Subscription group
+    groups = get_all("/v1/apps/%s/subscriptionGroups" % aid)
+    group = next((g for g in groups if g["attributes"]["referenceName"] == PRO["group"]), None)
+    if not group:
+        group = call("POST", "/v1/subscriptionGroups", {"data": {"type": "subscriptionGroups",
+            "attributes": {"referenceName": PRO["group"]}, "relationships": {"app": rel("apps", aid)}}})["data"]
+        print("group created")
+    gid = group["id"]
+    have = {l["attributes"]["locale"] for l in get_all("/v1/subscriptionGroups/%s/subscriptionGroupLocalizations" % gid)}
+    for locale in ("en-US", "ar-SA"):
+        if locale not in have:
+            call("POST", "/v1/subscriptionGroupLocalizations", {"data": {"type": "subscriptionGroupLocalizations",
+                "attributes": {"name": "Tanzeel Pro", "locale": locale},
+                "relationships": {"subscriptionGroup": rel("subscriptionGroups", gid)}}})
+
+    existing = {s["attributes"]["productId"]: s for s in get_all("/v1/subscriptionGroups/%s/subscriptions" % gid)}
+    for spec in PRO["subs"]:
+        sub = existing.get(spec["id"])
+        if not sub:
+            sub = call("POST", "/v1/subscriptions", {"data": {"type": "subscriptions", "attributes": {
+                "name": spec["name"], "productId": spec["id"], "subscriptionPeriod": spec["period"],
+                "groupLevel": spec["level"], "familySharable": False},
+                "relationships": {"group": rel("subscriptionGroups", gid)}}})["data"]
+            print("subscription created", spec["id"])
+        sid = sub["id"]
+        have = {l["attributes"]["locale"] for l in get_all("/v1/subscriptions/%s/subscriptionLocalizations" % sid)}
+        for locale, (name, desc) in spec["loc"].items():
+            if locale not in have:
+                call("POST", "/v1/subscriptionLocalizations", {"data": {"type": "subscriptionLocalizations",
+                    "attributes": {"name": name, "description": desc, "locale": locale},
+                    "relationships": {"subscription": rel("subscriptions", sid)}}})
+
+        # Availability everywhere
+        if not call("GET", "/v1/subscriptions/%s/subscriptionAvailability" % sid, ok404=True) or True:
+            try:
+                call("POST", "/v1/subscriptionAvailabilities", {"data": {"type": "subscriptionAvailabilities",
+                    "attributes": {"availableInNewTerritories": True},
+                    "relationships": {"subscription": rel("subscriptions", sid),
+                                      "availableTerritories": {"data": [{"type": "territories", "id": t} for t in territories]}}}})
+            except SystemExit as e:
+                print("  availability:", str(e)[:200])
+
+        # Prices: USA price point + Apple's equalized points for every other territory
+        prices = get_all("/v1/subscriptions/%s/prices?limit=200&include=territory" % sid)
+        if len(prices) < len(territories) // 2:
+            usa = next(p for p in get_all("/v1/subscriptions/%s/pricePoints?filter[territory]=USA&limit=200" % sid)
+                       if p["attributes"]["customerPrice"] == spec["usd"])
+            points = [usa] + get_all("/v1/subscriptionPricePoints/%s/equalizations?limit=200" % usa["id"])
+            done = 0
+            for p in points:
+                terr = (p.get("relationships", {}).get("territory", {}).get("data") or {}).get("id")
+                body = {"data": {"type": "subscriptionPrices", "attributes": {"preserveCurrentPrice": False},
+                                 "relationships": {"subscription": rel("subscriptions", sid),
+                                                   "subscriptionPricePoint": rel("subscriptionPricePoints", p["id"])}}}
+                if terr:
+                    body["data"]["relationships"]["territory"] = rel("territories", terr)
+                try:
+                    call("POST", "/v1/subscriptionPrices", body)
+                    done += 1
+                except SystemExit as e:
+                    if "409" not in str(e)[:80]:
+                        print("  price:", str(e)[:160])
+            print("  prices set:", done)
+
+        # Free trial (annual): one week, every territory
+        if spec["trial"]:
+            offers = get_all("/v1/subscriptions/%s/introductoryOffers?limit=200" % sid)
+            if len(offers) < len(territories) // 2:
+                done = 0
+                for t in territories:
+                    try:
+                        call("POST", "/v1/subscriptionIntroductoryOffers", {"data": {"type": "subscriptionIntroductoryOffers",
+                            "attributes": {"duration": spec["trial"], "offerMode": "FREE_TRIAL", "numberOfPeriods": 1},
+                            "relationships": {"subscription": rel("subscriptions", sid), "territory": rel("territories", t)}}})
+                        done += 1
+                    except SystemExit as e:
+                        if "409" not in str(e)[:80]:
+                            print("  trial:", t, str(e)[:160])
+                print("  free trials set:", done)
+
+        shot = call("GET", "/v1/subscriptions/%s/appStoreReviewScreenshot" % sid, ok404=True)
+        upload_review_shot("subscriptionAppStoreReviewScreenshots", "subscription", "subscriptions", sid,
+                           shot and shot.get("data"))
+
+    # Non-consumables (lifetime A / B)
+    current = {i["attributes"]["productId"]: i for i in get_all("/v1/apps/%s/inAppPurchasesV2?limit=200" % aid)}
+    for spec in PRO["iaps"]:
+        item = current.get(spec["id"])
+        if not item:
+            item = call("POST", "/v2/inAppPurchases", {"data": {"type": "inAppPurchases", "attributes": {
+                "name": spec["name"], "productId": spec["id"], "inAppPurchaseType": "NON_CONSUMABLE",
+                "familySharable": False}, "relationships": {"app": rel("apps", aid)}}})["data"]
+            print("iap created", spec["id"])
+        iid = item["id"]
+        have = {l["attributes"]["locale"] for l in get_all("/v2/inAppPurchases/%s/inAppPurchaseLocalizations" % iid)}
+        for locale, (name, desc) in spec["loc"].items():
+            if locale not in have:
+                call("POST", "/v1/inAppPurchaseLocalizations", {"data": {"type": "inAppPurchaseLocalizations",
+                    "attributes": {"name": name, "description": desc, "locale": locale},
+                    "relationships": {"inAppPurchaseV2": rel("inAppPurchases", iid)}}})
+        try:
+            call("POST", "/v1/inAppPurchaseAvailabilities", {"data": {"type": "inAppPurchaseAvailabilities",
+                "attributes": {"availableInNewTerritories": True},
+                "relationships": {"inAppPurchase": rel("inAppPurchases", iid),
+                                  "availableTerritories": {"data": [{"type": "territories", "id": t} for t in territories]}}}})
+        except SystemExit as e:
+            print("  availability:", str(e)[:200])
+        sched = call("GET", "/v2/inAppPurchases/%s/iapPriceSchedule" % iid, ok404=True)
+        if not (sched and sched.get("data")):
+            point = next(p for p in get_all("/v2/inAppPurchases/%s/pricePoints?filter[territory]=USA&limit=200" % iid)
+                         if p["attributes"]["customerPrice"] == spec["usd"])
+            call("POST", "/v1/inAppPurchasePriceSchedules", {
+                "data": {"type": "inAppPurchasePriceSchedules",
+                         "relationships": {"inAppPurchase": rel("inAppPurchases", iid),
+                                           "baseTerritory": rel("territories", "USA"),
+                                           "manualPrices": {"data": [{"type": "inAppPurchasePrices", "id": "${p0}"}]}}},
+                "included": [{"type": "inAppPurchasePrices", "id": "${p0}",
+                              "attributes": {"startDate": None},
+                              "relationships": {"inAppPurchasePricePoint": rel("inAppPurchasePricePoints", point["id"])}}]})
+            print("  price schedule set", spec["usd"])
+        shot = call("GET", "/v2/inAppPurchases/%s/appStoreReviewScreenshot" % iid, ok404=True)
+        upload_review_shot("inAppPurchaseAppStoreReviewScreenshots", "inAppPurchaseV2", "inAppPurchases", iid,
+                           shot and shot.get("data"))
+
+    # Report states
+    for s in get_all("/v1/subscriptionGroups/%s/subscriptions" % gid):
+        print("SUB", s["attributes"]["productId"], s["attributes"].get("state"))
+    for i in get_all("/v1/apps/%s/inAppPurchasesV2?limit=200" % aid):
+        print("IAP", i["attributes"]["productId"], i["attributes"].get("state"))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap}[cmd](*sys.argv[2:])
