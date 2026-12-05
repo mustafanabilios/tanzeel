@@ -44,7 +44,7 @@ for L in ar en; do
   shot 02-onboarding-2 onboarding $L 4 -demoPage 1
   shot 03-onboarding-3 onboarding $L 4 -demoPage 2
   shot 04-downloads downloads $L 5
-  shot 05-browser browser $L 4.5
+  shot 05-browser browser $L 5.2
   shot 06-quality quality $L 8
   shot 07-refresh refresh $L 3.5
   shot 08-settings settings $L 3.5

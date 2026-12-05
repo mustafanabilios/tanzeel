@@ -227,7 +227,7 @@ struct LiveActivityHero: View {
                     .foregroundStyle(accent)
                     .symbolEffect(.pulse, options: .repeating)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Interstellar.4K.mkv")
+                    Text("Atlas-OS-4.2.iso")
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
                     Text(TanzeelFormat.speed(speed * 1_048_576))
@@ -259,7 +259,7 @@ struct LiveActivityHero: View {
                         .foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Interstellar.4K.mkv")
+                    Text("Atlas-OS-4.2.iso")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Text(t("الملف ٣ من ٥", "File 3 of 5"))
@@ -494,7 +494,7 @@ struct MagneticCatchHero: View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
-                Text("cinema.example")
+                Text("files.example.com")
                     .font(.caption.weight(.medium))
                 Spacer()
                 Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
@@ -509,16 +509,16 @@ struct MagneticCatchHero: View {
                     .fill(LinearGradient(colors: [Color(red: 0.12, green: 0.3, blue: 0.4),
                                                   Color(red: 0.05, green: 0.12, blue: 0.2)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "play.circle.fill")
+                Image(systemName: "doc.zipper")
                     .font(.system(size: 42))
                     .foregroundStyle(.white.opacity(0.92))
                     .scaleEffect(1 + 0.12 * f.glow)
                 VStack {
                     Spacer()
                     HStack {
-                        Text("trailer.mp4").font(.caption2.weight(.semibold))
+                        Text("Project-Files.zip").font(.caption2.weight(.semibold))
                         Spacer()
-                        Text("4K").font(.caption2.weight(.heavy))
+                        Text("ZIP").font(.caption2.weight(.heavy))
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(Capsule().fill(Color.white.opacity(0.2)))
                     }
@@ -576,7 +576,7 @@ struct MagneticCatchHero: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .opacity(1 - f.delivered)
                     HStack(spacing: 6) {
-                        Text("trailer.mp4")
+                        Text("Project-Files.zip")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.white.opacity(0.85))
                         GeometryReader { geo in
