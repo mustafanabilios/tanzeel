@@ -10,6 +10,9 @@ struct TanzeelApp: App {
 
     init() {
         AppSettings.registerDefaults()
+        #if DEBUG
+        DemoDirector.bootstrap()
+        #endif
     }
 
     var body: some Scene {
@@ -114,6 +117,9 @@ struct AppShell: View {
         }
         .environment(\.layoutDirection, L10n.direction(for: lang))
         .environment(\.locale, L10n.locale(for: lang))
+        #if DEBUG
+        .task { await DemoDirector.run(router: AppRouter.shared) }
+        #endif
         .onChange(of: languageChoice) { _, _ in
             DownloadManager.shared.appDidBecomeActive() // re-render the Live Activity in the new language
         }

@@ -81,6 +81,14 @@ final class DownloadManager {
     @ObservationIgnored private var didReconcile = false
 
     private init() {
+        #if DEBUG
+        if DemoDirector.isActive {
+            items = DemoDirector.seedItems()
+            session = URLSession(configuration: .ephemeral)
+            DispatchQueue.main.async { DownloadManager.shared.startDemoEngine() }
+            return
+        }
+        #endif
         items = DownloadStore.load()
 
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
@@ -108,6 +116,9 @@ final class DownloadManager {
 
     @discardableResult
     func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil, pageURL: URL? = nil) -> Int {
+        #if DEBUG
+        if DemoDirector.isActive { return demoAdd(urls: urls, customName: customName) }
+        #endif
         var candidates: [URL] = []
         for url in urls {
             if MediaPolicy.isBlocked(url) {
@@ -168,6 +179,12 @@ final class DownloadManager {
 
     /// Adds the quality the user picked in the video sheet.
     func addStream(_ choice: StreamChoice, pageURL: URL? = nil) {
+        #if DEBUG
+        if DemoDirector.isActive {
+            demoAddStream(title: choice.title, quality: choice.audioOnly ? tr("صوت", "Audio") : choice.variant.label)
+            return
+        }
+        #endif
         guard !MediaPolicy.isBlocked(choice.streamURL), !MediaPolicy.isBlocked(pageURL) else {
             post(tr("غير مسموح", "Not allowed"), MediaPolicy.blockedMessage, isError: true)
             return
@@ -352,6 +369,13 @@ final class DownloadManager {
     // MARK: - App lifecycle
 
     func appDidBecomeActive() {
+        #if DEBUG
+        if DemoDirector.isActive {
+            recomputeSnapshot()
+            LiveActivityController.shared.sync(snapshot, force: true)
+            return
+        }
+        #endif
         drainInbox()
         HLSDownloader.shared.appDidBecomeActive()
         if didReconcile { restartOrphans() }
@@ -362,6 +386,9 @@ final class DownloadManager {
     }
 
     func appDidEnterBackground() {
+        #if DEBUG
+        if DemoDirector.isActive { return }
+        #endif
         saveNow()
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: true)
@@ -1447,3 +1474,112 @@ final class SpeedMeter {
         return Double(last.bytes - first.bytes) / span
     }
 }
+
+#if DEBUG
+// MARK: - Store-capture demo engine (Debug builds only)
+
+extension DownloadManager {
+    func startDemoEngine() {
+        recomputeSnapshot()
+        let timer = Timer(timeInterval: 0.2, repeats: true) { _ in
+            MainActor.assumeIsolated { DownloadManager.shared.demoTick(0.2) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        LiveActivityController.shared.sync(snapshot, force: true)
+    }
+
+    func demoAdd(urls: [URL], customName: String?) -> Int {
+        for url in urls {
+            var item = DownloadItem(id: UUID(), url: url, fileName: customName ?? FileNamer.initialName(for: url),
+                                    hasCustomName: customName != nil, state: .downloading)
+            item.totalBytes = 7_516_192_768
+            let count = 48
+            let size = item.totalBytes / Int64(count)
+            item.pieces = (0..<count).map { i in
+                DownloadPiece(index: i, start: Int64(i) * size,
+                              end: i == count - 1 ? item.totalBytes - 1 : Int64(i + 1) * size - 1)
+            }
+            items.insert(item, at: 0)
+        }
+        recomputeSnapshot()
+        return urls.count
+    }
+
+    func demoAddStream(title: String, quality: String) {
+        var item = DownloadItem(id: UUID(), url: DemoDirector.sampleStream, fileName: title + ".mp4",
+                                hasCustomName: true, state: .downloading)
+        item.stream = StreamDetails(peakBitrate: 6_000_000, audioOnly: false, title: title,
+                                    qualityLabel: quality, estimatedBytes: 412_000_000)
+        item.totalBytes = 412_000_000
+        item.fractionOverride = 0.05
+        items.insert(item, at: 0)
+        recomputeSnapshot()
+    }
+
+    /// Lets the film end on a "completed" moment.
+    func demoFinishSmallest() {
+        guard let i = items.indices.filter({ items[$0].state == .downloading })
+            .min(by: { items[$0].totalBytes < items[$1].totalBytes }) else { return }
+        demoComplete(at: i)
+    }
+
+    private func demoComplete(at i: Int) {
+        let id = items[i].id
+        items[i].state = .completed
+        items[i].completedAt = Date()
+        items[i].bytesWritten = max(items[i].totalBytes, 0)
+        items[i].fractionOverride = nil
+        items[i].note = nil
+        if var pieces = items[i].pieces {
+            for k in pieces.indices { pieces[k].done = true }
+            items[i].pieces = pieces
+        }
+        speeds[id] = nil
+        pieceProgress[id] = nil
+        post(tr("اكتمل الحفظ ✓", "Saved ✓"), items[i].fileName, isError: false)
+    }
+
+    func demoTick(_ dt: Double) {
+        let connections = AppSettings.connectionsPerServer
+        for i in items.indices where items[i].state == .downloading {
+            let id = items[i].id
+            let speed = DemoDirector.speed(for: items[i])
+            speeds[id] = speed
+            let delta = Int64(speed * dt)
+
+            if items[i].isStream {
+                let total = Double(max(1, items[i].totalBytes))
+                let f = min(1, (items[i].fractionOverride ?? 0) + Double(delta) / total)
+                items[i].fractionOverride = f
+                items[i].bytesWritten = Int64(f * total)
+                items[i].note = f > 0.93 ? tr("جارٍ التحويل إلى MP4…", "Converting to MP4…") : nil
+                if f >= 1 { demoComplete(at: i) }
+                continue
+            }
+
+            guard var pieces = items[i].pieces else { continue }
+            var live = pieceProgress[id] ?? [:]
+            for piece in pieces where !piece.done && live[piece.index] == nil && live.count < connections {
+                live[piece.index] = 0
+            }
+            let share = delta / Int64(max(1, live.count))
+            for (index, got) in Array(live) {
+                guard let k = pieces.firstIndex(where: { $0.index == index }) else { continue }
+                let next = got + share * Int64.random(in: 7...13) / 10
+                if next >= pieces[k].length {
+                    pieces[k].done = true
+                    live[index] = nil
+                } else {
+                    live[index] = next
+                }
+            }
+            items[i].pieces = pieces
+            pieceProgress[id] = live
+            recomputePieceBytes(at: i)
+            if pieces.allSatisfy(\.done) { demoComplete(at: i) }
+        }
+        recomputeSnapshot()
+        LiveActivityController.shared.sync(snapshot, force: false)
+    }
+}
+#endif

@@ -10,6 +10,9 @@ final class NotificationService {
     private init() {}
 
     func requestAuthorizationIfNeeded() {
+        #if DEBUG
+        if DemoDirector.isActive { return }
+        #endif
         guard AppSettings.notificationsEnabled, !didAsk else { return }
         didAsk = true
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }

@@ -58,6 +58,17 @@ struct ContentView: View {
                     .presentationDetents([.medium, .large])
             }
             .quickLookPreview($previewURL)
+            #if DEBUG
+            .task {
+                guard DemoDirector.isActive else { return }
+                try? await Task.sleep(for: .seconds(0.8))
+                switch DemoDirector.scene {
+                case "settings": showSettings = true
+                case "refresh": refreshing = manager.items.first { $0.needsNewLink }
+                default: break
+                }
+            }
+            #endif
             .confirmationDialog(
                 tr("حذف التنزيل", "Delete download"),
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),

@@ -63,8 +63,22 @@ struct OnboardingView: View {
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.selection, trigger: current)
         .onAppear {
+            #if DEBUG
+            if DemoDirector.isActive, DemoDirector.onboardingStartPage > 0 {
+                page = min(DemoDirector.onboardingStartPage, OnboardingPageModel.all.count - 1)
+            }
+            #endif
             withAnimation(.smooth(duration: 0.8)) { appeared = true }
         }
+        #if DEBUG
+        .task {
+            guard DemoDirector.autoplayOnboarding else { return }
+            for _ in OnboardingPageModel.all {
+                try? await Task.sleep(for: .seconds(3.2))
+                advance()
+            }
+        }
+        #endif
     }
 
     // MARK: - Top bar

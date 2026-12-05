@@ -14,7 +14,39 @@ on:
       appstore_version:
         description: "App Store version for appstore_action"
         default: "1.1"
+      capture:
+        description: "true = record store screenshots/videos in the simulator (Debug demo mode)"
+        default: "false"
 jobs:
+  capture:
+    if: ${{ inputs.capture == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Build for simulator (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO | tail -30
+      - name: Capture
+        run: bash tools/capture.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" capture-out
+      - name: Publish raw captures to the capture-raw branch
+        if: always()
+        run: |
+          cd capture-out || exit 0
+          git init -q -b capture-raw
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A && git commit -q -m "raw captures ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capture-raw
   appstore:
     if: ${{ inputs.appstore_action != '' }}
     runs-on: ubuntu-latest
@@ -42,7 +74,7 @@ jobs:
           path: appstore/dump.json
           if-no-files-found: ignore
   check:
-    if: ${{ inputs.unsigned_check == 'true' && inputs.appstore_action == '' }}
+    if: ${{ inputs.unsigned_check == 'true' && inputs.appstore_action == '' && inputs.capture != 'true' }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -62,7 +94,7 @@ jobs:
         if: failure()
         run: grep -E "error:" "$RUNNER_TEMP/build.log" | head -40
   build:
-    if: ${{ inputs.unsigned_check != 'true' && inputs.appstore_action == '' }}
+    if: ${{ inputs.unsigned_check != 'true' && inputs.appstore_action == '' && inputs.capture != 'true' }}
     runs-on: macos-15
     timeout-minutes: 45
     env:

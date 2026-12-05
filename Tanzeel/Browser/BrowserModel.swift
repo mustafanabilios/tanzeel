@@ -450,3 +450,35 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
         target?.userContentController(userContentController, didReceive: message)
     }
 }
+
+#if DEBUG
+extension BrowserModel {
+    /// Store-capture page: a fictional product download page (no real brand).
+    func loadDemoPage() {
+        isShowingStartPage = false
+        webView.loadHTMLString(Self.demoHTML, baseURL: DemoDirector.demoSite)
+    }
+
+    private static let demoHTML = #"""
+<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas OS 4.2 — Downloads</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;font:16px -apple-system,system-ui;background:#0b1020;color:#e8ecf5}
+.hero{padding:42px 22px 26px;background:radial-gradient(120% 90% at 20% 0%,#1f6f78 0%,#122042 55%,#0b1020 100%)}
+.tag{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#7ee3dc;background:#7ee3dc1f;padding:5px 10px;border-radius:99px}
+h1{font-size:34px;margin:14px 0 8px;letter-spacing:-.02em}p{color:#aab3c8;margin:0;line-height:1.45}
+.list{padding:18px}.card{display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;background:#ffffff0d;border:1px solid #ffffff14;margin-bottom:12px}
+.ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:13px}
+.a{background:#2dd4bf26;color:#5eead4}.b{background:#818cf826;color:#a5b4fc}.c{background:#f59e0b26;color:#fcd34d}
+.t{flex:1}.t b{display:block;font-size:15px}.t span{font-size:13px;color:#8d96ad}
+.btn{background:#14b8a6;color:#03211e;font-weight:700;font-size:14px;padding:10px 14px;border-radius:12px;text-decoration:none}
+</style></head><body><div class="hero"><span class="tag">Release 4.2</span><h1>Atlas OS</h1>
+<p>Fast, open, and ready for your next project. Pick an image and start.</p></div>
+<div class="list">
+<div class="card"><div class="ic a">ISO</div><div class="t"><b>Atlas OS 4.2 — Full</b><span>arm64 · 7.0 GB</span></div><a class="btn" href="Atlas-OS-4.2-arm64-full.iso">Get</a></div>
+<div class="card"><div class="ic b">ZIP</div><div class="t"><b>Developer Toolkit</b><span>All platforms · 1.4 GB</span></div><a class="btn" href="toolkit.zip">Get</a></div>
+<div class="card"><div class="ic c">PDF</div><div class="t"><b>Installation Guide</b><span>48 pages · 12 MB</span></div><a class="btn" href="guide.pdf">Get</a></div>
+<div class="card"><div class="ic a">MP4</div><div class="t"><b>What's new in 4.2</b><span>Video walkthrough · 1080p</span></div><a class="btn" href="whats-new.m3u8">Watch</a></div>
+</div></body></html>
+"""#
+}
+#endif

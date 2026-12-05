@@ -1,0 +1,141 @@
+#if DEBUG
+import Foundation
+import SwiftUI
+
+/// Debug-only "store capture" mode. Never compiled into Release / App Store builds.
+///
+/// Launch arguments (set by the CI capture job):
+///   -TanzeelDemo YES            sample data instead of the real engine
+///   -demoLang ar|en             app language
+///   -demoScene <name>           downloads | browser | quality | settings | refresh | onboarding | film-*
+///   -demoPage <n>               first onboarding page
+@MainActor
+enum DemoDirector {
+    static let args = UserDefaults.standard
+    static var isActive: Bool { args.bool(forKey: "TanzeelDemo") }
+    static var scene: String { args.string(forKey: "demoScene") ?? "downloads" }
+    static var lang: String { args.string(forKey: "demoLang") ?? "en" }
+    static var onboardingStartPage: Int { args.integer(forKey: "demoPage") }
+    static var autoplayOnboarding: Bool { scene == "film-onboarding" }
+    static var isArabic: Bool { lang == "ar" }
+
+    static let sampleStream = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8")!
+    static let demoSite = URL(string: "https://files.example.com/atlas/")!
+
+    /// Runs before any view exists.
+    static func bootstrap() {
+        guard isActive else { return }
+        L10n.defaults.set(lang, forKey: L10n.storageKey)
+        UserDefaults.standard.set(lang, forKey: L10n.storageKey)
+        let showsOnboarding = scene == "onboarding" || scene == "film-onboarding"
+        UserDefaults.standard.set(!showsOnboarding, forKey: OnboardingView.completedKey)
+        UserDefaults.standard.set(8, forKey: AppSettings.Keys.maxConnections)
+        AppSettings.batchStartedAt = Date().addingTimeInterval(-3 * 3600)
+    }
+
+    // MARK: Sample data
+
+    private static func name(_ ar: String, _ en: String) -> String { isArabic ? ar : en }
+
+    static func seedItems() -> [DownloadItem] {
+        let now = Date()
+        func pieces(total: Int64, count: Int, done: Int) -> [DownloadPiece] {
+            let size = total / Int64(count)
+            return (0..<count).map { i in
+                let start = Int64(i) * size
+                let end = i == count - 1 ? total - 1 : start + size - 1
+                // Scatter the finished pieces a little so the bar looks like real parallel work.
+                let isDone = i < done || (i % 7 == 3 && i < done + 6)
+                return DownloadPiece(index: i, start: start, end: end, done: isDone)
+            }
+        }
+        var items: [DownloadItem] = []
+
+        let film = scene.hasPrefix("film")
+        var big = DownloadItem(id: UUID(), url: URL(string: "https://files.example.com/atlas/Atlas-OS-4.2-arm64.iso")!,
+                               fileName: "Atlas-OS-4.2-arm64.iso", hasCustomName: false, state: .downloading)
+        big.totalBytes = 6_442_450_944
+        big.pieces = pieces(total: big.totalBytes, count: 48, done: film ? 6 : 21)
+        big.createdAt = now.addingTimeInterval(-300)
+        items.append(big)
+
+        var zip = DownloadItem(id: UUID(), url: URL(string: "https://files.example.com/design/Brand-Kit-2026.zip")!,
+                               fileName: name("حقيبة-الهوية-2026.zip", "Brand-Kit-2026.zip"), hasCustomName: false, state: .downloading)
+        zip.totalBytes = 1_288_490_188
+        zip.pieces = pieces(total: zip.totalBytes, count: 24, done: film ? 4 : 17)
+        zip.createdAt = now.addingTimeInterval(-240)
+        items.append(zip)
+
+        var expired = DownloadItem(id: UUID(), url: URL(string: "https://cdn.example.net/x/Course-Recordings-Week3.mp4")!,
+                                   fileName: name("تسجيلات-الأسبوع-الثالث.mp4", "Course-Recordings-Week3.mp4"),
+                                   hasCustomName: false, state: .paused)
+        expired.totalBytes = 2_147_483_648
+        expired.bytesWritten = 1_395_864_371
+        expired.linkExpired = true
+        expired.pageURL = demoSite
+        expired.createdAt = now.addingTimeInterval(-3000)
+        if !film { items.append(expired) }
+
+        let done: [(String, String, Int64, Double)] = [
+            ("محاضرات-الفيزيولوجيا.pdf", "Physiology-Lectures.pdf", 48_234_496, 600),
+            ("بودكاست-الحلقة-112.m4a", "Podcast-Episode-112.m4a", 96_468_992, 1500),
+            ("رحلة-العائلة-2026.mp4", "Family-Trip-2026.mp4", 1_825_361_100, 2400),
+            ("صور-الحفل.zip", "Event-Photos.zip", 734_003_200, 3600)
+        ]
+        for (ar, en, size, ago) in done {
+            var item = DownloadItem(id: UUID(), url: URL(string: "https://files.example.com/\(en)")!,
+                                    fileName: name(ar, en), hasCustomName: false, state: .completed)
+            item.totalBytes = size
+            item.bytesWritten = size
+            item.completedAt = now.addingTimeInterval(-ago)
+            item.createdAt = now.addingTimeInterval(-ago - 120)
+            items.append(item)
+        }
+        return items
+    }
+
+    /// Bytes per second shown for an active demo transfer (jittered so the numbers feel alive).
+    static func speed(for item: DownloadItem) -> Double {
+        let base: Double = item.isStream ? 9_400_000 : (item.totalBytes > 3_000_000_000 ? 31_500_000 : 14_200_000)
+        return base * Double.random(in: 0.88...1.12)
+    }
+
+    // MARK: Scene script
+
+    static func run(router: AppRouter) async {
+        guard isActive else { return }
+        let manager = DownloadManager.shared
+        let browser = BrowserModel.shared
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+
+        switch scene {
+        case "browser", "film-browser":
+            router.tab = .browser
+            await wait(0.4)
+            browser.loadDemoPage()
+            await wait(scene == "film-browser" ? 2.6 : 2.2)
+            browser.catchLink(URL(string: "https://files.example.com/atlas/Atlas-OS-4.2-arm64-full.iso")!,
+                              suggestedName: "Atlas-OS-4.2-full.iso")
+        case "quality", "film-quality":
+            router.tab = .browser
+            await wait(0.4)
+            browser.loadDemoPage()
+            await wait(1.8)
+            browser.prepareStream(sampleStream)
+            if scene == "film-quality" {
+                await wait(5.5)
+                browser.pendingStream = nil
+                await wait(0.6)
+                router.tab = .downloads
+                manager.demoAddStream(title: name("فيديو-الرحلة", "Trip-Video"), quality: "1080p")
+            }
+        case "film-downloads":
+            router.tab = .downloads
+            await wait(6)
+            manager.demoFinishSmallest()
+        default:
+            router.tab = .downloads
+        }
+    }
+}
+#endif
