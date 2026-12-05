@@ -1,0 +1,39 @@
+name: appstore
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "dump | apply | submit | apply+submit"
+        default: "dump"
+      version:
+        description: "App Store version"
+        default: "1.1"
+      build:
+        description: "Build number to attach"
+        default: "21"
+jobs:
+  asc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyjwt cryptography
+      - name: Dump
+        if: ${{ inputs.action == 'dump' }}
+        run: python3 tools/asc.py dump
+      - name: Apply metadata and media
+        if: ${{ startsWith(inputs.action, 'apply') }}
+        run: python3 tools/asc.py apply "${{ inputs.version }}" "${{ inputs.build }}"
+      - name: Submit for review
+        if: ${{ endsWith(inputs.action, 'submit') }}
+        run: python3 tools/asc.py submit "${{ inputs.version }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appstore-dump
+          path: appstore/dump.json
+          if-no-files-found: ignore
