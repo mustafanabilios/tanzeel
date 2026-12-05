@@ -1,0 +1,24 @@
+Tanzeel is a file organizer and browser for iPhone. Keep the documents, archives and media you have the right to save in one folder on your device — and let big files finish on their own, even when you leave the app.
+
+FASTER TRANSFERS
+When a server supports it, Tanzeel splits a large file into parts and fetches them over several connections at once, then joins and verifies them. Servers that limit each connection get noticeably faster.
+
+KEEPS GOING IN THE BACKGROUND
+Lock your phone or switch apps: iOS continues the transfer in the background. Progress, speed and time left can appear on the Lock Screen and in the Dynamic Island, and you get a notification when it's done.
+
+PICK UP WHERE IT STOPPED
+Pause and continue from the same point. If a link expires halfway, open the page again or paste a fresh link to the same file — Tanzeel recognizes it and continues instead of starting over.
+
+BROWSE AND SAVE
+Use the built-in browser and tap a file link — a document, an archive, an image set. Tanzeel catches it and keeps the site's sign-in so protected links still work. For streamed media on sites that allow saving, choose a quality or audio only and get a regular MP4 or M4A file.
+
+SEND LINKS FROM ANYWHERE
+• Safari extension: a Tanzeel button next to file links
+• "Save with Tanzeel" in the share sheet
+• Paste several links at once
+
+YOUR FILES STAY YOURS
+Everything is saved on your device in Files › On My iPhone › Tanzeel. No account, no ads, no data collected. Arabic and English.
+
+RESPONSIBLE USE
+Please save only files and media you own or have permission to keep. Tanzeel does not work with YouTube, social networks or streaming services, does not bypass DRM, and does not support torrents or live broadcasts.

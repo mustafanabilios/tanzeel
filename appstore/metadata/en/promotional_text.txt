@@ -1,0 +1,1 @@
+Faster transfers over several connections, continue an expired link from where it stopped, and send file links from Safari. Your files stay on your device.

@@ -1,0 +1,5 @@
+• Faster transfers: on servers that support it, large files are fetched in parts over several connections at once, then joined and verified.
+• Continue an expired link: open the page again or paste a fresh link to the same file, and Tanzeel continues from where it stopped.
+• Safari extension and "Save with Tanzeel" in the share sheet.
+• Save streamed media from sites that allow it as a regular MP4 or M4A, with a choice of quality.
+• Reliability improvements for background transfers.

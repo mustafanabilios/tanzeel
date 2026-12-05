@@ -1,0 +1,25 @@
+Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. Everything is stored in the app's folder in the Files app. No login or account is required.
+
+WHAT'S NEW IN 1.1 (please see below how each one stays within the guidelines)
+1. Faster transfers: when a server supports byte ranges, a large file is fetched in parts over several connections (user-adjustable, default 8) inside the standard background URLSession, then joined and verified.
+2. Continue an expired link: if a server rejects a link halfway, the user can paste a fresh link (or reopen the page) to the same file; the app matches it by size and continues.
+3. Safari Web Extension and a share-sheet action ("Save with Tanzeel") that send file links from Safari / other apps to the app.
+4. Streamed media (HLS) on ordinary websites can be saved with AVAssetDownloadURLSession as an MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
+
+GUIDELINE 2.3.7
+App name, subtitle and Home Screen name are unchanged ("Tanzeel Files" / "Tanzeel للملفات", Home Screen "Tanzeel"). In-app wording, the extension names and the metadata use Save / Files / Transfer.
+
+GUIDELINE 5.2.3
+Content comes only from a URL or page the user opens, pastes or shares. The app does not include, promote or special-case any video or streaming platform and does not bypass DRM. A built-in host blocklist applies to the browser, the Safari extension, the share action and pasted links: media from YouTube, Vimeo, Netflix, Spotify, Disney+, Prime Video, Hulu, TikTok, Instagram, Facebook, SoundCloud and Apple Music is never caught or saved (those sites still browse normally). Torrents and live streams are not supported. Users are asked to save only content they own or are authorized to keep.
+
+HOW TO TEST
+1. Open the app (a 3-page welcome tour appears; tap Skip or Continue).
+2. Tap + and paste this public network-test file: https://proof.ovh.net/files/100Mb.dat — the row shows the parts being fetched in parallel (×8).
+3. Press Home or lock the device: the transfer continues in a background URLSession; progress shows in the Live Activity and a local notification appears when it finishes.
+4. Optional: Settings › Apps › Safari › Extensions › Tanzeel to enable the Safari extension.
+5. Optional: open YouTube in the built-in browser — pages load, but the app does not offer to save that site's media.
+
+TECHNICAL
+- Background mode "processing" is used only for the iOS 26 BGContinuedProcessingTask (<bundle id>.downloads.*) to keep progress updated while a user-started transfer runs. No audio/location/VoIP modes.
+- NSAllowsArbitraryLoads is enabled because users fetch files from arbitrary http/https links they choose.
+- No data is collected (App Privacy: Data Not Collected). Files, settings, cookies and history stay on the device.
