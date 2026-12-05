@@ -2,7 +2,7 @@ import Foundation
 import SafariServices
 
 /// Receives `browser.runtime.sendNativeMessage` calls from the Tanzeel Safari extension
-/// and queues the caught links in the App Group inbox for the app to pick up.
+/// and queues the caught links in the shared keychain inbox for the app to pick up.
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     func beginRequest(with context: NSExtensionContext) {
         let request = context.inputItems.first as? NSExtensionItem

@@ -6,7 +6,7 @@
 
 1. افتح `Tanzeel.xcodeproj`.
 2. لكل واحد من الـ targets الأربعة (**Tanzeel** و **TanzeelWidgets** و **TanzeelShare** و **TanzeelAction**) روح على *Signing & Capabilities* واختار الـ **Team** تبعك.
-3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الأربعة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة، (إضافة الإجراء ما بتستعمل App Group، بتستعمل Keychain group مشترك `com.mustafanabil.tanzeel.inbox` ما بيحتاج أي إعداد بموقع Apple)، وكمان في `SharedGroup/SharedInbox.swift`.
+3. لو بدك تغيّر الـ Bundle ID (`com.mustafanabil.tanzeel`)، غيّره في الأربعة مع بعض، وخلّي الـ App Group (`group.com.mustafanabil.tanzeel`) نفسه في التطبيق وإضافة المشاركة، (إضافتا الإجراء وسفاري ما بتستعملوا App Group، بيستعملوا Keychain group مشترك `com.mustafanabil.tanzeel.inbox` ما بيحتاج أي إعداد بموقع Apple، والـ CI بيسجّل الـ App ID والبروفايل لحاله)، وكمان في `SharedGroup/SharedInbox.swift`.
 4. شغّله على **جهاز حقيقي**. الـ Live Activity والتحميل في الخلفية ما بيشتغلوا صح على المحاكي.
 
 ## كيف شغّال التحميل في الخلفية
@@ -53,7 +53,7 @@
 
 **٤. إضافة Safari**
 - هدف جديد اسمه TanzeelSafari. بتفعّله من: الإعدادات › التطبيقات › Safari › الإضافات › Tanzeel، وبتسمح لها بكل المواقع. بيظهر زر «⬇ تنزيل» فوق الفيديوهات، وبتعترض روابط الملفات وبتسأل «تنزيل بتنزيل / فتح في Safari»، ومعها نافذة منبثقة بالمكتشف بالصفحة.
-- الإضافة بتحط الروابط بصندوق مشترك (App Group) وبتفتح التطبيق عبر `tanzeel://inbox`.
+- الإضافة بتحط الروابط بصندوق مشترك (Keychain group) وبتفتح التطبيق عبر `tanzeel://inbox`.
 
 ## اللغات (العربية + English)
 - التطبيق كامل بالعربي والإنجليزي، ومعه الـ Live Activity والـ Dynamic Island وإشعارات النظام وإضافة المشاركة.

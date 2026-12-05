@@ -26,7 +26,7 @@ struct InboxEntry: Codable, Hashable {
 ///
 /// Two stores, the app drains both:
 /// - App Group defaults: used by TanzeelShare (has the App Group entitlement).
-/// - Shared keychain item: used by TanzeelAction, which only has a keychain access
+/// - Shared keychain items: used by TanzeelAction and TanzeelSafari, which only have a keychain access
 ///   group (`$(AppIdentifierPrefix)com.mustafanabil.tanzeel.inbox`). Keychain sharing
 ///   needs no App ID configuration, so its profile can be created fully by the API.
 enum SharedInbox {
@@ -67,12 +67,12 @@ enum SharedInbox {
         return list.filter { seen.insert($0).inserted }.compactMap { URL(string: $0) }
     }
 
-    /// Rich entries (headers, stream kind). Only the App Group carries them; an extension
-    /// without the group falls back to plain links through the keychain.
+    /// Rich entries (headers, stream kind). Stored in the App Group when the process has it,
+    /// otherwise in the shared keychain item (Safari extension: no App ID setup needed).
     static func enqueue(entries: [InboxEntry]) {
         guard !entries.isEmpty else { return }
         guard hasAppGroup, let defaults else {
-            KeychainInbox.append(entries.map(\.url))
+            KeychainInbox.append(entries: entries)
             return
         }
         var current = storedEntries(in: defaults)
@@ -87,6 +87,9 @@ enum SharedInbox {
     /// Legacy plain links (as entries without a kind) followed by rich entries. Clears both.
     static func drainEntries() -> [InboxEntry] {
         var result = drain().map { InboxEntry(url: $0.absoluteString) }
+        for entry in KeychainInbox.drainEntries() where !result.contains(entry) {
+            result.append(entry)
+        }
         if let defaults {
             let stored = storedEntries(in: defaults)
             if !stored.isEmpty {
@@ -103,46 +106,67 @@ enum SharedInbox {
     }
 }
 
-/// A single generic-password item holding a JSON array of pending link strings.
+/// Generic-password items holding JSON arrays of pending links / entries.
 /// No access group is passed: writes go to the first group in the entitlements
 /// (the shared inbox group), and reads/deletes search every group the process has.
 private enum KeychainInbox {
     private static let service = "com.mustafanabil.tanzeel.inbox"
-    private static let account = "pendingLinks"
+    private static let linksAccount = "pendingLinks"
+    private static let entriesAccount = "pendingEntries"
 
-    private static var baseQuery: [String: Any] {
+    private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: account]
     }
 
-    private static func read() -> [String] {
-        var query = baseQuery
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+    private static func read<T: Decodable>(_ account: String, as type: [T].Type) -> [T] {
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data,
-              let list = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+              let list = try? JSONDecoder().decode([T].self, from: data) else { return [] }
         return list
     }
 
-    static func append(_ strings: [String]) {
-        guard let data = try? JSONEncoder().encode(read() + strings) else { return }
+    private static func write<T: Encodable>(_ account: String, _ list: [T]) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
         let update: [String: Any] = [kSecValueData as String: data]
-        let status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
+        let status = SecItemUpdate(query(account) as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
-            var add = baseQuery
+            var add = query(account)
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             SecItemAdd(add as CFDictionary, nil)
         }
     }
 
-    static func drain() -> [String] {
-        let list = read()
-        if !list.isEmpty { SecItemDelete(baseQuery as CFDictionary) }
+    private static func take<T: Codable>(_ account: String, as type: [T].Type) -> [T] {
+        let list = read(account, as: type)
+        if !list.isEmpty { SecItemDelete(query(account) as CFDictionary) }
         return list
+    }
+
+    // Plain links (Share / Action extensions)
+    static func append(_ strings: [String]) {
+        write(linksAccount, read(linksAccount, as: [String].self) + strings)
+    }
+
+    static func drain() -> [String] {
+        take(linksAccount, as: [String].self)
+    }
+
+    // Rich entries with headers / kind (Safari extension)
+    static func append(entries: [InboxEntry]) {
+        var current = read(entriesAccount, as: [InboxEntry].self)
+        for entry in entries where !current.contains(entry) { current.append(entry) }
+        write(entriesAccount, current)
+    }
+
+    static func drainEntries() -> [InboxEntry] {
+        take(entriesAccount, as: [InboxEntry].self)
     }
 }
 
