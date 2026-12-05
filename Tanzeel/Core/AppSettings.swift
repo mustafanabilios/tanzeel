@@ -10,6 +10,9 @@ enum AppSettings {
         static let notifications = "settings.notifications"
         static let autoCatch = "settings.browserAutoCatch"
         static let batchStartedAt = "state.batchStartedAt"
+        static let autoSort = "settings.autoSort"
+        static let successfulTransfers = "state.successfulTransfers"
+        static let firstSuccessShown = "state.firstSuccessShown"
     }
 
     static func registerDefaults() {
@@ -28,13 +31,16 @@ enum AppSettings {
     /// Parallel connections per server — the "acceleration" level of the piece engine.
     static var connectionsPerServer: Int {
         let value = UserDefaults.standard.integer(forKey: Keys.maxConnections)
-        return min(16, max(1, value == 0 ? 8 : value))
+        let cap = ProAccess.isPro ? ProAccess.proConnections : ProAccess.freeConnections
+        return min(cap, max(1, value == 0 ? 8 : value))
     }
 
     static var liveActivityEnabled: Bool { UserDefaults.standard.bool(forKey: Keys.liveActivity) }
     static var continuedProcessingEnabled: Bool { UserDefaults.standard.bool(forKey: Keys.continuedProcessing) }
     static var autoCatchEnabled: Bool { UserDefaults.standard.bool(forKey: Keys.autoCatch) }
     static var notificationsEnabled: Bool { UserDefaults.standard.bool(forKey: Keys.notifications) }
+    /// Pro: put finished files in Videos / Audio / Documents / Archives / Images folders.
+    static var autoSortEnabled: Bool { ProAccess.isPro && UserDefaults.standard.bool(forKey: Keys.autoSort) }
 
     static var batchStartedAt: Date {
         get {

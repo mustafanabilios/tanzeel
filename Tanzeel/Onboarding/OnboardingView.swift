@@ -228,13 +228,13 @@ private struct OnboardingPageView: View {
             Spacer(minLength: 10)
 
             VStack(spacing: 14) {
-                Text(isArabic ? model.eyebrowAr : model.eyebrowEn)
+                Text(L10n.text(model.eyebrowAr, model.eyebrowEn, lang: lang))
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .tracking(isArabic ? 0 : 2.5)
                     .foregroundStyle(model.accent)
                     .reveal(isActive, delay: 0.08)
 
-                Text(isArabic ? model.titleAr : model.titleEn)
+                Text(L10n.text(model.titleAr, model.titleEn, lang: lang))
                     .font(.system(size: 33, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -245,7 +245,7 @@ private struct OnboardingPageView: View {
                     )
                     .reveal(isActive, delay: 0.16)
 
-                Text(isArabic ? model.subtitleAr : model.subtitleEn)
+                Text(L10n.text(model.subtitleAr, model.subtitleEn, lang: lang))
                     .font(.callout)
                     .foregroundStyle(.white.opacity(0.72))
                     .multilineTextAlignment(.center)
@@ -255,7 +255,7 @@ private struct OnboardingPageView: View {
 
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(Array(model.chips.enumerated()), id: \.element) { index, chip in
-                        Label(isArabic ? chip.arabic : chip.english, systemImage: chip.symbol)
+                        Label(L10n.text(chip.arabic, chip.english, lang: lang), systemImage: chip.symbol)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)

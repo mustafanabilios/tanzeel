@@ -59,6 +59,10 @@ final class DownloadManager {
     var pendingStream: PendingStream?
     /// The item whose expired link the user is refreshing through the browser.
     var refreshTargetID: UUID?
+    /// Free tier: shown once after the first sizeable file finishes ("with Pro it could be faster").
+    var firstSuccess: FirstSuccessInfo?
+    /// Set after the 3rd successful file — RootView asks for an App Store rating.
+    var wantsReview = false
 
     private let delegate = DownloadSessionDelegate()
     @ObservationIgnored private var session: URLSession!
@@ -115,7 +119,8 @@ final class DownloadManager {
     // MARK: - Adding
 
     @discardableResult
-    func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil, pageURL: URL? = nil) -> Int {
+    func add(urls: [URL], customName: String? = nil, headers: [String: String]? = nil, pageURL: URL? = nil,
+             scheduledAt: Date? = nil, wifiOnly: Bool = false) -> Int {
         #if DEBUG
         if DemoDirector.isActive { return demoAdd(urls: urls, customName: customName) }
         #endif
@@ -167,8 +172,17 @@ final class DownloadManager {
             var item = DownloadItem(id: UUID(), url: url, fileName: name, hasCustomName: useCustom, state: .waiting)
             item.requestHeaders = (headers?.isEmpty ?? true) ? nil : headers
             item.pageURL = pageURL ?? Self.referer(in: headers)
+            if ProAccess.isPro {
+                if let scheduledAt, scheduledAt > Date() {
+                    item.scheduledAt = scheduledAt
+                    item.note = Self.scheduleNote(scheduledAt)
+                }
+                if wifiOnly { item.wifiOnly = true }
+            }
+            let mayStart = canStartAnother(excluding: item.id)
+            if !mayStart { item.queued = true }
             items.insert(item, at: 0)
-            prepare(item.id)
+            if mayStart { prepare(item.id) }
         }
 
         NotificationService.shared.requestAuthorizationIfNeeded()
@@ -203,8 +217,10 @@ final class DownloadManager {
         item.fractionOverride = 0
 
         markBatchStartIfIdle()
+        let mayStart = canStartAnother(excluding: item.id)
+        if !mayStart { item.queued = true }
         items.insert(item, at: 0)
-        startStream(item.id)
+        if mayStart { startStream(item.id) }
         NotificationService.shared.requestAuthorizationIfNeeded()
         didChange(forceActivity: true)
         ContinuedProcessingController.shared.beginIfNeeded()
@@ -232,6 +248,7 @@ final class DownloadManager {
     func pause(_ id: UUID) {
         guard let index = index(of: id), items[index].state.isActive else { return }
         items[index].state = .paused
+        items[index].queued = nil
         items[index].errorMessage = nil
         items[index].note = nil
         speeds[id] = nil
@@ -258,7 +275,12 @@ final class DownloadManager {
             AppSettings.batchStartedAt = Date()
         }
         items[index].state = .waiting
-        startTransfer(id)
+        if canStartAnother(excluding: id) {
+            items[index].queued = nil
+            startTransfer(id)
+        } else {
+            items[index].queued = true
+        }
         didChange(forceActivity: true)
         ContinuedProcessingController.shared.beginIfNeeded()
     }
@@ -509,7 +531,14 @@ final class DownloadManager {
                                        isCustom: item.hasCustomName,
                                        suggested: suggestedName,
                                        mimeType: mimeType)
-        var destination = FileNamer.uniqueURL(in: DownloadPaths.documents, for: name)
+        var folder = DownloadPaths.documents
+        var subfolder: String?
+        if AppSettings.autoSortEnabled, let category = FileCategory.folderName(for: name) {
+            subfolder = category
+            folder = folder.appendingPathComponent(category, isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        var destination = FileNamer.uniqueURL(in: folder, for: name)
         do {
             try FileManager.default.moveItem(at: staged, to: destination)
             var values = URLResourceValues()
@@ -519,7 +548,7 @@ final class DownloadManager {
             let size: Int? = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             items[index].state = .completed
             items[index].fileName = destination.lastPathComponent
-            items[index].localFileName = destination.lastPathComponent
+            items[index].localFileName = subfolder.map { "\($0)/\(destination.lastPathComponent)" } ?? destination.lastPathComponent
             items[index].completedAt = Date()
             items[index].errorMessage = nil
             items[index].note = nil
@@ -534,6 +563,7 @@ final class DownloadManager {
             DownloadStore.deleteResumeData(for: id)
             DownloadPaths.deletePieces(for: id)
             NotificationService.shared.notifyFinished(fileName: destination.lastPathComponent)
+            noteSuccess(items[index])
         } catch {
             items[index].state = .failed
             items[index].errorMessage = tr("تعذّر نقل الملف إلى مجلد Tanzeel", "Couldn't move the file into the Tanzeel folder")
@@ -821,7 +851,7 @@ final class DownloadManager {
 
     private func makeRequest(for item: DownloadItem) -> URLRequest {
         var request = URLRequest(url: item.url)
-        request.allowsCellularAccess = AppSettings.allowsCellular
+        request.allowsCellularAccess = AppSettings.allowsCellular && item.wifiOnly != true
         request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
         for (field, value) in item.requestHeaders ?? [:] {
             request.setValue(value, forHTTPHeaderField: field)
@@ -975,6 +1005,7 @@ final class DownloadManager {
             }
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = TaskTag(id: id, piece: piece.index).description
+            if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
             // Earlier pieces first, so the file fills in roughly from the start.
             task.priority = piece.index < AppSettings.connectionsPerServer
                 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
@@ -1032,6 +1063,7 @@ final class DownloadManager {
             items[index].bytesWritten = 0
         }
         task.taskDescription = TaskTag(id: id, piece: nil).description
+        if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
         tasks[id] = task
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
@@ -1297,7 +1329,7 @@ final class DownloadManager {
     }
 
     private func restartOrphans() {
-        for item in items where item.state.isActive {
+        for item in items where item.state.isActive && !item.isQueued {
             let id = item.id
             if item.isStream {
                 if !HLSDownloader.shared.hasTask(id: id) { startStream(id) }
@@ -1337,6 +1369,7 @@ final class DownloadManager {
     }
 
     private func didChange(forceActivity: Bool) {
+        pumpQueue()
         recomputeSnapshot()
         scheduleSave()
         if hasActive { ensureTicker() }
@@ -1472,6 +1505,109 @@ final class SpeedMeter {
         let span = max(last.time - first.time, 0.5)
         guard samples.count > 1 else { return 0 }
         return Double(last.bytes - first.bytes) / span
+    }
+}
+
+// MARK: - Free tier queue, Pro changes, selling moments
+
+struct FirstSuccessInfo: Identifiable, Equatable {
+    let id = UUID()
+    let fileName: String
+    let seconds: Double
+}
+
+extension DownloadManager {
+    /// Free tier: at most `freeSimultaneousFiles` transfers run at once; Pro: no limit.
+    func canStartAnother(excluding id: UUID) -> Bool {
+        if ProAccess.isPro { return true }
+        let running = items.filter { $0.id != id && $0.state.isActive && !$0.isQueued }.count
+        return running < ProAccess.freeSimultaneousFiles
+    }
+
+    /// Starts queued files (oldest first) while there's a free slot.
+    func pumpQueue() {
+        let waiting = items.filter { $0.isQueued && $0.state.isActive }.sorted { $0.createdAt < $1.createdAt }
+        for item in waiting {
+            guard canStartAnother(excluding: item.id), let i = index(of: item.id) else { break }
+            items[i].queued = nil
+            startTransfer(item.id)
+        }
+    }
+
+    func proStatusChanged() {
+        pumpQueue()
+        recomputeSnapshot()
+    }
+
+    static func scheduleNote(_ date: Date) -> String {
+        tr("مجدول: \(date.formatted(date: .abbreviated, time: .shortened))",
+           "Scheduled: \(date.formatted(date: .abbreviated, time: .shortened))")
+    }
+
+    fileprivate func noteSuccess(_ item: DownloadItem) {
+        let defaults = UserDefaults.standard
+        let count = defaults.integer(forKey: AppSettings.Keys.successfulTransfers) + 1
+        defaults.set(count, forKey: AppSettings.Keys.successfulTransfers)
+        if count == 3 { wantsReview = true }
+
+        guard !ProAccess.isPro, !defaults.bool(forKey: AppSettings.Keys.firstSuccessShown),
+              item.totalBytes > 5_000_000, !item.isStream else { return }
+        let seconds = (item.completedAt ?? Date()).timeIntervalSince(item.createdAt)
+        guard seconds > 20 else { return }
+        defaults.set(true, forKey: AppSettings.Keys.firstSuccessShown)
+        firstSuccess = FirstSuccessInfo(fileName: item.fileName, seconds: seconds)
+    }
+
+    /// Pro: move a finished file into the Face ID folder (out of the Files app) or back.
+    func setPrivate(_ id: UUID, _ makePrivate: Bool) {
+        guard let i = index(of: id), items[i].state == .completed, let from = items[i].localURL else { return }
+        let name = from.lastPathComponent
+        let folder = makePrivate ? DownloadPaths.privateFolder : DownloadPaths.documents
+        let to = FileNamer.uniqueURL(in: folder, for: name)
+        do {
+            try FileManager.default.moveItem(at: from, to: to)
+            items[i].isPrivate = makePrivate ? true : nil
+            items[i].localFileName = to.lastPathComponent
+            items[i].fileName = to.lastPathComponent
+            saveNow()
+        } catch {
+            post(tr("تعذّر نقل الملف", "Couldn't move the file"), error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Pro: unzip a finished archive next to it.
+    func extract(_ id: UUID) {
+        guard let i = index(of: id), let url = items[i].localURL else { return }
+        let name = items[i].fileName
+        post(tr("جارٍ فك الضغط…", "Unzipping…"), name, isError: false)
+        Task.detached(priority: .userInitiated) {
+            do {
+                let folder = try ZipExtractor.extract(url)
+                await MainActor.run {
+                    DownloadManager.shared.post(tr("تم فك الضغط ✓", "Unzipped ✓"), folder.lastPathComponent, isError: false)
+                }
+            } catch {
+                await MainActor.run {
+                    DownloadManager.shared.post(tr("تعذّر فك الضغط", "Couldn't unzip"), error.localizedDescription, isError: true)
+                }
+            }
+        }
+    }
+}
+
+/// Pro auto-sort folders.
+enum FileCategory {
+    static func folderName(for fileName: String) -> String? {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "mp4", "mov", "m4v", "mkv", "avi", "webm", "3gp": return "Videos"
+        case "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus": return "Audio"
+        case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "epub", "pages", "numbers", "key", "csv":
+            return "Documents"
+        case "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "dmg", "ipa", "apk":
+            return "Archives"
+        case "jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp", "svg": return "Images"
+        default: return nil
+        }
     }
 }
 

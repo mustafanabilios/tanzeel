@@ -28,6 +28,13 @@ enum DownloadPaths {
         return url
     }
 
+    /// Pro private folder (not visible in Files).
+    static var privateFolder: URL {
+        let url = support.appendingPathComponent("Private", isDirectory: true)
+        ensure(url)
+        return url
+    }
+
     static var stateFile: URL { support.appendingPathComponent("downloads.json") }
 
     static func resumeDataURL(for id: UUID) -> URL {

@@ -11,6 +11,10 @@ struct ContentView: View {
     @State private var pendingDelete: DownloadItem?
     @State private var refreshing: DownloadItem?
     @State private var filter: Filter = .all
+    @State private var paywall: PaywallReason?
+    @State private var showingPrivate = false
+    private var pro: ProStore { ProStore.shared }
+    private var vault: PrivateVault { PrivateVault.shared }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, active, done
@@ -25,10 +29,12 @@ struct ContentView: View {
     }
 
     private var visibleItems: [DownloadItem] {
+        if showingPrivate && vault.isUnlocked { return manager.items.filter { $0.isPrivate == true } }
+        let shown = manager.items.filter { $0.isPrivate != true }
         switch filter {
-        case .all: return manager.items
-        case .active: return manager.items.filter { $0.state != .completed }
-        case .done: return manager.items.filter { $0.state == .completed }
+        case .all: return shown
+        case .active: return shown.filter { $0.state != .completed }
+        case .done: return shown.filter { $0.state == .completed }
         }
     }
 
@@ -58,6 +64,18 @@ struct ContentView: View {
                     .presentationDetents([.medium, .large])
             }
             .quickLookPreview($previewURL)
+            .fullScreenCover(item: $paywall) { reason in
+                PaywallView(reason: reason) { paywall = nil }
+            }
+            .sheet(item: Binding(get: { manager.firstSuccess }, set: { manager.firstSuccess = $0 })) { info in
+                FirstSuccessCard(info: info) {
+                    manager.firstSuccess = nil
+                    paywall = .firstSuccess
+                } onClose: {
+                    manager.firstSuccess = nil
+                }
+                .presentationDetents([.height(330)])
+            }
             #if DEBUG
             .task {
                 guard DemoDirector.isActive else { return }
@@ -104,6 +122,24 @@ struct ContentView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                if showingPrivate && vault.isUnlocked {
+                    HStack {
+                        Label(tr("المجلد الخاص", "Private folder"), systemImage: "lock.open.fill")
+                            .font(.headline)
+                        Spacer()
+                        Button(tr("قفل", "Lock")) {
+                            withAnimation(.smooth) { showingPrivate = false; vault.lock() }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(.green)
+                    }
+                    .padding(14)
+                    .glassEffect(.regular.tint(.green.opacity(0.15)), in: .rect(cornerRadius: 20))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+
                 Picker(tr("التصنيف", "Filter"), selection: $filter) {
                     ForEach(Filter.allCases) { Text($0.title).tag($0) }
                 }
@@ -120,6 +156,7 @@ struct ContentView: View {
                         speed: manager.speeds[item.id] ?? 0,
                         pieceFractions: item.state == .completed ? [] : manager.pieceFractions(for: item),
                         connections: manager.activeConnections(for: item.id),
+                        onUpgrade: { paywall = .speed },
                         onPrimaryAction: { primaryAction(for: item) }
                     )
                     .contentShape(Rectangle())
@@ -197,6 +234,11 @@ struct ContentView: View {
                 } label: {
                     Label(tr("فتح المجلد في تطبيق الملفات", "Open folder in Files"), systemImage: "folder")
                 }
+                Button {
+                    openPrivateFolder()
+                } label: {
+                    Label(tr("المجلد الخاص", "Private folder"), systemImage: "lock.shield")
+                }
                 Divider()
                 Button {
                     manager.resumeAll()
@@ -227,10 +269,24 @@ struct ContentView: View {
     private func primaryAction(for item: DownloadItem) {
         switch item.state {
         case .waiting, .downloading: manager.pause(item.id)
-        case .failed where item.needsNewLink: refreshing = item
+        case .failed where item.needsNewLink: startRefresh(item)
         case .paused, .failed: manager.resume(item.id)
         case .completed:
             if let url = item.localURL { previewURL = url }
+        }
+    }
+
+    /// Link refresh: Pro, or free for people who used Tanzeel before Pro.
+    private func startRefresh(_ item: DownloadItem) {
+        if pro.isPro || ProAccess.isLegacyUser { refreshing = item } else { paywall = .refreshLink }
+    }
+
+    private func openPrivateFolder() {
+        guard pro.isPro else { paywall = .vault; return }
+        Task {
+            if await vault.unlock() {
+                withAnimation(.smooth) { showingPrivate = true }
+            }
         }
     }
 
@@ -264,8 +320,23 @@ struct ContentView: View {
         } else {
             Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
         }
+        if item.state == .completed, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
+            Button {
+                if pro.isPro { manager.extract(item.id) } else { paywall = .unzip }
+            } label: {
+                Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper")
+            }
+        }
+        if item.state == .completed {
+            Button {
+                if !pro.isPro { paywall = .vault } else { manager.setPrivate(item.id, item.isPrivate != true) }
+            } label: {
+                Label(item.isPrivate == true ? tr("إخراج من المجلد الخاص", "Move out of Private") : tr("نقل إلى المجلد الخاص", "Move to Private"),
+                      systemImage: item.isPrivate == true ? "lock.open" : "lock.shield")
+            }
+        }
         if item.canRefreshLink {
-            Button { refreshing = item } label: {
+            Button { startRefresh(item) } label: {
                 Label(tr("تحديث الرابط", "Refresh link"), systemImage: "link.badge.plus")
             }
         }
@@ -348,5 +419,40 @@ struct EmptyStateView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Free tier, once: after the first sizeable file finishes.
+struct FirstSuccessCard: View {
+    let info: FirstSuccessInfo
+    var onTryPro: () -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.green)
+            Text(tr("انحفظ ملفك بـ \(TanzeelFormat.duration(info.seconds))",
+                    "Saved in \(TanzeelFormat.duration(info.seconds))"))
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+            Text(tr("مع Pro بيشتغل الملف على 16 اتصال بدل 4. على الخوادم اللي بتحدد سرعة كل اتصال، هذا ممكن يكون أسرع حتى 4 مرات.",
+                    "Pro runs each file on 16 connections instead of 4. On servers that limit each connection, that can be up to 4× faster."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button(action: onTryPro) {
+                Label(tr("جرّب Pro", "Try Pro"), systemImage: "bolt.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.teal)
+            Button(tr("لاحقاً", "Later"), action: onClose)
+                .font(.subheadline)
+        }
+        .padding(24)
     }
 }

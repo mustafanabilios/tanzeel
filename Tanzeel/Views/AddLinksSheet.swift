@@ -6,6 +6,11 @@ struct AddLinksSheet: View {
 
     @State private var text = ""
     @State private var customName = ""
+    @State private var scheduleLater = false
+    @State private var startAt = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
+    @State private var wifiOnly = false
+    @State private var paywall: PaywallReason?
+    private var isPro: Bool { ProStore.shared.isPro }
     @FocusState private var editorFocused: Bool
 
     private var detected: [URL] { LinkExtractor.extract(from: text) }
@@ -55,6 +60,29 @@ struct AddLinksSheet: View {
                     Text(detected.isEmpty
                          ? tr("ضع رابطاً واحداً أو عدة روابط، كل رابط في سطر.", "Paste one or more links, one per line.")
                          : tr("تم اكتشاف \(detected.count) \(detected.count == 1 ? "رابط" : "روابط") جاهزة للحفظ.", "\(detected.count) \(detected.count == 1 ? "link" : "links") ready to save."))
+                }
+
+                Section {
+                    Toggle(isOn: proBinding($scheduleLater)) {
+                        HStack(spacing: 6) {
+                            Label(tr("ابدأ لاحقاً", "Start later"), systemImage: "clock.badge.checkmark")
+                            if !isPro { ProBadge() }
+                        }
+                    }
+                    if scheduleLater {
+                        DatePicker(tr("الوقت", "Time"), selection: $startAt, in: Date()...,
+                                   displayedComponents: [.date, .hourAndMinute])
+                    }
+                    Toggle(isOn: proBinding($wifiOnly)) {
+                        HStack(spacing: 6) {
+                            Label(tr("على Wi-Fi فقط", "Wi-Fi only"), systemImage: "wifi")
+                            if !isPro { ProBadge() }
+                        }
+                    }
+                } header: {
+                    Text(tr("الجدولة", "Schedule"))
+                } footer: {
+                    Text(tr("الملف بيبدأ بالوقت اللي تختاره حتى لو التطبيق مسكّر.", "The file starts at the time you pick, even if the app is closed."))
                 }
 
                 if detected.count == 1 {
@@ -119,12 +147,24 @@ struct AddLinksSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .fullScreenCover(item: $paywall) { reason in
+            PaywallView(reason: reason) { paywall = nil }
+        }
+    }
+
+    /// Pro toggles: free users get the paywall instead of the switch.
+    private func proBinding(_ value: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue && isPro }, set: { newValue in
+            if isPro { value.wrappedValue = newValue } else if newValue { paywall = .schedule }
+        })
     }
 
     private func startDownloads() {
         let urls = detected
         guard !urls.isEmpty else { return }
-        manager.add(urls: urls, customName: urls.count == 1 ? customName : nil)
+        manager.add(urls: urls, customName: urls.count == 1 ? customName : nil,
+                    scheduledAt: scheduleLater && isPro ? startAt : nil,
+                    wifiOnly: wifiOnly && isPro)
         dismiss()
     }
 }

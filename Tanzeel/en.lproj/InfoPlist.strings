@@ -1,2 +1,4 @@
 /* App name on the Home Screen */
 "CFBundleDisplayName" = "Tanzeel";
+
+"NSFaceIDUsageDescription" = "Face ID opens your private folder.";

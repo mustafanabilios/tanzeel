@@ -42,7 +42,15 @@ enum TanzeelFormat {
     /// "متبقٍ 3 د" / "3 m left".
     static func remaining(_ seconds: Double?, lang: String = L10n.current) -> String {
         let value = duration(seconds, lang: lang)
-        return lang == "ar" ? "متبقٍ " + value : value + " left"
+        switch lang {
+        case "ar": return "متبقٍ " + value
+        case "es", "pt": return value + " restante"
+        case "fr": return value + " restant"
+        case "de": return "noch " + value
+        case "tr": return value + " kaldı"
+        case "id": return value + " lagi"
+        default: return value + " left"
+        }
     }
 
     static func percent(_ fraction: Double) -> String {

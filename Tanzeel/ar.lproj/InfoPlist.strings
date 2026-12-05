@@ -1,2 +1,4 @@
 /* اسم التطبيق على الشاشة الرئيسية */
 "CFBundleDisplayName" = "Tanzeel";
+
+"NSFaceIDUsageDescription" = "يُستخدم Face ID لفتح مجلدك الخاص.";

@@ -6,6 +6,8 @@ struct DownloadRow: View {
     /// Per-piece progress for multi-connection downloads (empty = classic bar).
     var pieceFractions: [Double] = []
     var connections: Int = 0
+    /// Free tier: tap on the "Pro" speed hint.
+    var onUpgrade: (() -> Void)? = nil
     var onPrimaryAction: () -> Void
 
     private var tint: Color {
@@ -45,6 +47,19 @@ struct DownloadRow: View {
                     Text(statusLine)
                         .lineLimit(2)
                 }
+
+                if showsSpeedHint, let onUpgrade {
+                    Button(action: onUpgrade) {
+                        Label(tr("الخادم بطيء؟ Pro يفتح ×16 اتصال", "Slow server? Pro opens ×16 connections"),
+                              systemImage: "bolt.fill")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.yellow)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .glassEffect(.regular.tint(.yellow.opacity(0.15)), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                }
                 .font(.caption)
                 .foregroundStyle(item.state == .failed ? Color.red : Color.secondary)
                 .monospacedDigit()
@@ -55,6 +70,12 @@ struct DownloadRow: View {
         }
         .padding(14)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+
+    /// Free tier, a segmented file crawling below ~2 MB/s: the moment more connections help.
+    private var showsSpeedHint: Bool {
+        !ProAccess.isPro && item.state == .downloading && item.isSegmented
+            && speed > 0 && speed < 2_000_000 && item.fraction < 0.9
     }
 
     /// ⚡︎×8 while several connections are pulling, quality label for videos.
@@ -87,7 +108,7 @@ struct DownloadRow: View {
     private var statusIcon: some View {
         switch item.state {
         case .downloading: Image(systemName: "arrow.down")
-        case .waiting: Image(systemName: "hourglass")
+        case .waiting: Image(systemName: item.isScheduled ? "clock" : "hourglass")
         case .paused: Image(systemName: "pause")
         case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .failed: Image(systemName: "exclamationmark.triangle.fill")
@@ -114,6 +135,9 @@ struct DownloadRow: View {
             if item.hasKnownSize { parts.insert(TanzeelFormat.percent(item.fraction), at: 0) }
             return parts.joined(separator: " • ")
         case .waiting:
+            if item.isQueued {
+                return tr("في الدور — Pro يشغّل كل الملفات بنفس الوقت", "In line — Pro runs every file at once")
+            }
             if let note = item.note { return note }
             if let message = item.errorMessage { return message }
             return item.bytesWritten > 0 ? tr("\(sizeText) • بانتظار الشبكة…", "\(sizeText) • Waiting for network…") : tr("بانتظار البدء…", "Waiting to start…")

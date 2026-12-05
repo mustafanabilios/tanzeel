@@ -15,17 +15,25 @@ struct SettingsView: View {
     @AppStorage(L10n.storageKey, store: L10n.defaults) private var languageChoice = AppLanguage.system.rawValue
     @AppStorage(OnboardingView.completedKey) private var onboardingCompleted = true
 
+    @AppStorage(AppSettings.Keys.autoSort) private var autoSort = false
+    @State private var paywall: PaywallReason?
+    private var pro: ProStore { ProStore.shared }
+    private var connectionCap: Int { pro.isPro ? ProAccess.proConnections : ProAccess.freeConnections }
+
     @State private var usedSpace: Int64 = 0
     @State private var activitiesAllowed = true
 
     var body: some View {
         NavigationStack {
             Form {
+                proSection
+
                 Section {
                     Picker(selection: $languageChoice) {
                         Text(tr("لغة الجهاز", "System")).tag(AppLanguage.system.rawValue)
-                        Text("العربية").tag(AppLanguage.arabic.rawValue)
-                        Text("English").tag(AppLanguage.english.rawValue)
+                        ForEach(AppLanguage.allCases.filter { $0 != .system }) { language in
+                            Text(language.nativeName).tag(language.rawValue)
+                        }
                     } label: {
                         Label(tr("اللغة", "Language"), systemImage: "globe")
                     }
@@ -43,15 +51,17 @@ struct SettingsView: View {
                     Toggle(isOn: $allowsCellular) {
                         Label(tr("السماح ببيانات الجوال", "Allow cellular data"), systemImage: "antenna.radiowaves.left.and.right")
                     }
-                    Stepper(value: $maxConnections, in: 1...16) {
+                    Stepper(value: Binding(get: { min(maxConnections, connectionCap) }, set: { maxConnections = $0 }),
+                            in: 1...connectionCap) {
                         Label {
                             HStack {
                                 Text(tr("اتصالات لكل سيرفر", "Connections per server"))
                                 Spacer()
-                                Text("×\(maxConnections)")
+                                if !pro.isPro { ProBadge().onTapGesture { paywall = .speed } }
+                                Text("×\(min(maxConnections, connectionCap))")
                                     .font(.body.weight(.bold).monospacedDigit())
                                     .foregroundStyle(.yellow)
-                                    .contentTransition(.numericText(value: Double(maxConnections)))
+                                    .contentTransition(.numericText(value: Double(min(maxConnections, connectionCap))))
                             }
                         } icon: {
                             Image(systemName: "bolt.horizontal.fill")
@@ -121,6 +131,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle(isOn: Binding(get: { autoSort && pro.isPro }, set: { on in
+                        if pro.isPro { autoSort = on } else if on { paywall = .autoSort }
+                    })) {
+                        HStack(spacing: 6) {
+                            Label(tr("ترتيب الملفات تلقائياً حسب النوع", "Sort files by type automatically"), systemImage: "folder.fill.badge.gearshape")
+                            if !pro.isPro { ProBadge() }
+                        }
+                    }
                     LabeledContent(tr("المساحة المستخدمة", "Storage used"), value: TanzeelFormat.bytes(usedSpace))
                     LabeledContent(tr("عدد الملفات", "Files"), value: "\(manager.items.filter { $0.state == .completed }.count)")
                     Button {
@@ -156,9 +174,69 @@ struct SettingsView: View {
                     Button(tr("تم", "Done")) { dismiss() }
                 }
             }
+            .fullScreenCover(item: $paywall) { reason in
+                PaywallView(reason: reason) { paywall = nil }
+            }
             .task {
                 usedSpace = DownloadStore.usedSpace()
                 activitiesAllowed = ActivityAuthorizationInfo().areActivitiesEnabled
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var proSection: some View {
+        Section {
+            if pro.isPro {
+                Label(tr("Tanzeel Pro مفعّل ✓", "Tanzeel Pro is active ✓"), systemImage: "bolt.fill")
+                    .foregroundStyle(.yellow)
+                    .font(.headline)
+                if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                    Link(destination: url) {
+                        Label(tr("إدارة الاشتراك", "Manage subscription"), systemImage: "creditcard")
+                    }
+                }
+            } else {
+                Button {
+                    paywall = .settings
+                } label: {
+                    HStack {
+                        Label(tr("احصل على Tanzeel Pro", "Get Tanzeel Pro"), systemImage: "bolt.fill")
+                            .font(.headline)
+                            .foregroundStyle(.yellow)
+                        Spacer()
+                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                    }
+                }
+                Button(tr("استعادة المشتريات", "Restore purchases")) {
+                    Task { await pro.restore() }
+                }
+            }
+
+            if pro.isTestEnvironment {
+                Picker(tr("مجموعة التجربة (للمختبرين)", "Test group (testers)"), selection: Binding(
+                    get: { pro.variant.rawValue },
+                    set: { pro.setTesterVariant(PaywallVariant(rawValue: $0) ?? .a) })) {
+                    Text("A").tag("A")
+                    Text("B").tag("B")
+                }
+                Toggle(tr("مستخدم قديم (بدون جدار)", "Legacy user (no hard wall)"), isOn: Binding(
+                    get: { ProAccess.isLegacyUser },
+                    set: { pro.setTesterLegacy($0) }))
+                Picker(tr("فرض حالة Pro", "Force Pro state"), selection: Binding(
+                    get: { pro.testerProOverride.map { $0 ? 1 : 0 } ?? -1 },
+                    set: { pro.testerProOverride = $0 == -1 ? nil : ($0 == 1) })) {
+                    Text(tr("حقيقي", "Real")).tag(-1)
+                    Text("Pro").tag(1)
+                    Text(tr("مجاني", "Free")).tag(0)
+                }
+            }
+        } header: {
+            Text("Tanzeel Pro")
+        } footer: {
+            if pro.isTestEnvironment {
+                Text(tr("خيارات المختبرين تظهر فقط في TestFlight. الشراء هنا تجريبي ومجاني.",
+                        "Tester options appear only in TestFlight. Purchases here are sandbox and free."))
             }
         }
     }

@@ -52,7 +52,20 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     /// Progress for transfers whose byte size is only estimated (streams).
     var fractionOverride: Double?
 
+    // MARK: Pro / free-tier scheduling
+
+    /// Waiting for a free slot (free tier runs a limited number of files at once).
+    var queued: Bool?
+    /// Pro: the transfer begins at this time (background session `earliestBeginDate`).
+    var scheduledAt: Date?
+    /// Pro: only over Wi-Fi.
+    var wifiOnly: Bool?
+    /// Pro: kept in the Face ID folder instead of the Files app.
+    var isPrivate: Bool?
+
     var isStream: Bool { stream != nil }
+    var isQueued: Bool { queued == true }
+    var isScheduled: Bool { (scheduledAt ?? .distantPast) > Date() }
     var isSegmented: Bool { (pieces?.count ?? 0) > 1 }
     var needsNewLink: Bool { linkExpired == true }
     /// Completed pieces are kept, so a fresh link continues where this one stopped.
@@ -68,6 +81,7 @@ struct DownloadItem: Identifiable, Codable, Equatable {
 
     var localURL: URL? {
         guard let localFileName else { return nil }
+        if isPrivate == true { return DownloadPaths.privateFolder.appendingPathComponent(localFileName) }
         return DownloadPaths.documents.appendingPathComponent(localFileName)
     }
 

@@ -1,9 +1,11 @@
+import StoreKit
 import SwiftUI
 
 /// Two tabs: downloads list and the in-app browser, plus app-wide sheets and banners.
 struct RootView: View {
     @Environment(DownloadManager.self) private var manager
     @Bindable private var router = AppRouter.shared
+    @Environment(\.requestReview) private var requestReview
 
     enum AppTab: Hashable {
         case downloads
@@ -46,6 +48,14 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: manager.notice)
+        .onChange(of: manager.wantsReview) { _, wants in
+            guard wants else { return }
+            manager.wantsReview = false
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                requestReview()
+            }
+        }
         .sensoryFeedback(trigger: manager.notice) { _, new in
             guard let new else { return nil }
             return new.isError ? .warning : .success

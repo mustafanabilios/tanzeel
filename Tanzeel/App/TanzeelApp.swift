@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // for transfers that finished while the app was not running.
         _ = DownloadManager.shared      // also recreates the video-stream session
         _ = LiveActivityController.shared
+        ProStore.shared.start()
         return true
     }
 
@@ -98,6 +99,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct AppShell: View {
     @AppStorage(L10n.storageKey, store: L10n.defaults) private var languageChoice = AppLanguage.system.rawValue
     @AppStorage(OnboardingView.completedKey) private var onboardingCompleted = false
+    @State private var onboardingPaywall = false
+    private var pro: ProStore { ProStore.shared }
 
     var body: some View {
         let lang = L10n.resolve(languageChoice)
@@ -109,11 +112,22 @@ struct AppShell: View {
                 OnboardingView(lang: lang) {
                     NotificationService.shared.requestAuthorizationIfNeeded()
                     withAnimation(.smooth(duration: 0.7)) { onboardingCompleted = true }
+                    // Group A: a soft offer right after the tour (most trials start on day one).
+                    if !pro.isPro && !pro.needsHardPaywall { onboardingPaywall = true }
                 }
                 .transition(.asymmetric(insertion: .opacity,
                                         removal: .opacity.combined(with: .scale(scale: 1.12))))
                 .zIndex(1)
             }
+        }
+        .fullScreenCover(isPresented: $onboardingPaywall) {
+            PaywallView(reason: .onboarding) { onboardingPaywall = false }
+                .environment(\.layoutDirection, L10n.direction(for: lang))
+        }
+        // Group B, new installs: the app opens after the one-time purchase.
+        .fullScreenCover(isPresented: Binding(get: { onboardingCompleted && pro.needsHardPaywall }, set: { _ in })) {
+            PaywallView(reason: .onboarding, isHard: true) {}
+                .environment(\.layoutDirection, L10n.direction(for: lang))
         }
         .environment(\.layoutDirection, L10n.direction(for: lang))
         .environment(\.locale, L10n.locale(for: lang))
