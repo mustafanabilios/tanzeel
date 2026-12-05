@@ -376,12 +376,12 @@ final class HLSDownloader: NSObject {
             switch urlError.code {
             case .notConnectedToInternet: return tr("لا يوجد اتصال بالإنترنت", "No internet connection")
             case .timedOut: return tr("انتهت مهلة الاتصال بالخادم", "The server took too long to respond")
-            case .networkConnectionLost: return tr("انقطع الاتصال أثناء التحميل", "The connection was lost during the download")
+            case .networkConnectionLost: return tr("انقطع الاتصال أثناء النقل", "The connection was lost during the transfer")
             case .userAuthenticationRequired: return tr("الخادم يطلب تسجيل الدخول", "The server requires signing in")
             default: break
             }
         }
-        return tr("فشل تحميل الفيديو: ", "Video download failed: ") + error.localizedDescription
+        return tr("تعذّر حفظ الوسائط: ", "Couldn't save the media: ") + error.localizedDescription
     }
 
     /// Picks the exact variant the user chose (matched by peak bitrate).

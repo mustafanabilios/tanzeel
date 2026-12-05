@@ -200,7 +200,7 @@ enum PieceMerger {
 
         var errorDescription: String? {
             switch self {
-            case .missingPiece: return tr("جزء من الملف مفقود — سيُعاد تنزيله", "A piece of the file is missing — it will be downloaded again")
+            case .missingPiece: return tr("جزء من الملف مفقود — سيُعاد نقله", "A part of the file is missing — it will be transferred again")
             case .sizeMismatch: return tr("حجم الملف بعد الدمج غير مطابق", "The merged file has the wrong size")
             }
         }

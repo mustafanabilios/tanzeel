@@ -7,17 +7,17 @@
   const T = AR ? {
     found: (n) => n === 1 ? "تم العثور على ملف واحد" : "تم العثور على " + n + " ملفات",
     none: "ما لقينا فيديو أو ملف بهالصفحة لسا. شغّل الفيديو وارجع افتح القائمة.",
-    blocked: "هالموقع ما بيسمح بتحميل محتواه، فالإضافة متوقفة هون.",
-    download: "تحميل", quality: "اختر الجودة", all: "تحميل الكل", page: "إرسال رابط الصفحة إلى تنزيل",
-    toggle: "التقاط روابط التحميل تلقائياً", sending: "جارٍ الإرسال…", sent: "تم — جارٍ فتح تنزيل",
+    blocked: "هالمنصة ما بتسمح بحفظ محتواها، فالإضافة متوقفة هون.",
+    download: "حفظ", quality: "اختر الجودة", all: "حفظ الكل", page: "إرسال رابط الصفحة إلى Tanzeel",
+    toggle: "التقاط روابط الملفات تلقائياً", sending: "جارٍ الإرسال…", sent: "تم — جارٍ فتح Tanzeel",
     failed: "تعذّر الإرسال. تأكد إن الإضافة مسموحة لهالموقع.", stream: "فيديو بث · جودات متعددة",
     media: "ملف وسائط", file: "ملف"
   } : {
     found: (n) => n === 1 ? "1 item found" : n + " items found",
     none: "Nothing caught on this page yet. Play the video, then open this menu again.",
-    blocked: "This site doesn't allow downloads, so Tanzeel stays off here.",
-    download: "Download", quality: "Choose quality", all: "Download all", page: "Send page link to Tanzeel",
-    toggle: "Catch download links automatically", sending: "Sending…", sent: "Done — opening Tanzeel",
+    blocked: "This platform doesn't allow saving its content, so Tanzeel stays off here.",
+    download: "Save", quality: "Choose quality", all: "Save all", page: "Send page link to Tanzeel",
+    toggle: "Catch file links automatically", sending: "Sending…", sent: "Done — opening Tanzeel",
     failed: "Couldn't send. Make sure the extension is allowed on this site.", stream: "Stream · multiple qualities",
     media: "Media file", file: "File"
   };

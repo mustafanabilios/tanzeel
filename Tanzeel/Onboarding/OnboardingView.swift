@@ -111,7 +111,7 @@ struct OnboardingView: View {
                 advance()
             } label: {
                 HStack(spacing: 10) {
-                    Text(isLast ? t("ابدأ التنزيل الآن", "Start downloading") : t("التالي", "Continue"))
+                    Text(isLast ? t("ابدأ الآن", "Get started") : t("التالي", "Continue"))
                         .contentTransition(.opacity)
                     Image(systemName: isLast ? "arrow.down.circle.fill" : "arrow.forward")
                         .contentTransition(.symbolEffect(.replace))
@@ -164,11 +164,11 @@ struct OnboardingPageModel: Identifiable {
         OnboardingPageModel(
             id: 0,
             accent: Color(red: 0.16, green: 0.84, blue: 0.80),
-            eyebrowAr: "تنزيل", eyebrowEn: "TANZEEL",
-            titleAr: "حمّل أي شيء.\nواحتفظ بكل شيء.",
-            titleEn: "Download anything.\nKeep everything.",
-            subtitleAr: "الصق الرابط وتنزيل بيتكفّل بالباقي. الملفات بتنحفظ مباشرة في مجلّده داخل تطبيق الملفات.",
-            subtitleEn: "Paste a link and Tanzeel does the rest — files land right in its own folder in the Files app.",
+            eyebrowAr: "Tanzeel", eyebrowEn: "TANZEEL",
+            titleAr: "ملفاتك.\nقريبة منك.",
+            titleEn: "Your files.\nKept close.",
+            subtitleAr: "الصق رابطاً لملف تملك حق حفظه. يُحفظ في مجلد Tanzeel داخل تطبيق الملفات.",
+            subtitleEn: "Paste a link to a file you have the right to keep. It lands in the Tanzeel folder in the Files app.",
             chips: [
                 Chip(symbol: "folder.fill", arabic: "مجلد في الملفات", english: "Saved to Files"),
                 Chip(symbol: "arrow.clockwise", arabic: "يكمل من آخر بايت", english: "Resumes from the last byte"),
@@ -179,10 +179,10 @@ struct OnboardingPageModel: Identifiable {
             id: 1,
             accent: Color(red: 0.55, green: 0.47, blue: 1.0),
             eyebrowAr: "خلفية بلا حدود", eyebrowEn: "UNSTOPPABLE",
-            titleAr: "يكمل التحميل\nحتى لو طلعت.",
-            titleEn: "Keeps downloading.\nEven when you leave.",
-            subtitleAr: "التحميل بيضل شغّال في الخلفية لحد آخر ملف، وبتتابع النسبة والسرعة والوقت المتبقي من شاشة القفل والـ Dynamic Island.",
-            subtitleEn: "Transfers run in the background until the very last file — watch progress, speed and time left on the Lock Screen and Dynamic Island.",
+            titleAr: "النقل يكمل\nحتى لو طلعت.",
+            titleEn: "Transfers keep going.\nEven when you leave.",
+            subtitleAr: "نقل الملف بيضل شغّال في الخلفية لحد آخر بايت، وبتتابع النسبة والسرعة والوقت المتبقي من شاشة القفل والـ Dynamic Island.",
+            subtitleEn: "Transfers run in the background until the very last byte — watch progress, speed and time left on the Lock Screen and Dynamic Island.",
             chips: [
                 Chip(symbol: "infinity", arabic: "بدون حد زمني", english: "No time limit"),
                 Chip(symbol: "platter.filled.top.iphone", arabic: "Live Activity", english: "Live Activity"),
@@ -193,10 +193,10 @@ struct OnboardingPageModel: Identifiable {
             id: 2,
             accent: Color(red: 0.25, green: 0.86, blue: 0.55),
             eyebrowAr: "الالتقاط السحري", eyebrowEn: "MAGNETIC CATCH",
-            titleAr: "تصفّح بس.\nوالتنزيل بيلتقط نفسه.",
-            titleEn: "Just browse.\nDownloads catch themselves.",
-            subtitleAr: "افتح أي موقع من المتصفح المدمج، وأي فيديو أو ملف بتضغط عليه بينضاف للتنزيلات وبيبدأ فوراً.",
-            subtitleEn: "Open any site in the built-in browser — every video or file you tap is caught and starts downloading instantly.",
+            titleAr: "تصفّح، ثم احفظ\nرابط الملف.",
+            titleEn: "Browse, then save\na file link.",
+            subtitleAr: "تصفّح من المتصفح المدمج واضغط رابط ملف — مثل مستند أو أرشيف. Tanzeel يلتقطه ويحفظه في تطبيق الملفات.",
+            subtitleEn: "Browse in the built-in browser and tap a file link — a document or archive, for example. Tanzeel can catch it and save it to Files.",
             chips: [
                 Chip(symbol: "wand.and.sparkles", arabic: "التقاط تلقائي", english: "Auto-catch"),
                 Chip(symbol: "slider.horizontal.3", arabic: "اختيار الجودة", english: "Pick the quality"),

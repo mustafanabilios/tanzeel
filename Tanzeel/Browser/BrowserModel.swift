@@ -165,7 +165,7 @@ final class BrowserModel {
             return
         }
         guard LinkCatcher.isDownloadable(url) else {
-            showToast(tr("لا يمكن تنزيل هذا الرابط مباشرة", "This link can't be downloaded directly"),
+            showToast(tr("لا يمكن حفظ هذا الرابط مباشرة", "This link can't be saved directly"),
                       message: tr("يبدو أنه بث مباشر وليس ملفاً واحداً", "It looks like a live stream, not a single file"),
                       isError: true)
             return
@@ -184,7 +184,7 @@ final class BrowserModel {
             }
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(added > 0 ? .success : .warning)
-            self.showToast(added > 0 ? tr("أُضيف إلى التنزيلات", "Added to downloads") : tr("موجود في التنزيلات مسبقاً", "Already in your downloads"),
+            self.showToast(added > 0 ? tr("أُضيف إلى ملفاتك", "Added to your files") : tr("موجود في ملفاتك مسبقاً", "Already in your files"),
                            message: suggestedName ?? FileNamer.initialName(for: url),
                            isError: false)
         }
@@ -419,7 +419,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 guard let link, LinkCatcher.isDownloadable(link) else {
                     return UIMenu(title: "", children: suggested)
                 }
-                let download = UIAction(title: tr("تنزيل بواسطة تنزيل", "Download with Tanzeel"),
+                let download = UIAction(title: tr("حفظ بواسطة Tanzeel", "Save with Tanzeel"),
                                         image: UIImage(systemName: "arrow.down.circle.fill")) { _ in
                     MainActor.assumeIsolated {
                         self?.model?.catchLink(link, referer: referer)

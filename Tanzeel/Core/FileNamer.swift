@@ -8,7 +8,7 @@ enum FileNamer {
         let decoded = raw.removingPercentEncoding ?? raw
         let cleaned = sanitize(decoded)
         if cleaned.isEmpty || cleaned == "/" || cleaned == "_" {
-            return (url.host ?? "download") + "-file"
+            return (url.host ?? "file") + "-file"
         }
         return cleaned
     }

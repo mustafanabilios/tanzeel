@@ -29,7 +29,7 @@ enum MediaPolicy {
     }
 
     static var blockedMessage: String {
-        tr("هالموقع ما بيسمح بتحميل محتواه، فتنزيل ما بيلتقط منه فيديوهات أو صوتيات.",
-           "This site doesn't allow downloading its content.")
+        tr("هالمنصة ما بتسمح بحفظ محتواها، فـ Tanzeel ما بيلتقط وسائطها.",
+           "This platform doesn't allow saving its content, so Tanzeel doesn't catch its media.")
     }
 }

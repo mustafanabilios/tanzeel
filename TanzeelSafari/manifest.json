@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tanzeel",
-  "description": "Catch videos and download links in Safari and send them to Tanzeel.",
+  "description": "Send file links from Safari to Tanzeel Files.",
   "version": "1.0",
   "icons": {
     "48": "icon-48.png",

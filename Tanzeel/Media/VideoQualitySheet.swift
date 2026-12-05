@@ -96,7 +96,7 @@ struct VideoQualitySheet: View {
             }
 
             VStack(spacing: 4) {
-                Text(tr("تحميل الفيديو", "Download video"))
+                Text(tr("حفظ الوسائط", "Save media"))
                     .font(.title3.weight(.bold))
                 HStack(spacing: 6) {
                     if let host = streamURL.host {
@@ -169,8 +169,8 @@ struct VideoQualitySheet: View {
             StateMessage(symbol: "lock.shield.fill",
                          tint: .red,
                          title: tr("فيديو محمي", "Protected video"),
-                         message: tr("هالفيديو محمي بنظام DRM وما بينفع ينحمّل.",
-                                     "This video is DRM-protected and can't be downloaded.")) {
+                         message: tr("هالوسائط محمية بنظام DRM وما بينفع تنحفظ.",
+                                     "This media is DRM-protected and can't be saved.")) {
                 EmptyView()
             }
 
@@ -178,8 +178,8 @@ struct VideoQualitySheet: View {
             StateMessage(symbol: "dot.radiowaves.left.and.right",
                          tint: .pink,
                          title: tr("بث مباشر", "Live stream"),
-                         message: tr("البث المباشر ما بينفع ينحمّل. جرّب بعد ما يخلص البث.",
-                                     "Live streams can't be downloaded. Try again after the broadcast ends.")) {
+                         message: tr("البث المباشر ما بينفع ينحفظ.",
+                                     "Live streams can't be saved.")) {
                 EmptyView()
             }
 
@@ -373,7 +373,7 @@ struct VideoQualitySheet: View {
     private func buttonTitle(for choice: StreamChoice?) -> String {
         guard let choice else { return tr("اختر الجودة", "Choose a quality") }
         let quality = choice.audioOnly ? "M4A" : choice.variant.label
-        var text = tr("تحميل · \(quality)", "Download · \(quality)")
+        var text = tr("حفظ · \(quality)", "Save · \(quality)")
         if let bytes = choice.estimatedBytes, bytes > 0 {
             text += " · ~" + TanzeelFormat.bytes(bytes)
         }

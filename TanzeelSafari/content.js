@@ -20,8 +20,8 @@
 
   const AR = (navigator.language || "").toLowerCase().startsWith("ar");
   const T = AR
-    ? { pill: "تنزيل", withApp: "تحميل بتطبيق تنزيل", inSafari: "فتح في Safari", sent: "تم الإرسال إلى تنزيل", failed: "تعذّر الإرسال — تأكد من تفعيل الإضافة", file: "ملف للتحميل" }
-    : { pill: "Tanzeel", withApp: "Download with Tanzeel", inSafari: "Open in Safari", sent: "Sent to Tanzeel", failed: "Couldn't send — make sure the extension is allowed", file: "Download link" };
+    ? { pill: "Tanzeel", withApp: "حفظ بواسطة Tanzeel", inSafari: "فتح في Safari", sent: "تم الإرسال إلى Tanzeel", failed: "تعذّر الإرسال — تأكد من تفعيل الإضافة", file: "رابط ملف" }
+    : { pill: "Tanzeel", withApp: "Save with Tanzeel", inSafari: "Open in Safari", sent: "Sent to Tanzeel", failed: "Couldn't send — make sure the extension is allowed", file: "File link" };
 
   // ---------- Discovery ----------
   const found = new Map(); // url -> { url, kind, name, ext }

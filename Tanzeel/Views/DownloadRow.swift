@@ -126,7 +126,7 @@ struct DownloadRow: View {
             }
             return parts.joined(separator: " • ")
         case .failed:
-            return item.errorMessage ?? tr("فشل التحميل", "Download failed")
+            return item.errorMessage ?? tr("تعذّر النقل", "Transfer failed")
         }
     }
 

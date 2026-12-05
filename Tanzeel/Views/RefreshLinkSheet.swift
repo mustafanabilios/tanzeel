@@ -94,8 +94,8 @@ struct RefreshLinkSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(tr("التقطه من الموقع من جديد", "Catch it again from the site"), systemImage: "safari")
                 .font(.subheadline.weight(.semibold))
-            Text(tr("بنفتحلك الصفحة اللي نزّلت منها. اضغط زر التحميل مرة ثانية، والتطبيق بيتعرّف إنه نفس الملف وبيكمّل تلقائياً.",
-                    "We'll open the page you downloaded from. Tap its download button again — Tanzeel recognises the same file and continues automatically."))
+            Text(tr("بنفتحلك الصفحة اللي جبت منها الملف. اضغط رابط الملف مرة ثانية، والتطبيق بيتعرّف إنه نفس الملف وبيكمّل تلقائياً.",
+                    "We'll open the page the file came from. Tap the file link again — Tanzeel recognises the same file and continues automatically."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Text(pageURL.host ?? pageURL.absoluteString)

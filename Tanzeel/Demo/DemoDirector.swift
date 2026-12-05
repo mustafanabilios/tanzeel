@@ -40,14 +40,12 @@ enum DemoDirector {
     static func seedItems() -> [DownloadItem] {
         let now = Date()
         func pieces(total: Int64, count: Int, done: Int) -> [DownloadPiece] {
-            let size = total / Int64(count)
-            return (0..<count).map { i in
-                let start = Int64(i) * size
-                let end = i == count - 1 ? total - 1 : start + size - 1
+            var result = DownloadManager.demoPieces(total: total, count: count)
+            for i in result.indices {
                 // Scatter the finished pieces a little so the bar looks like real parallel work.
-                let isDone = i < done || (i % 7 == 3 && i < done + 6)
-                return DownloadPiece(index: i, start: start, end: end, done: isDone)
+                result[i].done = i < done || (i % 7 == 3 && i < done + 6)
             }
+            return result
         }
         var items: [DownloadItem] = []
 

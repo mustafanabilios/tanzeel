@@ -83,7 +83,7 @@ final class LiveActivityController {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             activity = try Activity.request(
-                attributes: DownloadActivityAttributes(title: tr("تنزيل", "Download")),
+                attributes: DownloadActivityAttributes(title: "Tanzeel"),
                 content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(60)),
                 pushType: nil
             )

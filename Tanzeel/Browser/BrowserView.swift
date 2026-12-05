@@ -56,7 +56,7 @@ struct BrowserView: View {
         .sheet(item: Binding(get: { browser.pendingStream }, set: { browser.pendingStream = $0 })) { pending in
             VideoQualitySheet(streamURL: pending.url, headers: pending.headers, pageTitle: pending.title) { choice in
                 manager.addStream(choice, pageURL: pending.pageURL)
-                browser.showToast(tr("أُضيف إلى التنزيلات", "Added to downloads"),
+                browser.showToast(tr("أُضيف إلى ملفاتك", "Added to your files"),
                                   message: choice.title, isError: false)
             }
         }
@@ -210,14 +210,14 @@ struct BrowserView: View {
     private var moreMenu: some View {
         Menu {
             Toggle(isOn: $autoCatch) {
-                Label(tr("الالتقاط التلقائي للروابط", "Auto-catch download links"), systemImage: "wand.and.sparkles")
+                Label(tr("الالتقاط التلقائي لروابط الملفات", "Auto-catch file links"), systemImage: "wand.and.sparkles")
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
                 Button {
                     browser.catchLink(url)
                 } label: {
-                    Label(tr("تنزيل رابط هذه الصفحة", "Download this page's link"), systemImage: "arrow.down.doc")
+                    Label(tr("حفظ رابط هذه الصفحة", "Save this page's link"), systemImage: "arrow.down.doc")
                 }
                 Button {
                     showMedia = true
@@ -255,7 +255,7 @@ struct BrowserView: View {
             Button {
                 openDownloads()
             } label: {
-                Label(tr("عرض التنزيلات", "Show downloads"), systemImage: "arrow.down.circle")
+                Label(tr("عرض الملفات", "Show files"), systemImage: "folder")
             }
             Divider()
             Button(role: .destructive) {
@@ -349,9 +349,9 @@ private struct StartPageView: View {
                         .foregroundStyle(.teal)
                         .frame(width: 92, height: 92)
                         .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
-                    Text(tr("متصفح تنزيل", "Tanzeel Browser"))
+                    Text(tr("متصفح Tanzeel Files", "Tanzeel Files Browser"))
                         .font(.title2.bold())
-                    Text(tr("افتح أي موقع، وأي ملف تضغط عليه بيتحمّل تلقائياً في الخلفية.", "Open any site — every file you tap downloads automatically in the background."))
+                    Text(tr("افتح موقعاً واضغط رابط ملف — مثل مستند أو أرشيف — ليُحفظ في تطبيق الملفات.", "Open a site and tap a file link — a document or archive, for example — to save it in the Files app."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -363,8 +363,8 @@ private struct StartPageView: View {
                     Image(systemName: autoCatch ? "wand.and.sparkles" : "hand.raised")
                         .foregroundStyle(autoCatch ? Color.teal : Color.orange)
                     Text(autoCatch
-                         ? tr("الالتقاط التلقائي مفعّل — الفيديوهات والملفات تنضاف للتنزيلات فوراً.", "Auto-catch is on — videos and files go straight to your downloads.")
-                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «تنزيل بواسطة تنزيل».", "Auto-catch is off — long-press any link and choose “Download with Tanzeel”."))
+                         ? tr("الالتقاط التلقائي مفعّل — روابط الملفات اللي بتضغطها تنضاف لملفاتك فوراً.", "Auto-catch is on — file links you tap go straight to your files.")
+                         : tr("الالتقاط التلقائي متوقف — اضغط مطولاً على أي رابط واختر «حفظ بواسطة Tanzeel».", "Auto-catch is off — long-press any link and choose “Save with Tanzeel”."))
                         .font(.footnote)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -446,7 +446,7 @@ private struct VideoCatchPill: View {
             HStack(spacing: 10) {
                 Image(systemName: "play.rectangle.on.rectangle.fill")
                     .symbolEffect(.pulse, options: .repeating)
-                Text(tr("تحميل الفيديو", "Download video"))
+                Text(tr("حفظ الوسائط", "Save media"))
                     .font(.subheadline.weight(.bold))
                 Image(systemName: "chevron.up.circle.fill")
                     .foregroundStyle(.white.opacity(0.8))
@@ -475,7 +475,7 @@ private struct RefreshModeBanner: View {
                 .foregroundStyle(.teal)
                 .symbolEffect(.pulse, options: .repeating)
             VStack(alignment: .leading, spacing: 1) {
-                Text(tr("اضغط زر التحميل من جديد", "Tap the download button again"))
+                Text(tr("اضغط رابط الملف من جديد", "Tap the file link again"))
                     .font(.footnote.weight(.semibold))
                 Text(tr("لتحديث رابط «\(fileName)»", "to refresh “\(fileName)”"))
                     .font(.caption)
@@ -536,7 +536,7 @@ struct CaughtMediaSheet: View {
                 if browser.foundMedia.isEmpty && browser.foundStreams.isEmpty {
                     ContentUnavailableView(tr("لا توجد ملفات مكتشفة", "No files found"),
                                            systemImage: "magnifyingglass",
-                                           description: Text(tr("شغّل الفيديو في الصفحة أو انتظر تحميلها، وسيظهر هنا تلقائياً.", "Play the video on the page or wait for it to load — it will show up here automatically.")))
+                                           description: Text(tr("شغّل الوسائط في الصفحة أو انتظر حتى تكتمل الصفحة، وستظهر هنا تلقائياً.", "Play the media on the page or wait for it to load — it will show up here automatically.")))
                         .listRowBackground(Color.clear)
                 } else if !browser.foundMedia.isEmpty {
                     Section {
@@ -574,7 +574,7 @@ struct CaughtMediaSheet: View {
                             }
                         }
                     } footer: {
-                        Text(tr("الفيديوهات المحمية (DRM) أو من مواقع ما بتسمح بالتحميل ما بتظهر هنا.", "DRM-protected videos and videos from sites that don't allow downloading don't appear here."))
+                        Text(tr("الوسائط المحمية (DRM) أو من منصات البث والتواصل ما بتظهر هنا.", "DRM-protected media and media from streaming or social platforms don't appear here."))
                     }
                 }
             }
@@ -585,7 +585,7 @@ struct CaughtMediaSheet: View {
                     Button(tr("إغلاق", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("تنزيل الكل", "Download all")) {
+                    Button(tr("حفظ الكل", "Save all")) {
                         browser.catchAllFoundMedia()
                         dismiss()
                     }

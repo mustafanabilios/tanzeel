@@ -14,7 +14,7 @@ struct RootView: View {
         @Bindable var bindable = manager
 
         TabView(selection: $router.tab) {
-            Tab(tr("التنزيلات", "Downloads"), systemImage: "arrow.down.circle", value: AppTab.downloads) {
+            Tab(tr("الملفات", "Files"), systemImage: "folder", value: AppTab.downloads) {
                 ContentView()
             }
             .badge(manager.snapshot.activeCount)

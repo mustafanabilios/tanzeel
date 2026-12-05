@@ -328,7 +328,7 @@ final class DownloadManager {
     /// Swaps in a fresh link for the same file and continues from the pieces already on disk.
     func refreshLink(_ id: UUID, with url: URL, headers: [String: String]? = nil) async -> RefreshOutcome {
         guard let item = items.first(where: { $0.id == id }) else {
-            return .failed(tr("التنزيل غير موجود", "The download no longer exists"))
+            return .failed(tr("الملف غير موجود في القائمة", "This file is no longer in the list"))
         }
         guard !MediaPolicy.isBlocked(url) else { return .failed(MediaPolicy.blockedMessage) }
 
@@ -489,7 +489,7 @@ final class DownloadManager {
             scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
         } else {
             items[index].state = .failed
-            items[index].errorMessage = info.message ?? tr("فشل التحميل", "Download failed")
+            items[index].errorMessage = info.message ?? tr("تعذّر النقل", "Transfer failed")
             notifyIfBatchFinished()
         }
         didChange(forceActivity: true)
@@ -536,7 +536,7 @@ final class DownloadManager {
             NotificationService.shared.notifyFinished(fileName: destination.lastPathComponent)
         } catch {
             items[index].state = .failed
-            items[index].errorMessage = tr("تعذّر نقل الملف إلى مجلد التنزيلات", "Couldn't move the file into the downloads folder")
+            items[index].errorMessage = tr("تعذّر نقل الملف إلى مجلد Tanzeel", "Couldn't move the file into the Tanzeel folder")
         }
         speeds[id] = nil
         meters[id] = nil
@@ -747,7 +747,7 @@ final class DownloadManager {
         } else if info.isTransient {
             schedulePieceRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة الاتصال…", " — reconnecting…"))
         } else {
-            fail(id, message: info.message ?? tr("فشل التحميل", "Download failed"))
+            fail(id, message: info.message ?? tr("تعذّر النقل", "Transfer failed"))
         }
         recomputePieceBytes(at: index)
         didChange(forceActivity: true)
@@ -1446,7 +1446,7 @@ final class DownloadManager {
         switch code {
         case 401, 403: return tr("الخادم رفض الوصول (\(code)) — قد يكون الرابط منتهي الصلاحية", "The server denied access (\(code)) — the link may have expired")
         case 404, 410: return tr("الملف غير موجود على الخادم (\(code))", "File not found on the server (\(code))")
-        case 416: return tr("لا يمكن استكمال التحميل من الخادم (416)", "The server can't resume this download (416)")
+        case 416: return tr("لا يمكن الاستكمال من الخادم (416)", "The server can't resume this transfer (416)")
         case 429: return tr("طلبات كثيرة — حاول لاحقاً (429)", "Too many requests — try again later (429)")
         case 500...599: return tr("خطأ في الخادم (\(code))", "Server error (\(code))")
         default: return tr("استجابة غير متوقعة من الخادم (\(code))", "Unexpected server response (\(code))")
@@ -1492,17 +1492,24 @@ extension DownloadManager {
         for url in urls {
             var item = DownloadItem(id: UUID(), url: url, fileName: customName ?? FileNamer.initialName(for: url),
                                     hasCustomName: customName != nil, state: .downloading)
-            item.totalBytes = 7_516_192_768
-            let count = 48
-            let size = item.totalBytes / Int64(count)
-            item.pieces = (0..<count).map { i in
-                DownloadPiece(index: i, start: Int64(i) * size,
-                              end: i == count - 1 ? item.totalBytes - 1 : Int64(i + 1) * size - 1)
-            }
+            let total: Int64 = 7_516_192_768
+            item.totalBytes = total
+            item.pieces = Self.demoPieces(total: total, count: 48)
             items.insert(item, at: 0)
         }
         recomputeSnapshot()
         return urls.count
+    }
+
+    static func demoPieces(total: Int64, count: Int) -> [DownloadPiece] {
+        let size: Int64 = total / Int64(count)
+        var result: [DownloadPiece] = []
+        for i in 0..<count {
+            let start: Int64 = Int64(i) * size
+            let end: Int64 = (i == count - 1) ? total - 1 : start + size - 1
+            result.append(DownloadPiece(index: i, start: start, end: end))
+        }
+        return result
     }
 
     func demoAddStream(title: String, quality: String) {
@@ -1536,7 +1543,7 @@ extension DownloadManager {
         }
         speeds[id] = nil
         pieceProgress[id] = nil
-        post(tr("اكتمل الحفظ ✓", "Saved ✓"), items[i].fileName, isError: false)
+        post(tr("تم حفظ الملف ✓", "File saved ✓"), items[i].fileName, isError: false)
     }
 
     func demoTick(_ dt: Double) {
@@ -1565,7 +1572,8 @@ extension DownloadManager {
             let share = delta / Int64(max(1, live.count))
             for (index, got) in Array(live) {
                 guard let k = pieces.firstIndex(where: { $0.index == index }) else { continue }
-                let next = got + share * Int64.random(in: 7...13) / 10
+                let jitter: Int64 = Int64.random(in: 7...13)
+                let next: Int64 = got + share * jitter / 10
                 if next >= pieces[k].length {
                     pieces[k].done = true
                     live[index] = nil

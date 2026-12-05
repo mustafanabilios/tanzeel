@@ -38,7 +38,7 @@ struct DownloadLiveActivity: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.center) {
-                    Text(state.currentFileName.isEmpty ? state.t("تنزيل", "Download") : state.currentFileName)
+                    Text(state.currentFileName.isEmpty ? state.t("Tanzeel", "Tanzeel") : state.currentFileName)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -126,7 +126,7 @@ struct LockScreenDownloadView: View {
             .foregroundStyle(.secondary)
 
             if isStale && state.isRunning {
-                Label(state.t("يستمر التنزيل في الخلفية — افتح التطبيق لتحديث العداد", "Still downloading in the background — open the app to refresh"), systemImage: "arrow.triangle.2.circlepath")
+                Label(state.t("يستمر النقل في الخلفية — افتح التطبيق لتحديث العداد", "Still transferring in the background — open the app to refresh"), systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -181,14 +181,14 @@ extension DownloadActivityAttributes.ContentState {
         switch phase {
         case .downloading, .waiting:
             return activeCount > 1
-                ? t("تنزيل \(activeCount) ملفات", "Downloading \(activeCount) files")
-                : t("جارٍ التنزيل", "Downloading")
-        case .paused: return t("التنزيل متوقف مؤقتاً", "Download paused")
+                ? t("حفظ \(activeCount) ملفات", "Saving \(activeCount) files")
+                : t("جارٍ الحفظ", "Saving")
+        case .paused: return t("النقل متوقف مؤقتاً", "Transfer paused")
         case .finished:
             return totalCount > 1
-                ? t("اكتمل تنزيل \(completedCount) ملفات", "\(completedCount) files downloaded")
-                : t("اكتمل التنزيل", "Download complete")
-        case .failed: return t("تعذّر إكمال التنزيل", "Download couldn't finish")
+                ? t("تم حفظ \(completedCount) ملفات", "\(completedCount) files saved")
+                : t("تم الحفظ", "Saved")
+        case .failed: return t("تعذّر إكمال الحفظ", "Couldn't finish saving")
         }
     }
 

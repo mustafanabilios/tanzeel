@@ -18,7 +18,7 @@ struct ContentView: View {
         var title: String {
             switch self {
             case .all: return tr("الكل", "All")
-            case .active: return tr("قيد التنزيل", "In progress")
+            case .active: return tr("جارٍ النقل", "In progress")
             case .done: return tr("المكتملة", "Completed")
             }
         }
@@ -45,7 +45,7 @@ struct ContentView: View {
 
                 addButton
             }
-            .navigationTitle(tr("تنزيل", "Download"))
+            .navigationTitle(tr("Tanzeel للملفات", "Tanzeel Files"))
             .toolbar { toolbarContent }
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
@@ -70,7 +70,7 @@ struct ContentView: View {
             }
             #endif
             .confirmationDialog(
-                tr("حذف التنزيل", "Delete download"),
+                tr("حذف الملف", "Delete file"),
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 titleVisibility: .visible,
                 presenting: pendingDelete
@@ -83,7 +83,7 @@ struct ContentView: View {
                         manager.remove(item.id, deleteFile: false)
                     }
                 } else {
-                    Button(tr("إلغاء التنزيل وحذفه", "Cancel and delete download"), role: .destructive) {
+                    Button(tr("إلغاء النقل وحذف الملف", "Cancel and delete file"), role: .destructive) {
                         manager.remove(item.id, deleteFile: true)
                     }
                 }
@@ -143,7 +143,7 @@ struct ContentView: View {
                 }
 
                 if visibleItems.isEmpty {
-                    Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد تنزيلات جارية", "No downloads in progress"))
+                    Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد عمليات جارية", "No transfers in progress"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -327,9 +327,9 @@ struct EmptyStateView: View {
                 .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
 
             VStack(spacing: 8) {
-                Text(tr("ابدأ أول تنزيل", "Start your first download"))
+                Text(tr("أضف أول ملف", "Add your first file"))
                     .font(.title2.bold())
-                Text(tr("الصق رابطاً أو أكثر، وتنزيل يكمل التحميل في الخلفية حتى النهاية ويحفظ الملفات في مجلده داخل تطبيق الملفات.", "Paste one or more links. Tanzeel keeps downloading in the background until the end and saves everything to its folder in the Files app."))
+                Text(tr("الصق رابطاً لملف تملك حق حفظه. Tanzeel يكمل النقل في الخلفية ويحفظ الملف في مجلده داخل تطبيق الملفات.", "Paste a link to a file you have the right to keep. Tanzeel can finish the transfer in the background and saves it to its folder in the Files app."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
