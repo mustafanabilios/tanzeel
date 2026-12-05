@@ -1,0 +1,74 @@
+"""Compose App Store screenshots (1290x2796) from raw simulator captures."""
+import base64, pathlib, sys
+from playwright.sync_api import sync_playwright
+
+RAW = pathlib.Path(sys.argv[1])          # capture-raw checkout
+OUT = pathlib.Path(sys.argv[2])          # appstore/screenshots
+HERE = pathlib.Path(__file__).parent
+
+SLIDES = [
+    # raw name, accent, (ar title, ar sub), (en title, en sub)
+    ("04-downloads", "#2dd4bf",
+     ("أسرع بعدة اتصالات", "الملف الكبير يتقسّم لأجزاء تنتقل معاً، وبعدها تنجمع ويُتحقق منها"),
+     ("More connections, more speed", "Big files move in parts at once, then get joined and verified")),
+    ("02-onboarding-2", "#8b7cff",
+     ("يكمل حتى لو طلعت", "النسبة والسرعة والوقت المتبقي على شاشة القفل"),
+     ("Keeps going when you leave", "Progress, speed and time left on your Lock Screen")),
+    ("05-browser", "#34d399",
+     ("تصفّح، اضغط، وانحفظ", "اضغط رابط الملف بالمتصفح المدمج ويوصل لملفاتك فوراً"),
+     ("Browse. Tap. Saved.", "Tap a file link in the built-in browser and it lands in Files")),
+    ("07-refresh", "#38bdf8",
+     ("انتهى الرابط؟ كمّل", "افتح الصفحة من جديد ويكمل من نفس النقطة"),
+     ("Link expired? Keep going", "Reopen the page and it continues from the same point")),
+    ("08-settings", "#f59e0b",
+     ("كل شيء بإيدك", "عدد الاتصالات، بيانات الجوال، والإشعارات"),
+     ("You're in control", "Connections, cellular data and notifications")),
+]
+
+def b64(p):
+    return base64.b64encode(pathlib.Path(p).read_bytes()).decode()
+
+FONTS = "".join(
+    f"@font-face{{font-family:Plex;font-weight:{w};src:url(data:font/woff2;base64,{b64(HERE/f'ibm-plex-sans-arabic-arabic-{w}-normal.woff2')}) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF;}}"
+    for w in (400, 600, 700)) + "".join(
+    f"@font-face{{font-family:Plex;font-weight:{w};src:url(data:font/woff2;base64,{b64(HERE/f'ibm-plex-sans-arabic-latin-{w}-normal.woff2')}) format('woff2');unicode-range:U+0000-00FF,U+2000-206F;}}"
+    for w in (400, 600, 700)) + "".join(
+    f"@font-face{{font-family:InterX;font-weight:{w};src:url(data:font/woff2;base64,{b64(HERE/f'inter-latin-{w}-normal.woff2')}) format('woff2');}}"
+    for w in (400, 600, 800))
+
+def page(shot, accent, title, sub, lang, index):
+    rtl = lang == "ar"
+    font = "Plex" if rtl else "InterX"
+    tilt = ["-2deg", "0deg", "2deg", "0deg", "-1.5deg"][index]
+    return f"""<!doctype html><html dir="{'rtl' if rtl else 'ltr'}"><head><style>{FONTS}
+*{{margin:0;box-sizing:border-box}}
+body{{width:1290px;height:2796px;overflow:hidden;font-family:{font},sans-serif;color:#fff;
+background:radial-gradient(120% 70% at {'85%' if rtl else '15%'} 0%, {accent}55 0%, transparent 60%),
+radial-gradient(90% 60% at {'0%' if rtl else '100%'} 100%, #6d5dfc44 0%, transparent 60%),linear-gradient(170deg,#0b1424 0%,#071019 100%);}}
+.glow{{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(140px);background:{accent};opacity:.22;left:195px;top:1250px}}
+.top{{position:absolute;top:170px;left:96px;right:96px;text-align:center}}
+.pill{{display:inline-block;padding:14px 34px;border-radius:99px;background:{accent}26;color:{accent};font-weight:600;font-size:38px;letter-spacing:{'0' if rtl else '.06em'};border:2px solid {accent}55}}
+h1{{font-size:{124 if rtl else 112}px;line-height:1.12;font-weight:{700 if rtl else 800};margin-top:40px;letter-spacing:{'0' if rtl else '-.03em'}}}
+p{{font-size:{52 if rtl else 48}px;line-height:1.4;color:#c4cede;margin-top:30px;font-weight:400}}
+.phone{{position:absolute;left:50%;top:{900}px;width:1040px;height:2260px;margin-left:-520px;border-radius:120px;
+padding:22px;background:linear-gradient(160deg,#3a4556,#11161f 40%,#2a3240);box-shadow:0 60px 140px #000a, 0 0 0 3px #ffffff22 inset;transform:rotate({tilt})}}
+.phone img{{width:100%;height:100%;border-radius:100px;display:block;object-fit:cover;object-position:top}}
+</style></head><body><div class="glow"></div>
+<div class="top"><span class="pill">Tanzeel</span><h1>{title}</h1><p>{sub}</p></div>
+<div class="phone"><img src="data:image/png;base64,{b64(shot)}"></div></body></html>"""
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome")
+    pg = browser.new_page(viewport={"width": 1290, "height": 2796}, device_scale_factor=1)
+    for lang in ("ar", "en"):
+        (OUT / lang).mkdir(parents=True, exist_ok=True)
+        for old in (OUT / lang).glob("*.png"):
+            old.unlink()
+        for i, (raw, accent, ar, en) in enumerate(SLIDES):
+            title, sub = ar if lang == "ar" else en
+            pg.set_content(page(RAW / "shots" / lang / f"{raw}.png", accent, title, sub, lang, i))
+            pg.wait_for_timeout(300)
+            dest = OUT / lang / f"{i+1:02d}-{raw.split('-',1)[1]}.png"
+            pg.screenshot(path=str(dest))
+            print(dest)
+    browser.close()
