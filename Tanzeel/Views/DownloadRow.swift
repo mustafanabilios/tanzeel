@@ -48,6 +48,9 @@ struct DownloadRow: View {
                         .lineLimit(2)
                 }
 
+                .font(.caption)
+                .foregroundStyle(item.state == .failed ? Color.red : Color.secondary)
+                .monospacedDigit()
                 if showsSpeedHint, let onUpgrade {
                     Button(action: onUpgrade) {
                         Label(tr("الخادم بطيء؟ Pro يفتح ×16 اتصال", "Slow server? Pro opens ×16 connections"),
@@ -60,9 +63,6 @@ struct DownloadRow: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .font(.caption)
-                .foregroundStyle(item.state == .failed ? Color.red : Color.secondary)
-                .monospacedDigit()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
