@@ -12,7 +12,7 @@ import SwiftUI
 @MainActor
 enum DemoDirector {
     static let args = UserDefaults.standard
-    static var isActive: Bool { args.bool(forKey: "TanzeelDemo") }
+    nonisolated static var isActive: Bool { UserDefaults.standard.bool(forKey: "TanzeelDemo") }
     static var scene: String { args.string(forKey: "demoScene") ?? "downloads" }
     static var lang: String { args.string(forKey: "demoLang") ?? "en" }
     static var onboardingStartPage: Int { args.integer(forKey: "demoPage") }
