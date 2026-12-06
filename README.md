@@ -1,7 +1,7 @@
 # Tanzeel — Marketing assets
 
 Ready-to-post assets for **Tanzeel Files** (App Store).
-App Store link: (add the app link here)
+App Store link: https://apps.apple.com/app/tanzeel-files/id6840929992
 
 ## Posters — 1080×1350 PNG (Instagram / X / Facebook feed)
 
