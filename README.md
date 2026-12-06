@@ -1,5 +1,8 @@
 # Tanzeel — Marketing assets
 
+> **30-day English launch campaign: see [`campaign/`](campaign/)**: start with `campaign/CAMPAIGN.md`, the bot reads `campaign/GROK.md` and `campaign/calendar.json`.
+
+
 Ready-to-post assets for **Tanzeel Files** (App Store).
 App Store link: https://apps.apple.com/app/tanzeel-files/id6840929992
 

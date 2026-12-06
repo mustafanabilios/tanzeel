@@ -1,0 +1,792 @@
+[
+ {
+  "day": -3,
+  "theme": "Teaser",
+  "time_utc": "17:00",
+  "kind": "video",
+  "asset": "videos/vertical/00-teaser.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "You've watched a big file die at 97%.\nNot anymore.\n\nSomething new is landing in 3 days. #FinishEveryFile"
+ },
+ {
+  "day": -3,
+  "theme": "Teaser",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/01-countdown-3.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "3."
+ },
+ {
+  "day": -2,
+  "theme": "Teaser",
+  "time_utc": "17:00",
+  "kind": "story",
+  "asset": "stories/02-countdown-2.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "2. No more starting over."
+ },
+ {
+  "day": -2,
+  "theme": "Teaser",
+  "time_utc": "23:00",
+  "kind": "thread",
+  "asset": "thread:founder",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#founder"
+ },
+ {
+  "day": -1,
+  "theme": "Teaser",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/01-finish-every-file.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Tomorrow, one app takes the drama out of big files on iPhone.\n\nFinish every file."
+ },
+ {
+  "day": -1,
+  "theme": "Teaser",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/03-countdown-1.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "1. Tomorrow."
+ },
+ {
+  "day": 1,
+  "theme": "LAUNCH DAY",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/01-launch-trailer.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "It's here. Tanzeel Files is on the App Store.\n\nBackground transfers that resume from the last byte, a built-in browser that catches file links, and everything lands in Files.\n\nBuilt solo, for iOS 26.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 1,
+  "theme": "LAUNCH DAY",
+  "time_utc": "13:00",
+  "kind": "story",
+  "asset": "stories/04-launch-day.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "It's here. Search \"Tanzeel Files\"."
+ },
+ {
+  "day": 1,
+  "theme": "LAUNCH DAY",
+  "time_utc": "17:00",
+  "kind": "thread",
+  "asset": "thread:launch",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#launch"
+ },
+ {
+  "day": 1,
+  "theme": "LAUNCH DAY",
+  "time_utc": "23:00",
+  "kind": "image",
+  "asset": "feed/11-built-to-finish.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Most transfers die at 97%. Tanzeel is made for the last 3%.\n\nBuilt to finish.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 2,
+  "theme": "Product Hunt day",
+  "time_utc": "13:00",
+  "kind": "manual",
+  "asset": "producthunt",
+  "needs_pro_live": false,
+  "platforms": "Manual (owner posts)",
+  "caption": "see copy/product-hunt.md"
+ },
+ {
+  "day": 2,
+  "theme": "Product Hunt day",
+  "time_utc": "17:00",
+  "kind": "video",
+  "asset": "videos/landscape/01-launch-trailer-16x9.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, X (YouTube for 16:9)",
+  "caption": "Meet Tanzeel Files: the file manager iPhone was missing.\n\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 2,
+  "theme": "Product Hunt day",
+  "time_utc": "23:00",
+  "kind": "image",
+  "asset": "feed/05-launch.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Your files. 16x faster with Pro. Still going when you're gone.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 3,
+  "theme": "Resume",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/02-pov-97-percent.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "POV: your 4 GB file hits 97% and the Wi-Fi drops.\n\nMost apps: back to 0%.\nTanzeel: picks up at 97%.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 3,
+  "theme": "Resume",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/02-kept-the-97.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Wi-Fi dropped at 97%?\nWe kept the 97%."
+ },
+ {
+  "day": 3,
+  "theme": "Resume",
+  "time_utc": "23:00",
+  "kind": "manual",
+  "asset": "reddit:r/iosapps",
+  "needs_pro_live": false,
+  "platforms": "Manual (owner posts)",
+  "caption": "see copy/reddit.md"
+ },
+ {
+  "day": 4,
+  "theme": "Problem/solution",
+  "time_utc": "13:00",
+  "kind": "carousel",
+  "asset": "carousels/c1-why-transfers-fail",
+  "needs_pro_live": false,
+  "platforms": ", Instagram carousel, LinkedIn",
+  "caption": "4 reasons your big files never finish on iPhone, and how to fix all four. (swipe)\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 4,
+  "theme": "Problem/solution",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "comparisons/01-usual-way-vs-tanzeel.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Saving a big file on iPhone: the usual way vs Tanzeel. An honest comparison.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 5,
+  "theme": "Browser",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/03-browse-tap-saved.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Browse. Tap a file link. It's caught.\n\nTanzeel's built-in browser saves file links straight to Files.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 5,
+  "theme": "Browser",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/06-magnetic-catch.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Browse. Tap. It's yours."
+ },
+ {
+  "day": 5,
+  "theme": "Browser",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/09-feature-browser.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Browse. Tap. Saved."
+ },
+ {
+  "day": 6,
+  "theme": "How-to",
+  "time_utc": "13:00",
+  "kind": "carousel",
+  "asset": "carousels/c2-how-it-works",
+  "needs_pro_live": false,
+  "platforms": ", Instagram carousel, LinkedIn",
+  "caption": "How to keep any file link on iPhone in 3 taps. No computer needed.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 6,
+  "theme": "How-to",
+  "time_utc": "17:00",
+  "kind": "story",
+  "asset": "stories/05-poll-what-you-save.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "What do you save the most?"
+ },
+ {
+  "day": 7,
+  "theme": "Week 1 recap",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/07-ten-things.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "10 things Tanzeel does, in 10 seconds.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 7,
+  "theme": "Week 1 recap",
+  "time_utc": "17:00",
+  "kind": "thread",
+  "asset": "thread:week1",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#week1"
+ },
+ {
+  "day": 8,
+  "theme": "Expired links",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/04-link-expired.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Signed links expire. Your progress shouldn't.\n\nPaste a fresh link to the same file and Tanzeel carries on from where it stopped.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 8,
+  "theme": "Expired links",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/03-expired-link.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Link expired? Pick up right there."
+ },
+ {
+  "day": 9,
+  "theme": "Background",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/09-unstoppable.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Wi-Fi drops. Links expire. Apps close.\nYour transfer keeps going.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 9,
+  "theme": "Background",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/03-close-the-app.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Close the app.\nNot the transfer."
+ },
+ {
+  "day": 9,
+  "theme": "Background",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/08-feature-background.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Close the app. Keep the transfer."
+ },
+ {
+  "day": 10,
+  "theme": "Lock Screen",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/14-lock-screen.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Progress, speed and time left. Right on your Lock Screen and in the Dynamic Island."
+ },
+ {
+  "day": 10,
+  "theme": "Lock Screen",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "comparisons/06-when-you-close-the-app.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "You swipe the app away. What happens to your transfer?"
+ },
+ {
+  "day": 11,
+  "theme": "Resume",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "comparisons/04-restart-vs-resume.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Restart vs resume. 5.8 GB thrown away, or 5.8 GB kept."
+ },
+ {
+  "day": 11,
+  "theme": "Resume",
+  "time_utc": "17:00",
+  "kind": "story",
+  "asset": "stories/06-this-or-that.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Restart or resume?"
+ },
+ {
+  "day": 11,
+  "theme": "Resume",
+  "time_utc": "23:00",
+  "kind": "manual",
+  "asset": "reddit:r/iphone",
+  "needs_pro_live": false,
+  "platforms": "Manual (owner posts)",
+  "caption": "see copy/reddit.md"
+ },
+ {
+  "day": 12,
+  "theme": "Share sheet",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/12-share-from-any-app.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Found a file link in Mail, Notes or a chat? Share it to Tanzeel and keep scrolling.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 12,
+  "theme": "Share sheet",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/09-kept-close.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Your files. Kept close."
+ },
+ {
+  "day": 13,
+  "theme": "Safari",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/13-safari-extension.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "One tap in Safari. Tanzeel's extension spots file links on the page you're on.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 13,
+  "theme": "Safari",
+  "time_utc": "17:00",
+  "kind": "carousel",
+  "asset": "carousels/c4-hidden-features",
+  "needs_pro_live": false,
+  "platforms": ", Instagram carousel, LinkedIn",
+  "caption": "6 things Tanzeel does quietly. Small app, big manners. (swipe)"
+ },
+ {
+  "day": 14,
+  "theme": "Privacy",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/06-privacy.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "No account. No ads. No tracking.\nApp Privacy: Data Not Collected.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 14,
+  "theme": "Privacy",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/08-privacy.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "No account. No ads. No tracking."
+ },
+ {
+  "day": 14,
+  "theme": "Privacy",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/11-rate-us.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Enjoying Tanzeel? A 10-second rating helps a solo-built app reach more people."
+ },
+ {
+  "day": 15,
+  "theme": "PRO LAUNCH",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/08-speed-race.mp4",
+  "needs_pro_live": true,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Same file. Same server. Different speed.\n\n4 lanes vs 16 lanes with Tanzeel Pro.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 15,
+  "theme": "PRO LAUNCH",
+  "time_utc": "17:00",
+  "kind": "thread",
+  "asset": "thread:pro",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "see copy/threads.md#pro"
+ },
+ {
+  "day": 15,
+  "theme": "PRO LAUNCH",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/07-feature-speed.png",
+  "needs_pro_live": true,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Sixteen lanes. One file."
+ },
+ {
+  "day": 16,
+  "theme": "Pro: lanes",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "comparisons/03-4-lanes-vs-16.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "4 lanes vs 16 lanes. Same file, same server. (Real speed depends on the server.)"
+ },
+ {
+  "day": 16,
+  "theme": "Pro: lanes",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/01-x16.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Sixteen lanes. One file."
+ },
+ {
+  "day": 17,
+  "theme": "Pro explained",
+  "time_utc": "13:00",
+  "kind": "carousel",
+  "asset": "carousels/c3-pro-explained",
+  "needs_pro_live": true,
+  "platforms": ", Instagram carousel, LinkedIn",
+  "caption": "Tanzeel Pro, explained in 6 slides. (swipe)\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 17,
+  "theme": "Pro explained",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "comparisons/02-standard-vs-pro.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Solid as standard. Unfair with Pro."
+ },
+ {
+  "day": 18,
+  "theme": "Pro: schedule",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/05-overnight.mp4",
+  "needs_pro_live": true,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Queue it tonight. Wake up to it.\n\nSchedule transfers for 02:00, Wi-Fi only, with Tanzeel Pro.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 18,
+  "theme": "Pro: schedule",
+  "time_utc": "23:00",
+  "kind": "image",
+  "asset": "square/07-queue-tonight.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Queue it tonight.\nWake up to it."
+ },
+ {
+  "day": 19,
+  "theme": "Pro: sort & vault",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/10-sorted-sealed.mp4",
+  "needs_pro_live": true,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Files sort themselves. ZIPs open in-app. Private stays private.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 19,
+  "theme": "Pro: sort & vault",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "comparisons/05-before-after-files.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Your Files folder. Before. After."
+ },
+ {
+  "day": 19,
+  "theme": "Pro: sort & vault",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/10-feature-vault.png",
+  "needs_pro_live": true,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Private stays private."
+ },
+ {
+  "day": 20,
+  "theme": "Pro: unzip",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/09-unzip.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "ZIP in. Folder out."
+ },
+ {
+  "day": 20,
+  "theme": "Pro: unzip",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/10-faceid-folder.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Some files are nobody's business. Lock them in a folder only Face ID opens."
+ },
+ {
+  "day": 21,
+  "theme": "Big files",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/19-big-files.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "6 GB? Fine."
+ },
+ {
+  "day": 21,
+  "theme": "Big files",
+  "time_utc": "17:00",
+  "kind": "thread",
+  "asset": "thread:week3",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#week3"
+ },
+ {
+  "day": 22,
+  "theme": "Any file",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/15-any-file.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "PDF, ZIP, ISO, EPUB, M4A, MP4… Any file. One home."
+ },
+ {
+  "day": 22,
+  "theme": "Any file",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/16-lives-in-files.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "No hidden vault. No mystery cache. Your files live in the Files app."
+ },
+ {
+  "day": 22,
+  "theme": "Any file",
+  "time_utc": "23:00",
+  "kind": "manual",
+  "asset": "reddit:r/apple (App Saturday, only on a Saturday)",
+  "needs_pro_live": false,
+  "platforms": "Manual (owner posts)",
+  "caption": "see copy/reddit.md"
+ },
+ {
+  "day": 23,
+  "theme": "Details",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/17-clean-names.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Goodbye, file(3).pdf. Tanzeel gives every file a clean, unique name."
+ },
+ {
+  "day": 23,
+  "theme": "Details",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/18-ding-done.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Ding. Done. Start it, put your phone down, get a tap on the shoulder when it lands."
+ },
+ {
+  "day": 24,
+  "theme": "Replay best video",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/02-pov-97-percent.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "POV: your 4 GB file hits 97% and the Wi-Fi drops.\n\nMost apps: back to 0%.\nTanzeel: picks up at 97%.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 24,
+  "theme": "Replay best video",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/08-last-byte.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "The last byte matters most."
+ },
+ {
+  "day": 25,
+  "theme": "Design",
+  "time_utc": "13:00",
+  "kind": "image",
+  "asset": "feed/20-made-for-ios26.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Liquid Glass. Dynamic Island. Live Activities. Feels like it shipped with iOS."
+ },
+ {
+  "day": 25,
+  "theme": "Design",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/07-last-byte.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Wi-Fi dropped? So what."
+ },
+ {
+  "day": 25,
+  "theme": "Design",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/12-link-in-bio.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Stop starting over. Link in bio."
+ },
+ {
+  "day": 26,
+  "theme": "Replay",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/03-browse-tap-saved.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Browse. Tap a file link. It's caught.\n\nTanzeel's built-in browser saves file links straight to Files.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 26,
+  "theme": "Replay",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/05-no-account.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "No account. No ads. No tracking. That's the whole privacy policy energy."
+ },
+ {
+  "day": 27,
+  "theme": "Replay",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/landscape/07-ten-things-16x9.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, X (YouTube for 16:9)",
+  "caption": "10 things in 10 seconds.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 27,
+  "theme": "Replay",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "square/06-zip-in.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "ZIP in.\nFolder out."
+ },
+ {
+  "day": 28,
+  "theme": "Social proof",
+  "time_utc": "13:00",
+  "kind": "thread",
+  "asset": "thread:reviews",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#reviews"
+ },
+ {
+  "day": 28,
+  "theme": "Social proof",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/02-keeps-going.png",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "Close the app. The transfer stays open."
+ },
+ {
+  "day": 29,
+  "theme": "Replay",
+  "time_utc": "13:00",
+  "kind": "video",
+  "asset": "videos/vertical/04-link-expired.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "Signed links expire. Your progress shouldn't.\n\nPaste a fresh link to the same file and Tanzeel carries on from where it stopped.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 29,
+  "theme": "Replay",
+  "time_utc": "17:00",
+  "kind": "image",
+  "asset": "feed/04-sorted-sealed.png",
+  "needs_pro_live": true,
+  "platforms": "X",
+  "caption": "Files sort themselves. Private stays private."
+ },
+ {
+  "day": 30,
+  "theme": "Thank you",
+  "time_utc": "13:00",
+  "kind": "thread",
+  "asset": "thread:day30",
+  "needs_pro_live": false,
+  "platforms": "X",
+  "caption": "see copy/threads.md#day30"
+ },
+ {
+  "day": 30,
+  "theme": "Thank you",
+  "time_utc": "17:00",
+  "kind": "video",
+  "asset": "videos/vertical/01-launch-trailer.mp4",
+  "needs_pro_live": false,
+  "platforms": "X, IG/TikTok/Reels/Shorts",
+  "caption": "It's here. Tanzeel Files is on the App Store.\n\nBackground transfers that resume from the last byte, a built-in browser that catches file links, and everything lands in Files.\n\nBuilt solo, for iOS 26.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "day": 30,
+  "theme": "Thank you",
+  "time_utc": "23:00",
+  "kind": "story",
+  "asset": "stories/11-rate-us.png",
+  "needs_pro_live": false,
+  "platforms": ", Instagram story (X: post as image)",
+  "caption": "Enjoying Tanzeel? A 10-second rating helps a solo-built app reach more people."
+ }
+]
