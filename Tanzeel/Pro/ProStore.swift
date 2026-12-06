@@ -75,6 +75,10 @@ final class ProStore {
 
     /// Call once at launch.
     func start() {
+        #if DEBUG
+        // Store-capture mode: no StoreKit calls (they'd ask the simulator to sign in).
+        if DemoDirector.isActive { isPro = true; ProAccess.set(true); return }
+        #endif
         detectLegacyUser()
         updates = Task.detached { [weak self] in
             for await result in Transaction.updates {
@@ -97,6 +101,9 @@ final class ProStore {
     func product(_ id: String) -> Product? { products[id] }
 
     func loadProducts() async {
+        #if DEBUG
+        if DemoDirector.isActive { return }
+        #endif
         guard products.isEmpty else { return }
         isLoading = true
         defer { isLoading = false }

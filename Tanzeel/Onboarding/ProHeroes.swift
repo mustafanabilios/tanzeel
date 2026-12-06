@@ -111,7 +111,7 @@ struct SpeedDuelHero: View {
                     let fill = min(1, progress * wobble * 1.05)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.08))
+                            Capsule().fill(Color.white.opacity(0.16))
                             Capsule()
                                 .fill(tint)
                                 .frame(width: geo.size.width * (done ? 1 : fill))
