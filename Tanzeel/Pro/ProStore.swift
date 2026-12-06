@@ -64,8 +64,6 @@ final class ProStore {
     private(set) var isPro = ProAccess.isPro
     private(set) var variant: PaywallVariant = ExperimentStore.variant
     private(set) var isLegacy = ProAccess.isLegacyUser
-    /// TestFlight / sandbox: shows the tester switches in Settings.
-    private(set) var isTestEnvironment = false
     private(set) var isLoading = false
     private(set) var purchaseError: String?
     /// Set to show the paywall from anywhere (the reason drives its headline).
@@ -85,7 +83,7 @@ final class ProStore {
             }
         }
         Task {
-            await detectEnvironment()
+            await detectLegacyFromAppStore()
             await loadProducts()
             await refreshEntitlements()
         }
@@ -161,53 +159,30 @@ final class ProStore {
             if let expiry = transaction.expirationDate, expiry < Date() { continue }
             unlocked = true
         }
-        if testerProOverride == true { unlocked = true }
-        if testerProOverride == false { unlocked = false }
+        #if DEBUG
+        if DemoDirector.isActive { unlocked = true }
+        #endif
         let changed = unlocked != isPro
         isPro = unlocked
         ProAccess.set(unlocked)
         if changed { DownloadManager.shared.proStatusChanged() }
     }
 
-    // MARK: Tester switches (TestFlight / sandbox only)
-
-    var testerProOverride: Bool? {
-        get {
-            guard isTestEnvironment, let v = UserDefaults.standard.object(forKey: "tester.proOverride") as? Bool else { return nil }
-            return v
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: "tester.proOverride")
-            Task { await refreshEntitlements() }
-        }
-    }
-
-    func setTesterVariant(_ value: PaywallVariant) {
-        guard isTestEnvironment else { return }
-        ExperimentStore.override(value)
-        variant = value
-    }
-
-    func setTesterLegacy(_ legacy: Bool) {
-        guard isTestEnvironment else { return }
-        UserDefaults.standard.set(legacy, forKey: "pro.legacyUser")
-        isLegacy = legacy
-    }
+    #if DEBUG
+    /// Store-capture mode only.
+    func demoOverride(variant: PaywallVariant) { self.variant = variant }
+    #endif
 
     // MARK: Private
 
-    private func detectEnvironment() async {
+    private func detectLegacyFromAppStore() async {
         if let result = try? await AppTransaction.shared, case .verified(let app) = result {
-            isTestEnvironment = app.environment != .production
             // Production: people who first installed a build before Pro (build < 25) keep a soft paywall.
             if app.environment == .production, let build = Int(app.originalAppVersion), build < 25 {
                 ProAccess.markLegacy()
                 isLegacy = true
             }
         }
-        #if DEBUG
-        isTestEnvironment = true
-        #endif
     }
 
     /// Anyone who finished onboarding before this version existed is a legacy user.

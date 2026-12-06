@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Three-page welcome tour. Each page has a live, looping scene that shows the feature
+/// Five-page welcome tour. Each page has a live, looping scene that shows the feature
 /// instead of describing it: the download orb, the Live Activity, and the magnetic catch.
 struct OnboardingView: View {
     static let completedKey = "onboarding.completed"
@@ -203,6 +203,35 @@ struct OnboardingPageModel: Identifiable {
                 Chip(symbol: "safari.fill", arabic: "إضافة Safari", english: "Safari extension")
             ]
         )
+,
+        OnboardingPageModel(
+            id: 3,
+            accent: Color(red: 0.98, green: 0.70, blue: 0.20),
+            eyebrowAr: "TANZEEL PRO", eyebrowEn: "TANZEEL PRO",
+            titleAr: "16 طريق\nلنفس الملف.",
+            titleEn: "Sixteen lanes.\nOne file.",
+            subtitleAr: "Pro بيفتح حتى 16 اتصال للملف بدل 4، وبيخليك تجدول النقل يشتغل بالليل أو على الـ Wi-Fi بس — حتى والتطبيق مسكّر.",
+            subtitleEn: "Pro opens up to 16 connections per file instead of 4, and lets you schedule transfers for tonight or Wi-Fi only — even with the app closed.",
+            chips: [
+                Chip(symbol: "bolt.horizontal.fill", arabic: "حتى ×16", english: "Up to ×16"),
+                Chip(symbol: "clock.badge.checkmark.fill", arabic: "جدولة", english: "Scheduling"),
+                Chip(symbol: "square.stack.3d.up.fill", arabic: "ملفات بلا حد", english: "Unlimited files")
+            ]
+        ),
+        OnboardingPageModel(
+            id: 4,
+            accent: Color(red: 0.93, green: 0.36, blue: 0.66),
+            eyebrowAr: "رتّب واحمِ", eyebrowEn: "SORTED & SEALED",
+            titleAr: "ملفاتك بترتّب حالها.\nوالخاص بيضل خاص.",
+            titleEn: "Files sort themselves.\nPrivate stays private.",
+            subtitleAr: "كل ملف بيروح لمجلده لحاله، وأرشيفات ZIP بتنفتح بلمسة، والملفات الحساسة بتنقفل بمجلد ما بيفتح إلا بـ Face ID.",
+            subtitleEn: "Every file finds its folder, ZIP archives open with a tap, and sensitive files lock away in a folder only Face ID opens.",
+            chips: [
+                Chip(symbol: "folder.fill.badge.gearshape", arabic: "ترتيب تلقائي", english: "Auto-sort"),
+                Chip(symbol: "doc.zipper", arabic: "فك ZIP", english: "Unzip"),
+                Chip(symbol: "faceid", arabic: "مجلد Face ID", english: "Face ID folder")
+            ]
+        )
     ]
 }
 
@@ -277,7 +306,9 @@ private struct OnboardingPageView: View {
         switch model.id {
         case 0: OrbHero(accent: model.accent, active: isActive)
         case 1: LiveActivityHero(accent: model.accent, lang: lang, active: isActive)
-        default: MagneticCatchHero(accent: model.accent, lang: lang, active: isActive)
+        case 2: MagneticCatchHero(accent: model.accent, lang: lang, active: isActive)
+        case 3: SpeedDuelHero(accent: model.accent, lang: lang, active: isActive)
+        default: VaultHero(accent: model.accent, lang: lang, active: isActive)
         }
     }
 }
@@ -364,7 +395,7 @@ private struct PageDots: View {
 }
 
 /// A soft light sweep across the final call-to-action.
-private struct ShimmerSweep: View {
+struct ShimmerSweep: View {
     var body: some View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate
@@ -382,7 +413,7 @@ private struct ShimmerSweep: View {
 
 // MARK: - Animated backdrop
 
-private struct OnboardingBackdrop: View {
+struct OnboardingBackdrop: View {
     let page: Int
 
     private static func hex(_ value: UInt32) -> Color {
@@ -400,7 +431,15 @@ private struct OnboardingBackdrop: View {
          hex(0x07051A), hex(0x221654), hex(0x060418)],
         [hex(0x031712), hex(0x0A3B2C), hex(0x062030),
          hex(0x0E5A43), hex(0x22C17E), hex(0x0D4A5C),
-         hex(0x03100D), hex(0x0A3226), hex(0x020C0A)]
+         hex(0x03100D), hex(0x0A3226), hex(0x020C0A)],
+        // Pro speed — amber
+        [hex(0x140B02), hex(0x3D2405), hex(0x1C1206),
+         hex(0x6B3D06), hex(0xF5A524), hex(0x4A2A08),
+         hex(0x0E0702), hex(0x2E1A04), hex(0x0A0502)],
+        // Vault — magenta
+        [hex(0x14051A), hex(0x3A0E40), hex(0x1A0828),
+         hex(0x5E1466), hex(0xE0459B), hex(0x3A1260),
+         hex(0x0D0412), hex(0x2A0A30), hex(0x08020C)]
     ]
 
     private func points(at time: Double) -> [SIMD2<Float>] {

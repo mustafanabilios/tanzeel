@@ -28,6 +28,8 @@ enum DemoDirector {
         L10n.defaults.set(lang, forKey: L10n.storageKey)
         UserDefaults.standard.set(lang, forKey: L10n.storageKey)
         let showsOnboarding = scene == "onboarding" || scene == "film-onboarding"
+        if scene == "paywall-a" { ProStore.shared.demoOverride(variant: .a) }
+        if scene == "paywall-b" { ProStore.shared.demoOverride(variant: .b) }
         UserDefaults.standard.set(!showsOnboarding, forKey: OnboardingView.completedKey)
         UserDefaults.standard.set(8, forKey: AppSettings.Keys.maxConnections)
         AppSettings.batchStartedAt = Date().addingTimeInterval(-3 * 3600)
@@ -127,6 +129,10 @@ enum DemoDirector {
                 router.tab = .downloads
                 manager.demoAddStream(title: name("فيديو-الرحلة", "Trip-Video"), quality: "1080p")
             }
+        case "paywall-a", "paywall-b":
+            router.tab = .downloads
+            await wait(0.3)
+            ProStore.shared.presentedReason = .speed
         case "film-downloads":
             router.tab = .downloads
             await wait(6)

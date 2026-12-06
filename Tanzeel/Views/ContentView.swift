@@ -70,7 +70,10 @@ struct ContentView: View {
             .sheet(item: Binding(get: { manager.firstSuccess }, set: { manager.firstSuccess = $0 })) { info in
                 FirstSuccessCard(info: info) {
                     manager.firstSuccess = nil
-                    paywall = .firstSuccess
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        paywall = .firstSuccess
+                    }
                 } onClose: {
                     manager.firstSuccess = nil
                 }
@@ -312,15 +315,17 @@ struct ContentView: View {
         if item.state == .completed, let url = item.localURL {
             Button { previewURL = url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
             ShareLink(item: url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
-            Button { FilesAppOpener.openDownloadsFolder() } label: {
-                Label(tr("إظهار في تطبيق الملفات", "Show in Files"), systemImage: "folder")
+            if item.isPrivate != true {
+                Button { FilesAppOpener.openDownloadsFolder() } label: {
+                    Label(tr("إظهار في تطبيق الملفات", "Show in Files"), systemImage: "folder")
+                }
             }
         } else if item.state.isActive {
             Button { manager.pause(item.id) } label: { Label(tr("إيقاف مؤقت", "Pause"), systemImage: "pause.fill") }
         } else {
             Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
         }
-        if item.state == .completed, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
+        if item.state == .completed, item.isPrivate != true, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
             Button {
                 if pro.isPro { manager.extract(item.id) } else { paywall = .unzip }
             } label: {

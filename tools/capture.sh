@@ -48,6 +48,10 @@ for L in ar en; do
   shot 06-quality quality $L 8
   shot 07-refresh refresh $L 3.5
   shot 08-settings settings $L 3.5
+  shot 09-onboarding-4 onboarding $L 4.5 -demoPage 3
+  shot 10-onboarding-5 onboarding $L 4.5 -demoPage 4
+  shot 11-paywall-a paywall-a $L 4
+  shot 12-paywall-b paywall-b $L 4
   rec film-onboarding film-onboarding $L 12
   rec film-downloads film-downloads $L 10
   rec film-browser film-browser $L 8

@@ -213,31 +213,8 @@ struct SettingsView: View {
                 }
             }
 
-            if pro.isTestEnvironment {
-                Picker(tr("مجموعة التجربة (للمختبرين)", "Test group (testers)"), selection: Binding(
-                    get: { pro.variant.rawValue },
-                    set: { pro.setTesterVariant(PaywallVariant(rawValue: $0) ?? .a) })) {
-                    Text("A").tag("A")
-                    Text("B").tag("B")
-                }
-                Toggle(tr("مستخدم قديم (بدون جدار)", "Legacy user (no hard wall)"), isOn: Binding(
-                    get: { ProAccess.isLegacyUser },
-                    set: { pro.setTesterLegacy($0) }))
-                Picker(tr("فرض حالة Pro", "Force Pro state"), selection: Binding(
-                    get: { pro.testerProOverride.map { $0 ? 1 : 0 } ?? -1 },
-                    set: { pro.testerProOverride = $0 == -1 ? nil : ($0 == 1) })) {
-                    Text(tr("حقيقي", "Real")).tag(-1)
-                    Text("Pro").tag(1)
-                    Text(tr("مجاني", "Free")).tag(0)
-                }
-            }
         } header: {
             Text("Tanzeel Pro")
-        } footer: {
-            if pro.isTestEnvironment {
-                Text(tr("خيارات المختبرين تظهر فقط في TestFlight. الشراء هنا تجريبي ومجاني.",
-                        "Tester options appear only in TestFlight. Purchases here are sandbox and free."))
-            }
         }
     }
 }

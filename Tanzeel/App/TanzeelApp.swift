@@ -120,6 +120,10 @@ struct AppShell: View {
                 .zIndex(1)
             }
         }
+        .fullScreenCover(item: Binding(get: { pro.presentedReason }, set: { pro.presentedReason = $0 })) { reason in
+            PaywallView(reason: reason) { pro.presentedReason = nil }
+                .environment(\.layoutDirection, L10n.direction(for: lang))
+        }
         .fullScreenCover(isPresented: $onboardingPaywall) {
             PaywallView(reason: .onboarding) { onboardingPaywall = false }
                 .environment(\.layoutDirection, L10n.direction(for: lang))
