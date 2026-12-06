@@ -36,7 +36,9 @@ jobs:
           set -o pipefail
           xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO | tail -30
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/sim.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/sim.log" | sort -u | head -40; exit 1; }
+          tail -5 "$RUNNER_TEMP/sim.log"
       - name: Capture
         run: bash tools/capture.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" capture-out
       - name: Publish raw captures to the capture-raw branch
