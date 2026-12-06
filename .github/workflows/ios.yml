@@ -17,6 +17,9 @@ on:
       capture:
         description: "true = record store screenshots/videos in the simulator (Debug demo mode)"
         default: "false"
+      capture_set:
+        description: "Regex of capture names to record (empty = all)"
+        default: ""
 jobs:
   capture:
     if: ${{ inputs.capture == 'true' }}
@@ -40,6 +43,8 @@ jobs:
             || { grep -E "error:" "$RUNNER_TEMP/sim.log" | sort -u | head -40; exit 1; }
           tail -5 "$RUNNER_TEMP/sim.log"
       - name: Capture
+        env:
+          CAPTURE_SET: ${{ inputs.capture_set }}
         run: bash tools/capture.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" capture-out
       - name: Publish raw captures to the capture-raw branch
         if: always()

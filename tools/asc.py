@@ -116,11 +116,14 @@ def dump():
 
 # ---------------------------------------------------------------- apply
 
-LOCALES = {"ar": "ar-SA", "en": "en-US"}
+LOCALES = {"ar": "ar-SA", "en": "en-US", "es": "es-ES", "pt": "pt-BR", "fr": "fr-FR",
+           "de": "de-DE", "tr": "tr", "id": "id"}
+PRIVACY_URL = "https://tanzeelapp.surge.sh/privacy.html"
+SUPPORT_URL = "https://tanzeelapp.surge.sh/support.html"
 SHOT_TYPE = "APP_IPHONE_67"
 PREVIEW_TYPE = "IPHONE_67"
-EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED",
-            "INVALID_BINARY", "WAITING_FOR_REVIEW", "READY_FOR_REVIEW"}
+# Only versions nobody is reviewing may be renamed to the new version number.
+EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
 
 
 def text(locale_dir, name):
@@ -265,6 +268,7 @@ def apply(version, build):
                                              ("promotionalText", "promotional_text"), ("whatsNew", "whats_new"),
                                              ("supportUrl", "support_url"), ("marketingUrl", "marketing_url"))}
         fields = {k: val for k, val in fields.items() if val}
+        fields.setdefault("supportUrl", SUPPORT_URL)
         if locale in existing:
             lid = existing[locale]["id"]
             call("PATCH", "/v1/appStoreVersionLocalizations/" + lid, {"data": {
@@ -278,7 +282,15 @@ def apply(version, build):
         print("text updated", locale)
 
         if info:
-            for il in get_all("/v1/appInfos/%s/appInfoLocalizations" % info["id"]):
+            info_locs = get_all("/v1/appInfos/%s/appInfoLocalizations" % info["id"])
+            if not any(il["attributes"]["locale"] == locale for il in info_locs):
+                ia = {"locale": locale, "privacyPolicyUrl": PRIVACY_URL,
+                      "name": text(d, "name") or "Tanzeel Files", "subtitle": text(d, "subtitle")}
+                call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations",
+                     "attributes": {k: v for k, v in ia.items() if v},
+                     "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}}}})
+                print("app info localization created", locale)
+            for il in info_locs:
                 if il["attributes"]["locale"] == locale:
                     ia = {k: text(d, f) for k, f in (("name", "name"), ("subtitle", "subtitle"))}
                     ia = {k: val for k, val in ia.items() if val}
@@ -368,10 +380,14 @@ def review_shot_path():
     return None
 
 
-def upload_review_shot(kind, rel_name, rel_type, parent_id, existing):
-    if existing:
+def upload_review_shot(kind, rel_name, rel_type, parent_id, existing, product_id=None):
+    dedicated = (ROOT / "iap" / ("%s.png" % product_id)) if product_id else None
+    if existing and dedicated and dedicated.exists():
+        call("DELETE", "/v1/%s/%s" % (kind, existing["id"]))
+        print("  old review screenshot removed")
+    elif existing:
         return
-    path = review_shot_path()
+    path = dedicated if dedicated and dedicated.exists() else review_shot_path()
     if not path:
         print("no review screenshot available")
         return
@@ -474,7 +490,7 @@ def iap():
 
         shot = call("GET", "/v1/subscriptions/%s/appStoreReviewScreenshot" % sid, ok404=True)
         upload_review_shot("subscriptionAppStoreReviewScreenshots", "subscription", "subscriptions", sid,
-                           shot and shot.get("data"))
+                           shot and shot.get("data"), spec["id"])
 
     # Non-consumables (lifetime A / B)
     current = {i["attributes"]["productId"]: i for i in get_all("/v1/apps/%s/inAppPurchasesV2?limit=200" % aid)}
@@ -519,7 +535,7 @@ def iap():
             print("  price schedule set", spec["usd"])
         shot = call("GET", "/v2/inAppPurchases/%s/appStoreReviewScreenshot" % iid, ok404=True)
         upload_review_shot("inAppPurchaseAppStoreReviewScreenshots", "inAppPurchaseV2", "inAppPurchases", iid,
-                           shot and shot.get("data"))
+                           shot and shot.get("data"), spec["id"])
 
     # Report states
     for s in get_all("/v1/subscriptionGroups/%s/subscriptions" % gid):

@@ -22,14 +22,17 @@ launch() { # scene lang [extra...]
   xcrun simctl launch "$UDID" "$BID" -TanzeelDemo YES -demoScene "$scene" -demoLang "$lang" \
     -AppleLanguages "($lang)" -AppleLocale "$locale" "$@" >/dev/null
 }
+ONLY="${CAPTURE_SET:-}"
 shot() { # name scene lang wait [extra...]
   local name=$1 scene=$2 lang=$3 wait=$4; shift 4
+  if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
   mkdir -p "$OUT/shots/$lang"
   launch "$scene" "$lang" "$@"; sleep "$wait"
   xcrun simctl io "$UDID" screenshot "$OUT/shots/$lang/$name.png" && echo "shot $lang/$name"
 }
 rec() { # name scene lang seconds [extra...]
   local name=$1 scene=$2 lang=$3 secs=$4; shift 4
+  if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
   mkdir -p "$OUT/video/$lang"
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1 || true
   xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/video/$lang/$name.mov" &

@@ -1,0 +1,38 @@
+Tanzeel es un organizador de archivos y navegador para iPhone. Guarda en una carpeta de tu dispositivo los documentos, archivos comprimidos y medios que tienes derecho a conservar, y deja que los archivos grandes terminen solos, incluso cuando sales de la app.
+
+TRANSFERENCIAS MÁS RÁPIDAS
+Si el servidor lo permite, Tanzeel divide un archivo grande en partes, las transfiere por varias conexiones a la vez y luego las une y verifica.
+
+SIGUE EN SEGUNDO PLANO
+Bloquea el teléfono o cambia de app: iOS continúa la transferencia. Progreso, velocidad y tiempo restante en la pantalla de bloqueo y en la Dynamic Island, con aviso al terminar.
+
+CONTINÚA DONDE SE QUEDÓ
+Pausa y reanuda desde el mismo punto. Si un enlace caduca a mitad, abre de nuevo la página o pega un enlace nuevo al mismo archivo y Tanzeel continúa.
+
+NAVEGA Y GUARDA
+Usa el navegador integrado y toca el enlace de un archivo. Tanzeel lo captura y mantiene la sesión del sitio para que funcionen los enlaces protegidos.
+
+TANZEEL PRO
+La versión gratuita cubre lo esencial. Pro añade:
+• Hasta 16 conexiones por archivo en lugar de 4
+• Archivos ilimitados a la vez
+• Transferencias programadas (esta noche o solo Wi-Fi)
+• Descompresión de ZIP en la app
+• Carpeta privada que solo abre Face ID
+• Orden automático en Vídeos, Audio, Documentos, Archivos e Imágenes
+• Continuar un enlace caducado
+Pro está disponible como suscripción anual con 7 días de prueba gratis, suscripción mensual o compra única de por vida. Las suscripciones se renuevan automáticamente salvo que se cancelen al menos 24 horas antes del fin del periodo; gestiónalas en los ajustes de tu cuenta de Apple.
+
+ENVÍA ENLACES DESDE CUALQUIER LUGAR
+• Extensión de Safari
+• "Guardar con Tanzeel" en el menú Compartir
+• Pega varios enlaces a la vez
+
+TUS ARCHIVOS SON TUYOS
+Todo se guarda en tu dispositivo, en Archivos › En mi iPhone › Tanzeel. Sin cuenta, sin anuncios, sin recopilar datos.
+
+USO RESPONSABLE
+Guarda solo archivos y medios que te pertenecen o que tienes permiso para conservar. Tanzeel no funciona con YouTube, redes sociales ni servicios de streaming, no evita DRM y no admite torrents ni directos.
+
+Términos de uso: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacidad: https://tanzeelapp.surge.sh/privacy.html

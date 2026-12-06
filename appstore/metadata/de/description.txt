@@ -1,0 +1,38 @@
+Tanzeel ist ein Datei-Organizer und Browser fürs iPhone. Bewahre Dokumente, Archive und Medien, die du behalten darfst, in einem Ordner auf deinem Gerät auf – und lass große Dateien von selbst fertig werden, auch wenn du die App verlässt.
+
+SCHNELLERE ÜBERTRAGUNGEN
+Wenn der Server es unterstützt, teilt Tanzeel eine große Datei in Teile, überträgt sie über mehrere Verbindungen gleichzeitig und fügt sie danach geprüft zusammen.
+
+LÄUFT IM HINTERGRUND WEITER
+Sperre dein iPhone oder wechsle die App: iOS setzt die Übertragung fort. Fortschritt, Tempo und Restzeit auf dem Sperrbildschirm und in der Dynamic Island, mit Hinweis bei Abschluss.
+
+MACHT DORT WEITER, WO ES AUFHÖRTE
+Pausieren und an derselben Stelle fortsetzen. Läuft ein Link mittendrin ab, öffne die Seite erneut oder füge einen neuen Link zur selben Datei ein – Tanzeel macht weiter.
+
+SURFEN UND SICHERN
+Nutze den integrierten Browser und tippe auf einen Dateilink. Tanzeel erfasst ihn und behält die Anmeldung der Website, damit geschützte Links funktionieren.
+
+TANZEEL PRO
+Die Gratisversion deckt das Wesentliche ab. Pro bietet zusätzlich:
+• Bis zu 16 Verbindungen pro Datei statt 4
+• Unbegrenzt viele Dateien gleichzeitig
+• Geplante Übertragungen (heute Nacht oder nur per WLAN)
+• ZIP-Archive direkt in der App entpacken
+• Einen privaten Ordner, den nur Face ID öffnet
+• Automatische Sortierung in Videos, Audio, Dokumente, Archive und Bilder
+• Abgelaufene Links fortsetzen
+Pro gibt es als Jahresabo mit 7 Tagen Gratistest, als Monatsabo oder als einmaligen Kauf auf Lebenszeit. Abos verlängern sich automatisch, wenn sie nicht mindestens 24 Stunden vor Ende des Zeitraums gekündigt werden; verwalte sie in den Einstellungen deines Apple Accounts.
+
+LINKS VON ÜBERALL SENDEN
+• Safari-Erweiterung
+• „Mit Tanzeel sichern“ im Teilen-Menü
+• Mehrere Links auf einmal einfügen
+
+DEINE DATEIEN BLEIBEN DEINE
+Alles wird auf deinem Gerät gesichert, unter Dateien › Auf meinem iPhone › Tanzeel. Kein Konto, keine Werbung, keine Datenerhebung.
+
+VERANTWORTUNGSVOLLE NUTZUNG
+Sichere nur Dateien und Medien, die dir gehören oder die du behalten darfst. Tanzeel funktioniert nicht mit YouTube, sozialen Netzwerken oder Streamingdiensten, umgeht kein DRM und unterstützt weder Torrents noch Livestreams.
+
+Nutzungsbedingungen: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Datenschutz: https://tanzeelapp.surge.sh/privacy.html

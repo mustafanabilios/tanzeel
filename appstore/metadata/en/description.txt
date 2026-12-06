@@ -12,6 +12,17 @@ Pause and continue from the same point. If a link expires halfway, open the page
 BROWSE AND SAVE
 Use the built-in browser and tap a file link — a document, an archive, an image set. Tanzeel catches it and keeps the site's sign-in so protected links still work. For streamed media on sites that allow saving, choose a quality or audio only and get a regular MP4 or M4A file.
 
+TANZEEL PRO
+Free covers the essentials. Pro adds:
+• Up to 16 connections per file instead of 4
+• Unlimited files at the same time
+• Scheduled transfers (tonight, or Wi-Fi only)
+• Unzip ZIP archives right in the app
+• A private folder that opens only with Face ID
+• Automatic sorting into Videos, Audio, Documents, Archives and Images
+• Continue an expired link
+Pro is available as a yearly subscription with a 7-day free trial, a monthly subscription, or a one-time lifetime purchase. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period; manage or cancel them in your Apple Account settings.
+
 SEND LINKS FROM ANYWHERE
 • Safari extension: a Tanzeel button next to file links
 • "Save with Tanzeel" in the share sheet
@@ -22,3 +33,6 @@ Everything is saved on your device in Files › On My iPhone › Tanzeel. No acc
 
 RESPONSIBLE USE
 Please save only files and media you own or have permission to keep. Tanzeel does not work with YouTube, social networks or streaming services, does not bypass DRM, and does not support torrents or live broadcasts.
+
+Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacy Policy: https://tanzeelapp.surge.sh/privacy.html

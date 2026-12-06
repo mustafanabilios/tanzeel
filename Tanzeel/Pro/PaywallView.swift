@@ -18,6 +18,14 @@ struct PaywallView: View {
     @State private var appeared = false
 
     private var variant: PaywallVariant { store.variant }
+
+    private static var isCapture: Bool {
+        #if DEBUG
+        return DemoDirector.isActive
+        #else
+        return false
+        #endif
+    }
     private var lang: String { L10n.current }
     private let gold = Color(red: 0.98, green: 0.70, blue: 0.20)
 
@@ -296,7 +304,7 @@ struct PaywallView: View {
             .buttonStyle(.glassProminent)
             .tint(gold)
             .controlSize(.large)
-            .disabled(busy || store.product(selected) == nil)
+            .disabled(busy || (store.product(selected) == nil && !Self.isCapture))
 
             Text(disclosure)
                 .font(.system(size: 11))
@@ -384,26 +392,34 @@ private struct AbilityReel: View {
         let width = 170.0 * Double(items.count)
         let wrapped = offset.truncatingRemainder(dividingBy: width)
         let x = -(wrapped < 0 ? wrapped + width : wrapped)
-        return HStack(spacing: 10) {
-            ForEach(Array(tiles.enumerated()), id: \.offset) { _, item in
-                HStack(spacing: 7) {
-                    Image(systemName: item.symbol)
-                        .foregroundStyle(accent)
-                    Text(item.text)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+        // The strip lives in an overlay so its (very wide) size never widens the paywall's layout.
+        return Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 41)
+            .overlay(alignment: .leading) {
+                HStack(spacing: 10) {
+                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, item in
+                        tile(item)
+                    }
                 }
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .frame(width: 160, height: 40)
-                .glassEffect(.regular.tint(accent.opacity(0.1)), in: .capsule)
+                .fixedSize()
+                .offset(x: x)
             }
+            .clipped()
+    }
+
+    private func tile(_ item: Item) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: item.symbol)
+                .foregroundStyle(accent)
+            Text(item.text)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .fixedSize()
-        .offset(x: x)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 41)
-        .clipped()
+        .font(.system(size: 13, weight: .bold, design: .rounded))
+        .frame(width: 160, height: 40)
+        .glassEffect(.regular.tint(accent.opacity(0.1)), in: .capsule)
     }
 }
 

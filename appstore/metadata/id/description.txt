@@ -1,0 +1,38 @@
+Tanzeel adalah pengatur file dan browser untuk iPhone. Simpan dokumen, arsip, dan media yang berhak Anda simpan dalam satu folder di perangkat — dan biarkan file besar selesai sendiri, bahkan saat Anda keluar dari app.
+
+TRANSFER LEBIH CEPAT
+Jika server mendukung, Tanzeel membagi file besar menjadi beberapa bagian, mentransfernya lewat beberapa koneksi sekaligus, lalu menggabung dan memverifikasinya.
+
+TERUS BERJALAN DI LATAR BELAKANG
+Kunci iPhone atau pindah app: iOS melanjutkan transfer. Progres, kecepatan, dan sisa waktu tampil di Layar Terkunci dan Dynamic Island, dengan notifikasi saat selesai.
+
+LANJUT DARI TITIK TERAKHIR
+Jeda dan lanjutkan dari titik yang sama. Jika tautan kedaluwarsa di tengah jalan, buka lagi halamannya atau tempel tautan baru ke file yang sama — Tanzeel melanjutkan.
+
+JELAJAHI DAN SIMPAN
+Gunakan browser bawaan dan ketuk tautan file. Tanzeel menangkapnya dan menjaga sesi situs agar tautan yang dilindungi tetap berfungsi.
+
+TANZEEL PRO
+Versi gratis mencakup hal penting. Pro menambahkan:
+• Hingga 16 koneksi per file, bukan 4
+• File tanpa batas sekaligus
+• Transfer terjadwal (malam ini atau Wi-Fi saja)
+• Ekstrak arsip ZIP di app
+• Folder pribadi yang hanya dibuka Face ID
+• Urut otomatis ke Video, Audio, Dokumen, Arsip, dan Gambar
+• Melanjutkan tautan kedaluwarsa
+Pro tersedia sebagai langganan tahunan dengan uji coba gratis 7 hari, langganan bulanan, atau pembelian sekali seumur hidup. Langganan diperpanjang otomatis kecuali dibatalkan setidaknya 24 jam sebelum periode berakhir; kelola di pengaturan Akun Apple Anda.
+
+KIRIM TAUTAN DARI MANA SAJA
+• Ekstensi Safari
+• "Simpan dengan Tanzeel" di menu bagikan
+• Tempel beberapa tautan sekaligus
+
+FILE ANDA MILIK ANDA
+Semua tersimpan di perangkat, di File › Di iPhone Saya › Tanzeel. Tanpa akun, tanpa iklan, tanpa pengumpulan data.
+
+PENGGUNAAN BERTANGGUNG JAWAB
+Simpan hanya file dan media milik Anda atau yang Anda punya izin untuk disimpan. Tanzeel tidak bekerja dengan YouTube, media sosial, atau layanan streaming, tidak melewati DRM, dan tidak mendukung torrent maupun siaran langsung.
+
+Ketentuan Penggunaan: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privasi: https://tanzeelapp.surge.sh/privacy.html

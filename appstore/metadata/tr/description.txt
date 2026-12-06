@@ -1,0 +1,38 @@
+Tanzeel, iPhone için bir dosya düzenleyici ve tarayıcıdır. Saklama hakkına sahip olduğunuz belgeleri, arşivleri ve medyayı cihazınızdaki tek bir klasörde tutun; büyük dosyalar siz uygulamadan çıksanız bile kendiliğinden tamamlansın.
+
+DAHA HIZLI AKTARIMLAR
+Sunucu desteklediğinde Tanzeel büyük bir dosyayı parçalara böler, aynı anda birden fazla bağlantıyla aktarır, sonra birleştirip doğrular.
+
+ARKA PLANDA DEVAM EDER
+Telefonu kilitleyin veya başka uygulamaya geçin: iOS aktarımı sürdürür. İlerleme, hız ve kalan süre Kilitli Ekran'da ve Dynamic Island'da; bitince bildirim gelir.
+
+KALDIĞI YERDEN DEVAM
+Duraklatın ve aynı noktadan sürdürün. Bağlantının süresi yarıda dolarsa sayfayı yeniden açın veya aynı dosyanın yeni bağlantısını yapıştırın; Tanzeel devam eder.
+
+GEZİN VE KAYDEDİN
+Yerleşik tarayıcıyı kullanın ve bir dosya bağlantısına dokunun. Tanzeel onu yakalar ve korumalı bağlantılar çalışsın diye sitenin oturumunu korur.
+
+TANZEEL PRO
+Ücretsiz sürüm temel ihtiyaçları karşılar. Pro şunları ekler:
+• Dosya başına 4 yerine 16'ya kadar bağlantı
+• Aynı anda sınırsız dosya
+• Planlı aktarımlar (bu gece veya yalnızca Wi-Fi)
+• ZIP arşivlerini uygulamada açma
+• Yalnızca Face ID ile açılan özel klasör
+• Videolar, Ses, Belgeler, Arşivler ve Görseller klasörlerine otomatik sıralama
+• Süresi dolan bağlantıyla devam etme
+Pro; 7 gün ücretsiz denemeli yıllık abonelik, aylık abonelik veya tek seferlik ömür boyu satın alma olarak sunulur. Abonelikler, dönem bitmeden en az 24 saat önce iptal edilmezse otomatik yenilenir; Apple Hesabı ayarlarınızdan yönetebilirsiniz.
+
+HER YERDEN BAĞLANTI GÖNDERİN
+• Safari uzantısı
+• Paylaşma menüsünde "Tanzeel ile kaydet"
+• Birden fazla bağlantıyı tek seferde yapıştırın
+
+DOSYALARINIZ SİZİNDİR
+Her şey cihazınızda, Dosyalar › iPhone'umda › Tanzeel klasöründe saklanır. Hesap yok, reklam yok, veri toplama yok.
+
+SORUMLU KULLANIM
+Yalnızca size ait olan veya saklama izniniz bulunan dosya ve medyaları kaydedin. Tanzeel; YouTube, sosyal ağlar veya yayın hizmetleriyle çalışmaz, DRM'yi aşmaz, torrent ve canlı yayınları desteklemez.
+
+Kullanım Koşulları: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Gizlilik: https://tanzeelapp.surge.sh/privacy.html

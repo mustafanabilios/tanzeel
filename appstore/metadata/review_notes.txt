@@ -1,10 +1,18 @@
 Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. Everything is stored in the app's folder in the Files app. No login or account is required.
 
-WHAT'S NEW IN 1.1 (please see below how each one stays within the guidelines)
-1. Faster transfers: when a server supports byte ranges, a large file is fetched in parts over several connections (user-adjustable, default 8) inside the standard background URLSession, then joined and verified.
-2. Continue an expired link: if a server rejects a link halfway, the user can paste a fresh link (or reopen the page) to the same file; the app matches it by size and continues.
-3. Safari Web Extension and a share-sheet action ("Save with Tanzeel") that send file links from Safari / other apps to the app.
-4. Streamed media (HLS) on ordinary websites can be saved with AVAssetDownloadURLSession as an MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
+WHAT'S NEW IN 1.2 — TANZEEL PRO (in-app purchases)
+Free keeps everything users had: background transfers, resume, Live Activity, the browser, the Safari extension and the share action, up to 4 connections per file and 2 files at once.
+Pro unlocks: up to 16 connections per file, unlimited simultaneous files, scheduled / Wi-Fi-only transfers (URLSessionTask.earliestBeginDate), in-app ZIP extraction (Apple Compression framework), a private folder protected by Face ID (LocalAuthentication; usage string provided), automatic sorting into folders, and continuing an expired link.
+Saving streamed media is NOT a paid feature.
+
+Products (all StoreKit 2): Pro Yearly (7-day free trial), Pro Monthly, Pro Lifetime, and Pro Lifetime B.
+We test two price presentations with no analytics SDK: each new install is randomly placed in group A (yearly / monthly / lifetime) or group B (one lifetime purchase). Group B shows the purchase screen after the welcome tour for new installs. Both screens show the price, the renewal terms, Restore Purchases, Terms of Use (Apple standard EULA) and the privacy policy. If you see group B, any sandbox purchase unlocks the app; Restore Purchases works on both screens.
+
+FEATURES CARRIED FROM 1.1
+1. Faster transfers: when a server supports byte ranges, a large file is fetched in parts over several connections inside the standard background URLSession, then joined and verified.
+2. Continue an expired link: paste a fresh link (or reopen the page) to the same file; matched by size.
+3. Safari Web Extension and a share-sheet action ("Save with Tanzeel").
+4. Streamed media (HLS) on ordinary websites can be saved as MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
 
 GUIDELINE 2.3.7
 App name, subtitle and Home Screen name are unchanged ("Tanzeel Files" / "Tanzeel للملفات", Home Screen "Tanzeel"). In-app wording, the extension names and the metadata use Save / Files / Transfer.
