@@ -319,7 +319,77 @@ def apply(version, build):
     wait_media(loc_ids)
 
 
+def precheck(version):
+    """Fail loudly before submitting if anything Apple needs for Pro is missing."""
+    a = app(); aid = a["id"]; bad = []
+    v = next(x for x in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=20" % aid)
+             if x["attributes"]["versionString"] == version)
+    print("version", version, v["attributes"]["appStoreState"])
+    b = call("GET", "/v1/appStoreVersions/%s/build" % v["id"], ok404=True)
+    if not b or not b.get("data"): bad.append("no build attached")
+    else:
+        ba = b["data"]["attributes"]; print("build", ba.get("version"), ba.get("processingState"))
+        if ba.get("processingState") != "VALID": bad.append("build not VALID")
+    for loc in get_all("/v1/appStoreVersions/%s/appStoreVersionLocalizations" % v["id"]):
+        d = loc["attributes"].get("description") or ""
+        if "stdeula" not in d and loc["attributes"]["locale"] in ("en-US", "ar-SA"):
+            bad.append("no Terms of Use link in description " + loc["attributes"]["locale"])
+    for url in ("https://tanzeelapp.surge.sh/privacy.html", "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"):
+        try:
+            code = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).status
+        except Exception as e:
+            code = str(e)
+        print("url", url, code)
+        if code != 200: bad.append("link not reachable " + url)
+    groups = get_all("/v1/apps/%s/subscriptionGroups" % aid)
+    items = []
+    for g in groups:
+        gl = [l["attributes"]["locale"] for l in get_all("/v1/subscriptionGroups/%s/subscriptionGroupLocalizations" % g["id"])]
+        print("group", g["attributes"]["referenceName"], "localizations", gl)
+        if "en-US" not in gl: bad.append("subscription group has no en-US display name")
+        for sb in get_all("/v1/subscriptionGroups/%s/subscriptions" % g["id"]):
+            at = sb["attributes"]; sid = sb["id"]
+            locs = get_all("/v1/subscriptions/%s/subscriptionLocalizations" % sid)
+            shot = call("GET", "/v1/subscriptions/%s/appStoreReviewScreenshot" % sid, ok404=True)
+            prices = call("GET", "/v1/subscriptions/%s/prices?limit=1" % sid, ok404=True)
+            print("sub", at["productId"], at["state"], "locs", len(locs), "shot", bool(shot and shot.get("data")), "prices", bool(prices and prices.get("data")))
+            if not locs: bad.append("no localization " + at["productId"])
+            if not (shot and shot.get("data")): bad.append("no review screenshot " + at["productId"])
+            if not (prices and prices.get("data")): bad.append("no price " + at["productId"])
+            if at["state"] == "MISSING_METADATA": bad.append("missing metadata " + at["productId"])
+            items.append(("sub", sid, at["productId"], at["state"]))
+    for i in get_all("/v1/apps/%s/inAppPurchasesV2?limit=200" % aid):
+        at = i["attributes"]; iid = i["id"]
+        locs = get_all("/v2/inAppPurchases/%s/inAppPurchaseLocalizations" % iid)
+        shot = call("GET", "/v2/inAppPurchases/%s/appStoreReviewScreenshot" % iid, ok404=True)
+        print("iap", at["productId"], at["state"], "locs", len(locs), "shot", bool(shot and shot.get("data")))
+        if not locs: bad.append("no localization " + at["productId"])
+        if not (shot and shot.get("data")): bad.append("no review screenshot " + at["productId"])
+        if at["state"] == "MISSING_METADATA": bad.append("missing metadata " + at["productId"])
+        items.append(("iap", iid, at["productId"], at["state"]))
+    if bad:
+        print("BLOCKERS:"); [print(" -", x) for x in bad]
+        raise SystemExit(1)
+    print("precheck OK")
+    return items
+
+
 def submit(version):
+    items_pro = precheck(version)
+    for kind, pid, product, state in items_pro:
+        if state != "READY_TO_SUBMIT":
+            print("skip", product, state); continue
+        if kind == "sub":
+            r = call("POST", "/v1/subscriptionSubmissions", {"data": {"type": "subscriptionSubmissions",
+                     "relationships": {"subscription": {"data": {"type": "subscriptions", "id": pid}}}}}, ok404=True)
+        else:
+            r = call("POST", "/v1/inAppPurchaseSubmissions", {"data": {"type": "inAppPurchaseSubmissions",
+                     "relationships": {"inAppPurchaseV2": {"data": {"type": "inAppPurchases", "id": pid}}}}}, ok404=True)
+        print("queued with version:", product, "ok" if r else "not accepted")
+    _submit_version(version)
+
+
+def _submit_version(version):
     a = app()
     aid = a["id"]
     v = next(x for x in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=20" % aid)
