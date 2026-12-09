@@ -74,6 +74,9 @@ jobs:
       - name: In-app purchases
         if: ${{ inputs.appstore_action == 'iap' }}
         run: python3 tools/asc.py iap
+      - name: In-app event
+        if: ${{ inputs.appstore_action == 'event' }}
+        run: python3 tools/asc.py event
       - name: Submit for review
         if: ${{ endsWith(inputs.appstore_action, 'submit') }}
         run: python3 tools/asc.py submit "${{ inputs.appstore_version }}"

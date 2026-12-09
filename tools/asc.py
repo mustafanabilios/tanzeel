@@ -398,7 +398,13 @@ def _submit_version(version):
     sub = subs[0] if subs else call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions",
         "attributes": {"platform": "IOS"},
         "relationships": {"app": {"data": {"type": "apps", "id": aid}}}}})["data"]
-    items = get_all("/v1/reviewSubmissions/%s/items" % sub["id"])
+    for e in get_all("/v1/apps/%s/appEvents?limit=50" % aid):
+        if e["attributes"].get("eventState") == "READY_FOR_REVIEW":
+            call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
+                "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
+                                  "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
+            print("event added to submission", e["attributes"]["referenceName"])
+    items = [x for x in get_all("/v1/reviewSubmissions/%s/items" % sub["id"]) if x.get("relationships", {}).get("appStoreVersion")]
     if not items:
         call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
             "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
@@ -408,6 +414,70 @@ def _submit_version(version):
     print("submitted for review:", r["data"]["attributes"].get("state"))
 
 
+
+
+# ---------------------------------------------------------------- in-app event (Pro launch)
+EVENT = {
+    "ref": "Tanzeel Pro launch",
+    "publish": "2026-12-12T08:00:00Z", "start": "2026-12-14T08:00:00Z", "end": "2027-01-12T20:00:00Z",
+    "locs": {
+        "en-US": ("Tanzeel Pro Is Here", "16 lanes per file, plus overnight scheduling",
+                  "Up to 16 connections per file, Wi-Fi-only scheduling, auto-sort, one-tap unzip and a Face ID folder."),
+        "ar-SA": ("وصل Tanzeel Pro", "حتى 16 اتصال للملف، وجدولة ليلية",
+                  "حتى 16 اتصال للملف، جدولة على الواي فاي، ترتيب تلقائي، فك ZIP بلمسة، ومجلد خاص بـ Face ID."),
+    },
+}
+
+
+def upload_event_asset(loc_id, path, kind):
+    data = path.read_bytes()
+    res = call("POST", "/v1/appEventScreenshots", {"data": {"type": "appEventScreenshots",
+        "attributes": {"fileName": path.name, "fileSize": len(data), "appEventAssetType": kind},
+        "relationships": {"appEventLocalization": rel("appEventLocalizations", loc_id)}}})["data"]
+    for op in res["attributes"]["uploadOperations"]:
+        req = urllib.request.Request(op["url"], method=op["method"], data=data[op["offset"]:op["offset"] + op["length"]],
+                                     headers={h["name"]: h["value"] for h in op["requestHeaders"]})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            r.read()
+    call("PATCH", "/v1/appEventScreenshots/" + res["id"], {"data": {"type": "appEventScreenshots",
+         "id": res["id"], "attributes": {"uploaded": True}}})
+    print("event asset", kind, loc_id)
+
+
+def event():
+    a = app(); aid = a["id"]
+    for loc, (n, sd, ld) in EVENT["locs"].items():
+        assert len(n) <= 30 and len(sd) <= 50 and len(ld) <= 120, (loc, len(n), len(sd), len(ld))
+    found = [e for e in get_all("/v1/apps/%s/appEvents?limit=50" % aid) if e["attributes"]["referenceName"] == EVENT["ref"]]
+    if found:
+        eid = found[0]["id"]; print("event exists", found[0]["attributes"].get("eventState"))
+    else:
+        terr = [t["id"] for t in get_all("/v1/territories?limit=200")]
+        eid = call("POST", "/v1/appEvents", {"data": {"type": "appEvents", "attributes": {
+            "referenceName": EVENT["ref"], "badge": "MAJOR_UPDATE", "primaryLocale": "en-US",
+            "priority": "HIGH", "purpose": "APPROPRIATE_FOR_ALL_USERS",
+            "purchaseRequirement": "IN_APP_PURCHASE_OR_SUBSCRIPTION",
+            "territorySchedules": [{"territories": terr, "publishStart": EVENT["publish"],
+                                    "eventStart": EVENT["start"], "eventEnd": EVENT["end"]}]},
+            "relationships": {"app": rel("apps", aid)}}})["data"]["id"]
+        print("event created", eid)
+    have = {l["attributes"]["locale"]: l["id"] for l in get_all("/v1/appEvents/%s/localizations" % eid)}
+    base = pathlib.Path(__file__).resolve().parent.parent / "appstore" / "event"
+    for loc, (n, sd, ld) in EVENT["locs"].items():
+        attrs = {"name": n, "shortDescription": sd, "longDescription": ld}
+        if loc in have:
+            lid = have[loc]
+            call("PATCH", "/v1/appEventLocalizations/" + lid, {"data": {"type": "appEventLocalizations", "id": lid, "attributes": attrs}})
+        else:
+            attrs["locale"] = loc
+            lid = call("POST", "/v1/appEventLocalizations", {"data": {"type": "appEventLocalizations", "attributes": attrs,
+                       "relationships": {"appEvent": rel("appEvents", eid)}}})["data"]["id"]
+        shots = get_all("/v1/appEventLocalizations/%s/appEventScreenshots" % lid)
+        kinds = {x["attributes"].get("appEventAssetType") for x in shots}
+        if "EVENT_CARD" not in kinds: upload_event_asset(lid, base / "event-card.png", "EVENT_CARD")
+        if "EVENT_DETAILS_PAGE" not in kinds: upload_event_asset(lid, base / "event-details.png", "EVENT_DETAILS_PAGE")
+        print("event localization ready", loc)
+    print("event state", call("GET", "/v1/appEvents/" + eid)["data"]["attributes"].get("eventState"))
 
 
 
@@ -616,4 +686,4 @@ def iap():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit, "iap": iap}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event}[cmd](*sys.argv[2:])
