@@ -116,7 +116,7 @@ def dump():
 
 # ---------------------------------------------------------------- apply
 
-LOCALES = {"ar": "ar-SA", "en": "en-US", "es": "es-ES", "pt": "pt-BR", "fr": "fr-FR",
+LOCALES = {"ar": "ar-SA", "en": "en-US", "es": "es-ES", "mx": "es-MX", "pt": "pt-BR", "fr": "fr-FR",
            "de": "de-DE", "tr": "tr", "id": "id"}
 PRIVACY_URL = "https://tanzeelapp.surge.sh/privacy.html"
 SUPPORT_URL = "https://tanzeelapp.surge.sh/support.html"

@@ -9,20 +9,23 @@ HERE = pathlib.Path(__file__).parent
 SLIDES = [
     # raw name, accent, (ar title, ar sub), (en title, en sub)
     ("04-downloads", "#2dd4bf",
-     ("أسرع بعدة اتصالات", "الملف الكبير يتقسّم لأجزاء تنتقل معاً، وبعدها تنجمع ويُتحقق منها"),
-     ("More connections, more speed", "Big files move in parts at once, then get joined and verified")),
+     ("ملفات كبيرة بتكمل للآخر", "تنتقل بالخلفية، وتكمل من آخر بايت لو انقطع النت"),
+     ("Big files that finish", "They run in the background and resume from the last byte")),
     ("02-onboarding-2", "#8b7cff",
-     ("يكمل حتى لو طلعت", "النسبة والسرعة والوقت المتبقي على شاشة القفل"),
-     ("Keeps going when you leave", "Progress, speed and time left on your Lock Screen")),
+     ("سكّر التطبيق، النقل بيكمل", "النسبة والسرعة والوقت المتبقي على شاشة القفل"),
+     ("Close the app. It keeps going", "Progress, speed and time left on your Lock Screen")),
     ("05-browser", "#34d399",
      ("تصفّح، اضغط، وانحفظ", "اضغط رابط الملف بالمتصفح المدمج ويوصل لملفاتك فوراً"),
      ("Browse. Tap. Saved.", "Tap a file link in the built-in browser and it lands in Files")),
+    ("09-onboarding-4", "#fab333",
+     ("16 طريق لنفس الملف", "مع Pro: حتى 16 اتصال للملف، وجدولة على الواي فاي"),
+     ("16 lanes. One file.", "With Pro: up to 16 connections per file, plus scheduling")),
+    ("10-onboarding-5", "#f06ab2",
+     ("مرتّب ومحمي", "ترتيب تلقائي، فك ZIP، ومجلد خاص بـ Face ID"),
+     ("Sorted & sealed", "Auto-sort, one-tap unzip and a Face ID folder")),
     ("07-refresh", "#38bdf8",
      ("انتهى الرابط؟ كمّل", "افتح الصفحة من جديد ويكمل من نفس النقطة"),
      ("Link expired? Keep going", "Reopen the page and it continues from the same point")),
-    ("08-settings", "#f59e0b",
-     ("كل شيء بإيدك", "عدد الاتصالات، بيانات الجوال، والإشعارات"),
-     ("You're in control", "Connections, cellular data and notifications")),
 ]
 
 def b64(p):
@@ -39,7 +42,7 @@ FONTS = "".join(
 def page(shot, accent, title, sub, lang, index):
     rtl = lang == "ar"
     font = "Plex" if rtl else "InterX"
-    tilt = ["-2deg", "0deg", "2deg", "0deg", "-1.5deg"][index]
+    tilt = ["-2deg", "0deg", "2deg", "-1.5deg", "1.5deg", "0deg"][index]
     return f"""<!doctype html><html dir="{'rtl' if rtl else 'ltr'}"><head><style>{FONTS}
 *{{margin:0;box-sizing:border-box}}
 body{{width:1290px;height:2796px;overflow:hidden;font-family:{font},sans-serif;color:#fff;

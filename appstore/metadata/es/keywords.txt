@@ -1,1 +1,1 @@
-archivos,gestor,organizador,navegador,transferir,rapido,reanudar,zip,pdf,documentos,carpeta
+organizador,navegador,transferir,rapido,zip,pdf,documentos,carpeta,descomprimir,privado,programar

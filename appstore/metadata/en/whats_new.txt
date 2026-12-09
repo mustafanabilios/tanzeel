@@ -1,5 +1,1 @@
-Introducing Tanzeel Pro — and a faster, smarter Tanzeel for everyone.
-• Pro: up to 16 connections per file, unlimited files at once, scheduled and Wi-Fi-only transfers, in-app unzip, a Face ID private folder and automatic sorting.
-• A brand-new welcome tour.
-• Now in Spanish, Portuguese, French, German, Turkish and Indonesian.
-• Reliability improvements for background transfers.
+Thank you for the warm welcome to Tanzeel Pro! This update brings small refinements and stability improvements.

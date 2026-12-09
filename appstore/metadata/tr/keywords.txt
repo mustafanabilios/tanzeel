@@ -1,1 +1,1 @@
-dosya,yönetici,düzenleyici,tarayıcı,aktarım,hızlı,devam,zip,pdf,belge,klasör,kaydet
+düzenleyici,tarayıcı,aktarım,hızlı,zip,pdf,belge,klasör,arşiv,ayıkla,özel,planla

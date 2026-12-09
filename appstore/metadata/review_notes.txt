@@ -15,7 +15,7 @@ FEATURES CARRIED FROM 1.1
 4. Streamed media (HLS) on ordinary websites can be saved as MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
 
 GUIDELINE 2.3.7
-App name, subtitle and Home Screen name are unchanged ("Tanzeel Files" / "Tanzeel للملفات", Home Screen "Tanzeel"). In-app wording, the extension names and the metadata use Save / Files / Transfer.
+WHAT'S NEW IN 1.3: the App Store name and subtitle now describe what the app does (for example "Tanzeel: File Manager & Unzip" / "Save links, resume big files"), and a Spanish (Mexico) localization was added. Every word describes a real feature: file management, in-app ZIP extraction (Pro), saving links and resuming large files. The Home Screen name stays "Tanzeel". In-app wording, the extension names and the metadata use Save / Files / Transfer.
 
 GUIDELINE 5.2.3
 Content comes only from a URL or page the user opens, pastes or shares. The app does not include, promote or special-case any video or streaming platform and does not bypass DRM. A built-in host blocklist applies to the browser, the Safari extension, the share action and pasted links: media from YouTube, Vimeo, Netflix, Spotify, Disney+, Prime Video, Hulu, TikTok, Instagram, Facebook, SoundCloud and Apple Music is never caught or saved (those sites still browse normally). Torrents and live streams are not supported. Users are asked to save only content they own or are authorized to keep.

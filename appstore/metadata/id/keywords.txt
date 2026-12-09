@@ -1,1 +1,1 @@
-file,pengelola,organizer,browser,transfer,cepat,lanjutkan,zip,pdf,dokumen,folder,simpan
+organizer,browser,transfer,cepat,zip,pdf,dokumen,folder,ekstrak,arsip,pribadi,jadwal
