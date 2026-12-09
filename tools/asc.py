@@ -399,7 +399,7 @@ def _submit_version(version):
         "attributes": {"platform": "IOS"},
         "relationships": {"app": {"data": {"type": "apps", "id": aid}}}}})["data"]
     for e in get_all("/v1/apps/%s/appEvents?limit=50" % aid):
-        if e["attributes"].get("eventState") == "READY_FOR_REVIEW":
+        if e["attributes"].get("eventState") in ("DRAFT", "READY_FOR_REVIEW"):
             call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
                 "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
                                   "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
