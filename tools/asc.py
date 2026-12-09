@@ -456,7 +456,7 @@ def event():
         eid = call("POST", "/v1/appEvents", {"data": {"type": "appEvents", "attributes": {
             "referenceName": EVENT["ref"], "badge": "MAJOR_UPDATE", "primaryLocale": "en-US",
             "priority": "HIGH", "purpose": "APPROPRIATE_FOR_ALL_USERS",
-            "purchaseRequirement": "IN_APP_PURCHASE_OR_SUBSCRIPTION",
+            "purchaseRequirement": "IN_APP_PURCHASE",
             "territorySchedules": [{"territories": terr, "publishStart": EVENT["publish"],
                                     "eventStart": EVENT["start"], "eventEnd": EVENT["end"]}]},
             "relationships": {"app": rel("apps", aid)}}})["data"]["id"]
