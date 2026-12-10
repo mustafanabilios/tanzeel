@@ -40,7 +40,7 @@
       return last || new URL(url, location.href).hostname;
     } catch { return url; }
   };
-  const isStream = (url) => /\.m3u8($|[?#])/i.test(url);
+  const isStream = (url) => /\.(m3u8|mpd)($|[?#])/i.test(url);
 
   function remember(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return null;
@@ -50,7 +50,7 @@
     if (found.has(url)) return found.get(url);
     let entry = null;
     if (isStream(url)) {
-      entry = { url, kind: "stream", name: document.title || nameOf(url), ext: "m3u8" };
+      entry = { url, kind: "stream", name: document.title || nameOf(url), ext: /\.mpd($|[?#])/i.test(url) ? "mpd" : "m3u8" };
     } else {
       const ext = extOf(url);
       if (FILE_EXT.includes(ext)) entry = { url, kind: MEDIA_EXT.has(ext) ? "media" : "file", name: nameOf(url), ext };

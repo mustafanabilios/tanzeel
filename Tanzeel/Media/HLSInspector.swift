@@ -38,8 +38,44 @@ struct StreamVariant: Identifiable, Hashable, Codable {
     }
 }
 
+/// HLS (.m3u8, read by AVFoundation) or MPEG-DASH (.mpd, read by `DASHDownloader`).
+enum StreamKind: String, Codable {
+    case hls, dash
+}
+
+/// One alternate audio rendition (language / commentary / 5.1 mix).
+struct StreamAudioTrack: Identifiable, Hashable, Codable {
+    /// HLS: "group|name". DASH: the Representation id.
+    var id: String
+    var language: String?
+    var name: String?
+    var bandwidth: Int
+    var codecs: String?
+    var isDefault: Bool
+
+    /// "Arabic", "English (Commentary)", "Audio 2"…
+    var label: String {
+        let languageName = language.flatMap { code -> String? in
+            let base = String(code.split(separator: "-").first ?? Substring(code))
+            return Locale.current.localizedString(forLanguageCode: base)
+        }
+        switch (languageName, name?.trimmingCharacters(in: .whitespaces)) {
+        case let (lang?, name?) where !name.isEmpty && name.lowercased() != lang.lowercased()
+                                         && name.lowercased() != language?.lowercased():
+            return "\(lang) · \(name)"
+        case let (lang?, _):
+            return lang
+        case let (nil, name?) where !name.isEmpty:
+            return name
+        default:
+            return tr("صوت", "Audio")
+        }
+    }
+}
+
 /// Everything the quality picker needs to know about a stream.
 struct StreamInfo {
+    var kind: StreamKind = .hls
     var masterURL: URL
     /// Best first; audio-only variants (if any) last.
     var variants: [StreamVariant]
@@ -49,6 +85,31 @@ struct StreamInfo {
     var isProtected: Bool
     /// The media playlist has no EXT-X-ENDLIST.
     var isLive: Bool
+    /// Alternate audio renditions; empty when the stream has a single audio track.
+    var audioTracks: [StreamAudioTrack] = []
+}
+
+/// Picks the right reader for a stream link.
+enum StreamInspector {
+    static func kind(of url: URL) -> StreamKind? {
+        switch url.pathExtension.lowercased() {
+        case "m3u8", "m3u": return .hls
+        case "mpd": return .dash
+        default: return nil
+        }
+    }
+
+    static func inspect(url: URL, headers: [String: String]) async throws -> StreamInfo {
+        if kind(of: url) == .dash {
+            return try await DASHManifest.inspect(url: url, headers: headers)
+        }
+        do {
+            return try await HLSInspector.inspect(url: url, headers: headers)
+        } catch HLSInspectorError.notPlaylist {
+            // Some servers hide the extension: try DASH before giving up.
+            return try await DASHManifest.inspect(url: url, headers: headers)
+        }
+    }
 }
 
 enum HLSInspectorError: LocalizedError {
@@ -107,6 +168,8 @@ enum HLSInspector {
         var seen = Set<String>()
         var masterProtected = false
         var pending: [String: String]?
+        var audioTracks: [StreamAudioTrack] = []
+        var audioSeen = Set<String>()
 
         for rawLine in lines(of: text) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -114,6 +177,23 @@ enum HLSInspector {
 
             if line.hasPrefix("#EXT-X-SESSION-KEY:") || line.hasPrefix("#EXT-X-KEY:") {
                 if isDRM(attributes(of: line)) { masterProtected = true }
+                continue
+            }
+            if line.hasPrefix("#EXT-X-MEDIA:") {
+                let attrs = attributes(of: line)
+                if (attrs["TYPE"] ?? "").uppercased() == "AUDIO" {
+                    let language = attrs["LANGUAGE"].flatMap { $0.isEmpty ? nil : $0 }
+                    let name = attrs["NAME"]
+                    let dedupe = "\(language ?? "")|\(name ?? "")"
+                    if audioSeen.insert(dedupe).inserted {
+                        audioTracks.append(StreamAudioTrack(id: "\(attrs["GROUP-ID"] ?? "")|\(name ?? "")",
+                                                            language: language,
+                                                            name: name,
+                                                            bandwidth: 0,
+                                                            codecs: nil,
+                                                            isDefault: (attrs["DEFAULT"] ?? "").uppercased() == "YES"))
+                    }
+                }
                 continue
             }
             if line.hasPrefix("#EXT-X-STREAM-INF:") {
@@ -187,7 +267,8 @@ enum HLSInspector {
                           variants: variants,
                           duration: duration,
                           isProtected: masterProtected || mediaProtected,
-                          isLive: isLive)
+                          isLive: isLive,
+                          audioTracks: audioTracks.count > 1 ? audioTracks : [])
     }
 
     // MARK: - Media playlist
@@ -228,7 +309,7 @@ enum HLSInspector {
 
     // MARK: - Helpers
 
-    private static func fetch(_ url: URL, headers: [String: String]) async throws -> String {
+    static func fetch(_ url: URL, headers: [String: String]) async throws -> String {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)

@@ -94,17 +94,25 @@ enum MediaSniffer {
       if (window.__tanzeelSniffer) { return; }
       window.__tanzeelSniffer = true;
       var fileRe = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|flv|3gp|mp3|m4a|aac|wav|flac|ogg|opus|zip|rar|7z|tar|gz|iso|dmg|apk|ipa|exe|msi|epub|pdf|srt|ass|torrent)(\?|#|$)/i;
-      var streamRe = /\.m3u8(\?|#|$)/i;
+      var streamRe = /\.(m3u8|mpd)(\?|#|$)/i;
       var seen = {};
       function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return null; } }
-      function push(u, kind, label) {
+      function push(u, kind, label, main) {
         u = abs(u);
-        if (!u || !/^https?:/i.test(u) || seen[u]) { return; }
+        if (!u || !/^https?:/i.test(u)) { return; }
+        if (seen[u]) {
+          // Already sent: only re-send to promote it to "the video on screen".
+          if (main && seen[u] !== 'main') {
+            seen[u] = 'main';
+            try { window.webkit.messageHandlers.tanzeelMedia.postMessage({ url: u, kind: 'stream', label: String(label || '').trim().slice(0, 120), page: location.href, main: true }); } catch (e) {}
+          }
+          return;
+        }
         if (streamRe.test(u)) { kind = 'stream'; }
-        seen[u] = true;
+        seen[u] = main ? 'main' : true;
         try {
           window.webkit.messageHandlers.tanzeelMedia.postMessage({
-            url: u, kind: kind, label: String(label || '').trim().slice(0, 120), page: location.href
+            url: u, kind: kind, label: String(label || '').trim().slice(0, 120), page: location.href, main: !!main
           });
         } catch (e) {}
       }
@@ -112,6 +120,8 @@ enum MediaSniffer {
         var media = document.querySelectorAll('video, audio');
         for (var i = 0; i < media.length; i++) {
           var m = media[i], k = m.tagName.toLowerCase();
+          // Skip short looping previews / ad teasers.
+          if (m.loop && m.muted && isFinite(m.duration) && m.duration > 0 && m.duration < 8) { continue; }
           if (m.currentSrc) { push(m.currentSrc, k, document.title); }
           if (m.getAttribute('src')) { push(m.getAttribute('src'), k, document.title); }
           var sources = m.querySelectorAll('source[src]');
@@ -125,9 +135,29 @@ enum MediaSniffer {
           }
         }
       }
+      // The manifest requested most recently before a real video starts playing is the main one.
+      function latestManifest() {
+        try {
+          var entries = performance.getEntriesByType('resource'), best = null;
+          for (var i = 0; i < entries.length; i++) {
+            if (streamRe.test(entries[i].name)) { best = entries[i].name; }
+          }
+          return best;
+        } catch (e) { return null; }
+      }
       document.addEventListener('play', function (e) {
         var t = e.target;
-        if (t && t.currentSrc) { push(t.currentSrc, t.tagName.toLowerCase(), document.title); }
+        if (!t) { return; }
+        var big = (t.videoWidth || t.clientWidth || 0) >= 320 && !(t.loop && t.muted);
+        if (t.currentSrc && /^https?:/i.test(t.currentSrc)) {
+          push(t.currentSrc, streamRe.test(t.currentSrc) ? 'stream' : t.tagName.toLowerCase(), document.title, big);
+        }
+        if (big) {
+          setTimeout(function () {
+            var m = latestManifest();
+            if (m) { push(m, 'stream', document.title, true); }
+          }, 1200);
+        }
       }, true);
       // Players (hls.js, video.js…) fetch the playlist with XHR: watch network entries too.
       function scanStreams() {

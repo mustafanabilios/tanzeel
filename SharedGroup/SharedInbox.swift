@@ -6,7 +6,7 @@ struct InboxEntry: Codable, Hashable {
     var url: String
     /// Referer, Cookie, User-Agent captured from the page.
     var headers: [String: String]?
-    /// "file" (default) or "stream" (HLS .m3u8 → the app shows the quality picker).
+    /// "file" (default) or "stream" (HLS .m3u8 or DASH .mpd → the app shows the quality picker).
     var kind: String?
     /// Page / video title, used to name stream downloads.
     var title: String?

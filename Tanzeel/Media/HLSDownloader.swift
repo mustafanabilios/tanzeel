@@ -69,7 +69,8 @@ final class HLSDownloader: NSObject {
 
     // MARK: - Public API
 
-    func start(id: UUID, url: URL, headers: [String: String], peakBitrate: Int, audioOnly: Bool, title: String) {
+    func start(id: UUID, url: URL, headers: [String: String], peakBitrate: Int, audioOnly: Bool, title: String,
+               audioLanguage: String? = nil, audioName: String? = nil) {
         dropTask(for: id)
         deletePackage(for: id)
         try? FileManager.default.removeItem(at: DownloadPaths.stagedURL(for: id))
@@ -81,12 +82,16 @@ final class HLSDownloader: NSObject {
         let asset = AVURLAsset(url: url, options: Self.assetOptions(for: url, headers: headers))
         Task { @MainActor in
             let qualifier = await Self.qualifier(for: asset, peakBitrate: peakBitrate, audioOnly: audioOnly)
+            let audioSelection = await Self.audioSelection(for: asset, language: audioLanguage, name: audioName)
             // Cancelled or restarted while we were reading the variants.
             guard self.starting.remove(id) != nil, self.records[id] != nil, self.tasks[id] == nil else { return }
 
             let configuration = AVAssetDownloadConfiguration(asset: asset, title: title)
             if let qualifier {
                 configuration.primaryContentConfiguration.variantQualifiers = [qualifier]
+            }
+            if let audioSelection {
+                configuration.primaryContentConfiguration.mediaSelections = [audioSelection]
             }
             let task = self.session.makeAssetDownloadTask(downloadConfiguration: configuration)
             task.taskDescription = id.uuidString
@@ -408,6 +413,22 @@ final class HLSDownloader: NSObject {
         guard peakBitrate > 0 else { return nil }
         let predicate = NSPredicate(format: "peakBitRate <= %@", NSNumber(value: peakBitrate + 1))
         return AVAssetVariantQualifier(predicate: predicate)
+    }
+
+    /// The alternate audio rendition the user picked (language and/or NAME from EXT-X-MEDIA).
+    nonisolated private static func audioSelection(for asset: AVURLAsset, language: String?, name: String?) async -> AVMediaSelection? {
+        guard language != nil || name != nil,
+              let group = try? await asset.loadMediaSelectionGroup(for: .audible),
+              let preferred = try? await asset.load(.preferredMediaSelection) else { return nil }
+        let options = group.options
+        let byName = name.flatMap { n in options.first { $0.displayName.caseInsensitiveCompare(n) == .orderedSame } }
+        let byLanguage = language.flatMap { lang in
+            options.first { ($0.extendedLanguageTag ?? $0.locale?.identifier ?? "").lowercased().hasPrefix(lang.lowercased()) }
+        }
+        guard let option = byName ?? byLanguage,
+              let selection = preferred.mutableCopy() as? AVMutableMediaSelection else { return nil }
+        selection.select(option, in: group)
+        return selection
     }
 
     private static func assetOptions(for url: URL, headers: [String: String]) -> [String: Any] {

@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The user's pick from the quality sheet.
 struct StreamChoice {
+    var kind: StreamKind = .hls
     var streamURL: URL
     var headers: [String: String]
     var variant: StreamVariant
@@ -9,6 +10,8 @@ struct StreamChoice {
     /// File title without extension.
     var title: String
     var estimatedBytes: Int64?
+    /// The alternate audio track to keep (nil = the stream's default).
+    var audioTrack: StreamAudioTrack?
 }
 
 /// "Download video" sheet: lists every quality of an HLS stream plus an audio-only option.
@@ -36,6 +39,7 @@ struct VideoQualitySheet: View {
     @State private var title: String
     @State private var phase: Phase = .loading
     @State private var selection: Selection?
+    @State private var audioTrackID: String?
     @State private var glow = false
     @FocusState private var titleFocused: Bool
 
@@ -214,6 +218,12 @@ struct VideoQualitySheet: View {
                 }
             }
 
+            if info.audioTracks.count > 1 {
+                sectionTitle(tr("لغة الصوت", "Audio track"), symbol: "globe")
+                    .padding(.top, 8)
+                audioTrackPicker(info.audioTracks)
+            }
+
             if let audio = audioVariant(in: info) {
                 sectionTitle(tr("الصوت", "Audio"), symbol: "waveform")
                     .padding(.top, 8)
@@ -228,6 +238,37 @@ struct VideoQualitySheet: View {
                 }
             }
         }
+    }
+
+    private func audioTrackPicker(_ tracks: [StreamAudioTrack]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(tracks) { track in
+                    let chosen = audioTrackID == track.id
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { audioTrackID = track.id }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if chosen { Image(systemName: "checkmark") }
+                            Text(track.label).lineLimit(1)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.tint(chosen ? accent.opacity(0.3) : Color.clear).interactive(), in: .capsule)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .scrollIndicators(.hidden)
+        .sensoryFeedback(.selection, trigger: audioTrackID)
+    }
+
+    private func selectedTrack(in info: StreamInfo) -> StreamAudioTrack? {
+        guard !info.audioTracks.isEmpty else { return nil }
+        return info.audioTracks.first { $0.id == audioTrackID } ?? info.audioTracks.first
     }
 
     private func sectionTitle(_ text: String, symbol: String) -> some View {
@@ -307,6 +348,7 @@ struct VideoQualitySheet: View {
         .tint(accent)
         .disabled(choice == nil)
         .animation(.smooth(duration: 0.3), value: selection)
+        .animation(.smooth(duration: 0.3), value: audioTrackID)
     }
 
     // MARK: - Logic
@@ -319,7 +361,7 @@ struct VideoQualitySheet: View {
         }
         withAnimation(.smooth) { phase = .loading }
         do {
-            let info = try await HLSInspector.inspect(url: streamURL, headers: headers)
+            let info = try await StreamInspector.inspect(url: streamURL, headers: headers)
             withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
                 if info.isProtected {
                     phase = .protected
@@ -327,6 +369,7 @@ struct VideoQualitySheet: View {
                     phase = .live
                 } else {
                     phase = .ready(info)
+                    audioTrackID = (info.audioTracks.first { $0.isDefault } ?? info.audioTracks.first)?.id
                     if let best = info.variants.first(where: { !$0.isAudioOnly }) {
                         selection = .variant(best.id)
                     } else {
@@ -342,6 +385,11 @@ struct VideoQualitySheet: View {
     /// The variant used for "Audio only": a real audio-only variant if the stream has one,
     /// otherwise the lightest video variant (its audio track is extracted after download).
     private func audioVariant(in info: StreamInfo) -> StreamVariant? {
+        if info.kind == .dash, let track = selectedTrack(in: info) {
+            return StreamVariant(id: track.id, url: info.masterURL, bandwidth: track.bandwidth, averageBandwidth: nil,
+                                 width: nil, height: nil, codecs: track.codecs, frameRate: nil,
+                                 isAudioOnly: true, label: tr("صوت", "Audio"))
+        }
         let audio = info.variants.filter(\.isAudioOnly)
         if let lightest = audio.min(by: { $0.bandwidth < $1.bandwidth }) { return lightest }
         return info.variants.min { $0.bandwidth < $1.bandwidth }
@@ -359,12 +407,17 @@ struct VideoQualitySheet: View {
         switch selection {
         case .audio:
             guard let audio = audioVariant(in: info) else { return nil }
-            return StreamChoice(streamURL: streamURL, headers: headers, variant: audio, audioOnly: true,
-                                title: finalTitle, estimatedBytes: audioEstimate(for: audio, info: info))
+            return StreamChoice(kind: info.kind, streamURL: streamURL, headers: headers, variant: audio, audioOnly: true,
+                                title: finalTitle, estimatedBytes: audioEstimate(for: audio, info: info),
+                                audioTrack: selectedTrack(in: info))
         case .variant(let id):
             guard let variant = info.variants.first(where: { $0.id == id }) else { return nil }
-            return StreamChoice(streamURL: streamURL, headers: headers, variant: variant, audioOnly: false,
-                                title: finalTitle, estimatedBytes: variant.estimatedBytes(duration: info.duration))
+            var estimate = variant.estimatedBytes(duration: info.duration)
+            if info.kind == .dash, let track = selectedTrack(in: info), let duration = info.duration, track.bandwidth > 0 {
+                estimate = (estimate ?? 0) + Int64(Double(track.bandwidth) / 8 * duration)
+            }
+            return StreamChoice(kind: info.kind, streamURL: streamURL, headers: headers, variant: variant, audioOnly: false,
+                                title: finalTitle, estimatedBytes: estimate, audioTrack: selectedTrack(in: info))
         case nil:
             return nil
         }

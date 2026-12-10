@@ -110,6 +110,14 @@ struct StreamDetails: Codable, Equatable {
     var title: String
     var qualityLabel: String
     var estimatedBytes: Int64?
+    /// nil = HLS (builds before 1.3.1).
+    var kind: StreamKind?
+    /// DASH: the chosen video / audio Representation ids.
+    var videoID: String?
+    var audioID: String?
+    /// HLS: the chosen alternate audio rendition.
+    var audioLanguage: String?
+    var audioName: String?
 }
 
 /// Aggregate view of the current batch — drives the summary card,

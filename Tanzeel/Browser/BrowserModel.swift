@@ -160,7 +160,7 @@ final class BrowserModel {
             showToast(tr("غير مسموح", "Not allowed"), message: MediaPolicy.blockedMessage, isError: true)
             return
         }
-        if url.pathExtension.lowercased() == "m3u8" {
+        if StreamInspector.kind(of: url) != nil {
             prepareStream(url)
             return
         }
@@ -276,9 +276,17 @@ final class BrowserModel {
               let string = dict["url"] as? String,
               let url = URL(string: string) else { return }
         if MediaPolicy.isBlocked(url) || MediaPolicy.isBlocked(lastCommittedURL) { return }
-        if url.pathExtension.lowercased() == "m3u8" || (dict["kind"] as? String) == "stream" {
-            guard LinkCatcher.isWebURL(url), !foundStreams.contains(where: { $0.url == url }), foundStreams.count < 20 else { return }
-            foundStreams.append(CaughtMedia(url: url, kind: "stream", label: dict["label"] as? String ?? ""))
+        if StreamInspector.kind(of: url) != nil || (dict["kind"] as? String) == "stream" {
+            guard LinkCatcher.isWebURL(url) else { return }
+            let isMain = (dict["main"] as? Bool) ?? false
+            if let existing = foundStreams.firstIndex(where: { $0.url == url }) {
+                // The video actually playing on screen goes first.
+                if isMain, existing != 0 { foundStreams.insert(foundStreams.remove(at: existing), at: 0) }
+                return
+            }
+            guard foundStreams.count < 20 else { return }
+            let media = CaughtMedia(url: url, kind: "stream", label: dict["label"] as? String ?? "")
+            if isMain { foundStreams.insert(media, at: 0) } else { foundStreams.append(media) }
             return
         }
         guard LinkCatcher.isDownloadable(url),

@@ -111,6 +111,11 @@ final class DownloadManager {
         streams.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
         streams.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
         streams.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
+        let dash = DASHDownloader.shared
+        dash.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
+        dash.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
+        dash.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
+        dash.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
 
         reconcileWithSystem()
         DispatchQueue.main.async { HLSDownloader.shared.reconcile() }
@@ -131,7 +136,7 @@ final class DownloadManager {
                 continue
             }
             // A stream playlist isn't a file: let the user pick a quality instead.
-            if url.pathExtension.lowercased() == "m3u8" {
+            if StreamInspector.kind(of: url) != nil {
                 pendingStream = PendingStream(url: url, headers: headers ?? [:], title: customName,
                                               pageURL: pageURL ?? Self.referer(in: headers))
                 continue
@@ -212,7 +217,12 @@ final class DownloadManager {
                                     audioOnly: choice.audioOnly,
                                     title: choice.title,
                                     qualityLabel: choice.audioOnly ? tr("صوت", "Audio") : choice.variant.label,
-                                    estimatedBytes: choice.estimatedBytes)
+                                    estimatedBytes: choice.estimatedBytes,
+                                    kind: choice.kind,
+                                    videoID: choice.kind == .dash && !choice.audioOnly ? choice.variant.id : nil,
+                                    audioID: choice.kind == .dash ? choice.audioTrack?.id : nil,
+                                    audioLanguage: choice.kind == .hls ? choice.audioTrack?.language : nil,
+                                    audioName: choice.kind == .hls ? choice.audioTrack?.name : nil)
         item.totalBytes = choice.estimatedBytes ?? -1
         item.fractionOverride = 0
 
@@ -255,7 +265,7 @@ final class DownloadManager {
         meters[id] = nil
 
         if items[index].isStream {
-            HLSDownloader.shared.pause(id: id)
+            StreamRouter.pause(id: id)
         } else if items[index].pieces != nil {
             cancelPieceTasks(id, keepResumeData: true)
         } else if let task = tasks[id] {
@@ -301,7 +311,7 @@ final class DownloadManager {
     func remove(_ id: UUID, deleteFile: Bool) {
         guard let index = index(of: id) else { return }
         let item = items[index]
-        if item.isStream { HLSDownloader.shared.cancel(id: id) }
+        if item.isStream { StreamRouter.cancel(id: id) }
         if let task = tasks[id] {
             removing.insert(id)
             task.cancel()
@@ -814,6 +824,18 @@ final class DownloadManager {
         guard let index = index(of: id), let details = items[index].stream else { return }
         items[index].state = .waiting
         items[index].errorMessage = nil
+        if details.kind == .dash {
+            DASHDownloader.shared.start(id: id,
+                                        manifest: items[index].url,
+                                        headers: items[index].requestHeaders ?? [:],
+                                        videoID: details.videoID,
+                                        audioID: details.audioID,
+                                        audioOnly: details.audioOnly,
+                                        title: details.title)
+            items[index].state = .downloading
+            ensureTicker()
+            return
+        }
         if HLSDownloader.shared.hasTask(id: id), HLSDownloader.shared.resume(id: id) {
             items[index].state = .downloading
         } else {
@@ -822,7 +844,9 @@ final class DownloadManager {
                                        headers: items[index].requestHeaders ?? [:],
                                        peakBitrate: details.peakBitrate,
                                        audioOnly: details.audioOnly,
-                                       title: details.title)
+                                       title: details.title,
+                                       audioLanguage: details.audioLanguage,
+                                       audioName: details.audioName)
         }
         ensureTicker()
     }
@@ -1332,7 +1356,7 @@ final class DownloadManager {
         for item in items where item.state.isActive && !item.isQueued {
             let id = item.id
             if item.isStream {
-                if !HLSDownloader.shared.hasTask(id: id) { startStream(id) }
+                if !StreamRouter.hasTask(id: id) { startStream(id) }
             } else if let pieces = item.pieces {
                 if pieces.allSatisfy(\.done) {
                     mergeIfComplete(id)

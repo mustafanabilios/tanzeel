@@ -341,5 +341,11 @@
 "“%@” continues where it stopped": "“%@” continúa donde se quedó",
 "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app.": "• No cierres la app desde el selector de apps durante una transferencia: iOS la detiene al forzar el cierre. Se reanuda automáticamente donde se quedó al volver a abrirla.",
 "• Share a file link from Safari or Telegram to Tanzeel Files using the share sheet.": "• Comparte el enlace de un archivo desde Safari o Telegram a Tanzeel Files con el menú Compartir.",
-"• Shortcuts link: tanzeel://add?url=LINK": "• Enlace para Atajos: tanzeel://add?url=LINK"
+"• Shortcuts link: tanzeel://add?url=LINK": "• Enlace para Atajos: tanzeel://add?url=LINK",
+"Audio track": "Pista de audio",
+"Preparing segments…": "Preparando segmentos…",
+"Merging video and audio…": "Uniendo vídeo y audio…",
+"This video format isn't supported on iPhone (WebM / VP9).": "Este formato de vídeo no es compatible con iPhone (WebM / VP9).",
+"Couldn't read the video's segments from the manifest.": "No se pudieron leer los segmentos del vídeo.",
+"The link expired (%@). Reopen the page and catch the video again.": "El enlace caducó (%@). Vuelve a abrir la página y captura el vídeo otra vez."
 }
