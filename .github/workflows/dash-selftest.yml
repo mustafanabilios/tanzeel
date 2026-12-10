@@ -1,5 +1,9 @@
 name: DASH self-test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/1.3.1-dash]
+    paths: ['Tanzeel/Media/DASH*', 'Tanzeel/Media/HLSInspector.swift', 'tools/dash-selftest/**', '.github/workflows/dash-selftest.yml']
 jobs:
   test:
     runs-on: macos-15
