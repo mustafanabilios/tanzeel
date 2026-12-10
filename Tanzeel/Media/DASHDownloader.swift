@@ -253,9 +253,12 @@ final class DASHDownloader {
 
     nonisolated private static func mux(video: URL?, audio: URL?, audioOnly: Bool, to output: URL) async throws {
         let composition = AVMutableComposition()
+        // The composition only references the source tracks: keep their assets alive until the export ends.
+        var sources: [AVURLAsset] = []
 
         func insert(_ type: AVMediaType, from url: URL) async throws -> Bool {
             let asset = AVURLAsset(url: url)
+            sources.append(asset)
             guard let track = try await asset.loadTracks(withMediaType: type).first else { return false }
             let range = try await track.load(.timeRange)
             guard let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { return false }
@@ -288,12 +291,14 @@ final class DASHDownloader {
                 try FileManager.default.moveItem(at: temporary, to: output)
                 if let video { try? FileManager.default.removeItem(at: video) }
                 if let audio { try? FileManager.default.removeItem(at: audio) }
+                withExtendedLifetime(sources) {}
                 return
             } catch {
                 lastError = error
             }
         }
         try? FileManager.default.removeItem(at: temporary)
+        withExtendedLifetime(sources) {}
         throw lastError
     }
 

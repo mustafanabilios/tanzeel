@@ -35,14 +35,18 @@ func join(_ plan: DASHTrackPlan, limit: Int, into file: URL) async throws {
 
 func mux(video: URL?, audio: URL?, out: URL) async throws -> (Double, Int) {
     let comp = AVMutableComposition()
+    var sources: [AVURLAsset] = []
     for (url, type) in [(video, AVMediaType.video), (audio, .audio)] {
-        guard let url, let t = try await AVURLAsset(url: url).loadTracks(withMediaType: type).first else { continue }
+        guard let url else { continue }
+        let asset = AVURLAsset(url: url); sources.append(asset)
+        guard let t = try await asset.loadTracks(withMediaType: type).first else { continue }
         let r = try await t.load(.timeRange)
         try comp.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)!.insertTimeRange(r, of: t, at: .zero)
     }
     try? FileManager.default.removeItem(at: out)
     let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough)!
     try await ex.export(to: out, as: .mp4)
+    withExtendedLifetime(sources) {}
     let a = AVURLAsset(url: out)
     return (try await a.load(.duration).seconds, try await a.load(.tracks).count)
 }
