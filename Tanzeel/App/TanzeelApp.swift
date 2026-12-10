@@ -32,11 +32,15 @@ struct TanzeelApp: App {
 
     /// tanzeel://add?url=<link>[&name=][&referer=][&cookie=][&ua=][&kind=stream][&title=]
     /// tanzeel://inbox  — opened by the Safari extension after queueing links.
+    /// tanzeel://pro    — opened from the App Store In-App Event; shows Tanzeel Pro.
     private func handle(_ url: URL) {
         guard url.scheme?.lowercased() == "tanzeel" else { return }
         switch url.host?.lowercased() {
         case "inbox":
             manager.drainInbox()
+        case "pro":
+            // In-App Event deep link: show what Pro adds (no-op for Pro users).
+            if !ProStore.shared.isPro { ProStore.shared.presentedReason = .speed }
         case "add":
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
             let query = components?.queryItems ?? []

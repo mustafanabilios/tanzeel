@@ -451,10 +451,11 @@ def event():
     found = [e for e in get_all("/v1/apps/%s/appEvents?limit=50" % aid) if e["attributes"]["referenceName"] == EVENT["ref"]]
     if found:
         eid = found[0]["id"]; print("event exists", found[0]["attributes"].get("eventState"))
+        call("PATCH", "/v1/appEvents/" + eid, {"data": {"type": "appEvents", "id": eid, "attributes": {"deepLink": "tanzeel://pro"}}})
     else:
         terr = [t["id"] for t in get_all("/v1/territories?limit=200")]
         eid = call("POST", "/v1/appEvents", {"data": {"type": "appEvents", "attributes": {
-            "referenceName": EVENT["ref"], "badge": "MAJOR_UPDATE", "primaryLocale": "en-US",
+            "referenceName": EVENT["ref"], "badge": "MAJOR_UPDATE", "deepLink": "tanzeel://pro", "primaryLocale": "en-US",
             "priority": "HIGH", "purpose": "APPROPRIATE_FOR_ALL_USERS",
             "purchaseRequirement": "IN_APP_PURCHASE",
             "territorySchedules": [{"territories": terr, "publishStart": EVENT["publish"],
