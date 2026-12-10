@@ -1,0 +1,15 @@
+name: DASH self-test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+      - name: Build and run
+        run: |
+          swiftc -O -o /tmp/dashtest tools/dash-selftest/stub.swift Tanzeel/Media/HLSInspector.swift Tanzeel/Media/DASHManifest.swift tools/dash-selftest/main.swift
+          /tmp/dashtest
