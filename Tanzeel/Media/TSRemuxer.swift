@@ -53,7 +53,9 @@ final class TSRemuxer {
     private var pes: [Int: Data] = [:]
 
     // Video
-    private var vps: Data?, sps: Data?, pps: Data?
+    /// Every distinct parameter set seen before the format is built (streams often carry
+    /// several PPS, and frames pick one by id).
+    private var vpsList: [Data] = [], spsList: [Data] = [], ppsList: [Data] = []
     private var videoFormat: CMFormatDescription?
     private var pendingVideo: (data: Data, pts: Int64, dts: Int64, key: Bool)?
     /// The access unit being collected: big frames span several PES packets, and only the
@@ -227,9 +229,9 @@ final class TSRemuxer {
             if videoIsHEVC {
                 let type = (nal[nal.startIndex] >> 1) & 0x3F
                 switch type {
-                case 32: if vps == nil { vps = nal }
-                case 33: if sps == nil { sps = nal }
-                case 34: if pps == nil { pps = nal }
+                case 32: Self.collect(nal, into: &vpsList)
+                case 33: Self.collect(nal, into: &spsList)
+                case 34: Self.collect(nal, into: &ppsList)
                 case 35: break
                 default:
                     if (16...21).contains(type) { key = true }
@@ -238,8 +240,8 @@ final class TSRemuxer {
             } else {
                 let type = nal[nal.startIndex] & 0x1F
                 switch type {
-                case 7: if sps == nil { sps = nal }
-                case 8: if pps == nil { pps = nal }
+                case 7: Self.collect(nal, into: &spsList)
+                case 8: Self.collect(nal, into: &ppsList)
                 case 9: break
                 default:
                     if type == 5 { key = true }
@@ -278,11 +280,15 @@ final class TSRemuxer {
         pendingVideo = (sample, pts, dts, key)
     }
 
+    private static func collect(_ nal: Data, into list: inout [Data]) {
+        if list.count < 16, !list.contains(nal) { list.append(nal) }
+    }
+
     private func makeVideoFormat() -> CMFormatDescription? {
         var format: CMFormatDescription?
         if videoIsHEVC {
-            guard let vps, let sps, let pps else { return nil }
-            let sets = [vps, sps, pps]
+            guard !vpsList.isEmpty, !spsList.isEmpty, !ppsList.isEmpty else { return nil }
+            let sets = vpsList + spsList + ppsList
             let status: OSStatus = Self.withPointers(sets) { pointers, sizes in
                 CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: kCFAllocatorDefault,
                                                                     parameterSetCount: sets.count,
@@ -294,8 +300,8 @@ final class TSRemuxer {
             }
             return status == noErr ? format : nil
         }
-        guard let sps, let pps else { return nil }
-        let sets = [sps, pps]
+        guard !spsList.isEmpty, !ppsList.isEmpty else { return nil }
+        let sets = spsList + ppsList
         let status: OSStatus = Self.withPointers(sets) { pointers, sizes in
             CMVideoFormatDescriptionCreateFromH264ParameterSets(allocator: kCFAllocatorDefault,
                                                                 parameterSetCount: sets.count,
