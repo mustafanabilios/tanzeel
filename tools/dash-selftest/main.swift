@@ -6,6 +6,7 @@ import Foundation
 // plan → fetch the first segments → StreamAssembler (AES-128, TS→MP4, packed audio, mux)
 // → prove the output plays by decoding real frames.
 var failures = 0
+TSRemuxer.debug = { print("    · " + $0) }
 func check(_ ok: Bool, _ what: String) { print(ok ? "  OK  \(what)" : "  FAIL \(what)"); if !ok { failures += 1 } }
 
 func fetch(_ seg: StreamSegment, to url: URL) async throws {

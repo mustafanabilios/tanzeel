@@ -35,6 +35,11 @@ final class TSRemuxer {
         try remuxer.runADTS(input)
     }
 
+    /// Diagnostics hook for the self-test (nil in the app).
+    nonisolated(unsafe) static var debug: ((String) -> Void)?
+    private var loggedVideo = 0
+    private var loggedAudio = 0
+
     // MARK: State
 
     private let output: URL
@@ -171,6 +176,7 @@ final class TSRemuxer {
             i += 5 + esLength
         }
         if !includeVideo { videoPID = nil }
+        Self.debug?("PMT video=\(videoPID.map(String.init) ?? "-") hevc=\(videoIsHEVC) audio=\(audioPID.map(String.init) ?? "-") unsupportedAudio=\(sawUnsupportedAudio)")
     }
 
     private func flushPES(_ pid: Int) throws {
@@ -346,11 +352,16 @@ final class TSRemuxer {
                                   sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                                   sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample)
         guard let sample else { return }
+        if frame.data.count < 5 { Self.debug?("tiny video sample \(frame.data.count)") }
         if !frame.key, let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
            CFArrayGetCount(attachments) > 0 {
             let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
             CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque(),
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        }
+        if loggedVideo < 8, let log = Self.debug {
+            loggedVideo += 1
+            log("video pts=\(frame.pts) dts=\(frame.dts) dur=\(duration) size=\(frame.data.count) key=\(frame.key)")
         }
         videoQueue.append(sample)
         try pump(final: false)
@@ -450,6 +461,10 @@ final class TSRemuxer {
                                                               presentationTimeStamp: CMTime(value: pts, timescale: 90_000),
                                                               packetDescriptions: &packet, sampleBufferOut: &sample)
         guard let sample else { return }
+        if loggedAudio < 4, let log = Self.debug {
+            loggedAudio += 1
+            log("audio pts=\(pts) size=\(frame.count) rate=\(audioSampleRate)")
+        }
         audioQueue.append(sample)
         try pump(final: false)
     }
@@ -553,7 +568,10 @@ final class TSRemuxer {
         guard let writer else { return }
         var idleSpins = 0
         while !videoQueue.isEmpty || !audioQueue.isEmpty {
-            if writer.status == .failed { throw TSRemuxError.writer(Self.describe(writer.error, "failed")) }
+            if writer.status == .failed {
+                Self.debug?("writer failed; next video dts=\(videoQueue.first.map { CMSampleBufferGetDecodeTimeStamp($0).value } ?? -1) audio pts=\(audioQueue.first.map { CMSampleBufferGetPresentationTimeStamp($0).value } ?? -1)")
+                throw TSRemuxError.writer(Self.describe(writer.error, "failed"))
+            }
             let videoReady = videoInput?.isReadyForMoreMediaData ?? false
             let audioReady = audioInput?.isReadyForMoreMediaData ?? false
             let videoTime = videoQueue.first.map { CMSampleBufferGetDecodeTimeStamp($0) }
@@ -572,10 +590,19 @@ final class TSRemuxer {
                 idleSpins = 0
                 if pickVideo {
                     let sample = videoQueue.removeFirst()
-                    if !(videoInput?.append(sample) ?? false) { throw TSRemuxError.writer(Self.describe(writer.error, "video append")) }
+                    if writer.status == .failed || !(videoInput?.isReadyForMoreMediaData ?? false) {
+                        Self.debug?("video append blocked status=\(writer.status.rawValue)")
+                    }
+                    if !(videoInput?.append(sample) ?? false) {
+                        Self.debug?("video append failed at dts=\(CMSampleBufferGetDecodeTimeStamp(sample).value) pts=\(CMSampleBufferGetPresentationTimeStamp(sample).value)")
+                        throw TSRemuxError.writer(Self.describe(writer.error, "video append"))
+                    }
                 } else {
                     let sample = audioQueue.removeFirst()
-                    if !(audioInput?.append(sample) ?? false) { throw TSRemuxError.writer(Self.describe(writer.error, "audio append")) }
+                    if !(audioInput?.append(sample) ?? false) {
+                        Self.debug?("audio append failed at pts=\(CMSampleBufferGetPresentationTimeStamp(sample).value)")
+                        throw TSRemuxError.writer(Self.describe(writer.error, "audio append"))
+                    }
                 }
                 continue
             }
@@ -584,8 +611,8 @@ final class TSRemuxer {
             if !final && videoQueue.count + audioQueue.count < 600 { return } // read more of the file first
             if final {
                 // One stream ran out: let the writer move on without it.
-                if videoQueue.isEmpty, let input = videoInput, !input.isReadyForMoreMediaData { input.markAsFinished(); videoInput = nil }
-                if audioQueue.isEmpty, let input = audioInput, !input.isReadyForMoreMediaData { input.markAsFinished(); audioInput = nil }
+                if videoQueue.isEmpty, let input = videoInput { input.markAsFinished(); videoInput = nil }
+                if audioQueue.isEmpty, let input = audioInput { input.markAsFinished(); audioInput = nil }
             }
             idleSpins += 1
             if idleSpins > 20_000 { throw TSRemuxError.writer("stalled") }
