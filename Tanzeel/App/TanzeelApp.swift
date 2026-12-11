@@ -88,8 +88,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         switch identifier {
-        case DownloadManager.sessionIdentifier:
-            DownloadManager.shared.setBackgroundCompletionHandler(completionHandler)
+        case let lane where DownloadManager.laneIdentifiers.contains(lane):
+            DownloadManager.shared.setBackgroundCompletionHandler(completionHandler, identifier: lane)
+        case let lane where StreamEngine.identifiers.contains(lane):
+            _ = DownloadManager.shared // wires the engine callbacks before events arrive
+            StreamEngine.shared.setBackgroundCompletionHandler(completionHandler, identifier: lane)
         case HLSDownloader.sessionIdentifier:
             _ = DownloadManager.shared // wires the stream callbacks before events arrive
             HLSDownloader.shared.setBackgroundCompletionHandler(completionHandler)

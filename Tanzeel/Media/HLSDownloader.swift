@@ -127,6 +127,9 @@ final class HLSDownloader: NSObject {
         saveRecords()
     }
 
+    /// True for transfers started on this (pre-1.3.1) engine.
+    func owns(id: UUID) -> Bool { records[id] != nil }
+
     func hasTask(id: UUID) -> Bool {
         tasks[id] != nil || starting.contains(id) || exporting.contains(id) || records[id]?.needsExport == true
     }

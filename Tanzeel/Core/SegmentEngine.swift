@@ -3,21 +3,32 @@ import Foundation
 // MARK: - Task tags
 
 /// Every URLSession task carries its owner in `taskDescription`:
-/// "<item UUID>" for a classic transfer, "<item UUID>#<piece index>" for one piece.
+/// "<item UUID>" for a classic transfer, "<item UUID>#<piece index>" for one piece, and
+/// "<item UUID>#<piece index>@<lane>" for a piece on a reduced-connection session (2 or 1).
 struct TaskTag: Hashable {
     let id: UUID
     let piece: Int?
+    /// 0 = the full-speed session; 2 / 1 = sessions limited to that many connections per server.
+    let lane: Int
 
-    init(id: UUID, piece: Int?) {
+    init(id: UUID, piece: Int?, lane: Int = 0) {
         self.id = id
         self.piece = piece
+        self.lane = lane
     }
 
     init?(_ description: String?) {
         guard let description else { return nil }
-        let parts = description.split(separator: "#", maxSplits: 1).map(String.init)
+        var body = Substring(description)
+        var lane = 0
+        if let at = body.lastIndex(of: "@") {
+            lane = Int(body[body.index(after: at)...]) ?? 0
+            body = body[..<at]
+        }
+        let parts = body.split(separator: "#", maxSplits: 1).map(String.init)
         guard let first = parts.first, let id = UUID(uuidString: first) else { return nil }
         self.id = id
+        self.lane = lane
         if parts.count == 2 {
             guard let index = Int(parts[1]) else { return nil }
             self.piece = index
@@ -27,8 +38,15 @@ struct TaskTag: Hashable {
     }
 
     var description: String {
-        if let piece { return "\(id.uuidString)#\(piece)" }
-        return id.uuidString
+        guard let piece else { return id.uuidString }
+        return lane == 0 ? "\(id.uuidString)#\(piece)" : "\(id.uuidString)#\(piece)@\(lane)"
+    }
+}
+
+extension URLSessionTask {
+    /// Task identifiers repeat across sessions: this one is unique across the lanes.
+    var laneKey: Int {
+        taskIdentifier &+ (TaskTag(taskDescription)?.lane ?? 0) &* 100_000_000
     }
 }
 

@@ -22,6 +22,14 @@ final class NotificationService {
         post(title: tr("تم حفظ الملف ✅", "File saved ✅"), body: fileName, id: "file-\(UUID().uuidString)")
     }
 
+    /// A transfer's link expired while the app was away: finished parts are kept.
+    func notifyNeedsRefresh(fileName: String, percent: Int) {
+        post(title: tr("الرابط انتهى عند \(percent)٪", "Link expired at \(percent)%"),
+             body: tr("«\(fileName)» محفوظ لحد هون — افتح Tanzeel وحدّث الرابط لتكمل.",
+                      "“\(fileName)” is kept so far — open Tanzeel and refresh the link to continue."),
+             id: "refresh-" + fileName)
+    }
+
     func notifyBatchFinished(completed: Int, failed: Int) {
         let body = failed > 0
             ? tr("اكتمل \(completed) — فشل \(failed). افتح التطبيق لإعادة المحاولة.", "\(completed) done — \(failed) failed. Open the app to retry.")

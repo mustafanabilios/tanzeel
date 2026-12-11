@@ -12,6 +12,8 @@ struct StreamChoice {
     var estimatedBytes: Int64?
     /// The alternate audio track to keep (nil = the stream's default).
     var audioTrack: StreamAudioTrack?
+    /// HLS: the audio rendition playlist that goes with the chosen quality.
+    var audioURL: URL?
 }
 
 /// "Download video" sheet: lists every quality of an HLS stream plus an audio-only option.
@@ -266,6 +268,18 @@ struct VideoQualitySheet: View {
         .sensoryFeedback(.selection, trigger: audioTrackID)
     }
 
+    /// HLS: the rendition (in the quality's own AUDIO group) for the chosen language.
+    private func renditionURL(for variant: StreamVariant, in info: StreamInfo) -> URL? {
+        guard info.kind == .hls, let group = variant.audioGroup else { return nil }
+        let inGroup = info.audioRenditions.filter { $0.group == group }
+        let chosen = selectedTrack(in: info)
+        let rendition = inGroup.first { $0.name == chosen?.name && $0.language == chosen?.language }
+            ?? inGroup.first { chosen?.language != nil && $0.language == chosen?.language }
+            ?? inGroup.first { $0.isDefault }
+            ?? inGroup.first
+        return rendition?.uri
+    }
+
     private func selectedTrack(in info: StreamInfo) -> StreamAudioTrack? {
         guard !info.audioTracks.isEmpty else { return nil }
         return info.audioTracks.first { $0.id == audioTrackID } ?? info.audioTracks.first
@@ -409,7 +423,7 @@ struct VideoQualitySheet: View {
             guard let audio = audioVariant(in: info) else { return nil }
             return StreamChoice(kind: info.kind, streamURL: streamURL, headers: headers, variant: audio, audioOnly: true,
                                 title: finalTitle, estimatedBytes: audioEstimate(for: audio, info: info),
-                                audioTrack: selectedTrack(in: info))
+                                audioTrack: selectedTrack(in: info), audioURL: renditionURL(for: audio, in: info))
         case .variant(let id):
             guard let variant = info.variants.first(where: { $0.id == id }) else { return nil }
             var estimate = variant.estimatedBytes(duration: info.duration)
@@ -417,7 +431,8 @@ struct VideoQualitySheet: View {
                 estimate = (estimate ?? 0) + Int64(Double(track.bandwidth) / 8 * duration)
             }
             return StreamChoice(kind: info.kind, streamURL: streamURL, headers: headers, variant: variant, audioOnly: false,
-                                title: finalTitle, estimatedBytes: estimate, audioTrack: selectedTrack(in: info))
+                                title: finalTitle, estimatedBytes: estimate, audioTrack: selectedTrack(in: info),
+                                audioURL: renditionURL(for: variant, in: info))
         case nil:
             return nil
         }

@@ -198,6 +198,26 @@ final class BrowserModel {
         }
         let pageURL = lastCommittedURL
         let pageTitle = webView.title
+        let manager = DownloadManager.shared
+        if let target = manager.refreshTargetID,
+           let item = manager.items.first(where: { $0.id == target }), item.isStream {
+            // The user came here to refresh this video's expired link.
+            Task { @MainActor in
+                let headers = await self.sessionHeaders(for: url, referer: pageURL)
+                switch await manager.refreshLink(target, with: url, headers: headers) {
+                case .refreshed:
+                    self.showToast(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
+                                   message: tr("«\(item.fileName)» يكمل من حيث توقف", "“\(item.fileName)” continues where it stopped"),
+                                   isError: false)
+                case .sizeMismatch:
+                    self.showToast(tr("فيديو مختلف", "Different video"),
+                                   message: tr("هذا الرابط لفيديو آخر", "This link is for a different video"), isError: true)
+                case .failed(let message):
+                    self.showToast(tr("تعذّر التحديث", "Couldn't refresh"), message: message, isError: true)
+                }
+            }
+            return
+        }
         Task { @MainActor in
             let headers = await self.sessionHeaders(for: url, referer: pageURL)
             self.pendingStream = PendingStream(url: url, headers: headers,

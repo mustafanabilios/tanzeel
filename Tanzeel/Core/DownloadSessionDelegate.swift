@@ -80,7 +80,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                     totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
         guard let tag = TaskTag(downloadTask.taskDescription) else { return }
-        let taskID = downloadTask.taskIdentifier
+        let taskID = downloadTask.laneKey
         let now = ProcessInfo.processInfo.systemUptime
 
         // Throttle to ~4 updates/second per task to keep the UI light.
@@ -105,7 +105,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                     didResumeAtOffset fileOffset: Int64,
                     expectedTotalBytes: Int64) {
         guard let tag = TaskTag(downloadTask.taskDescription) else { return }
-        let taskID = downloadTask.taskIdentifier
+        let taskID = downloadTask.laneKey
         onMain {
             DownloadManager.shared.handleProgress(tag: tag,
                                                   taskIdentifier: taskID,
@@ -123,7 +123,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
             try? FileManager.default.removeItem(at: location)
             return
         }
-        let taskID = downloadTask.taskIdentifier
+        let taskID = downloadTask.laneKey
         let response = downloadTask.response as? HTTPURLResponse
         let status = response?.statusCode ?? 200
         let id = tag.id
@@ -189,7 +189,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
     // MARK: Completion
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let taskID = task.taskIdentifier
+        let taskID = task.laneKey
         lock.lock()
         lastForward[taskID] = nil
         lock.unlock()
@@ -202,8 +202,9 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let identifier = session.configuration.identifier
         onMain {
-            DownloadManager.shared.backgroundEventsFinished()
+            DownloadManager.shared.backgroundEventsFinished(identifier: identifier)
         }
     }
 }

@@ -15,6 +15,8 @@ struct StreamVariant: Identifiable, Hashable, Codable {
     var isAudioOnly: Bool
     /// "1080p", "720p 60", "Audio"…
     var label: String
+    /// HLS: the AUDIO group this quality plays with (EXT-X-MEDIA renditions).
+    var audioGroup: String? = nil
 
     func estimatedBytes(duration: Double?) -> Int64? {
         guard let duration, duration > 0 else { return nil }
@@ -52,6 +54,10 @@ struct StreamAudioTrack: Identifiable, Hashable, Codable {
     var bandwidth: Int
     var codecs: String?
     var isDefault: Bool
+    /// HLS: the rendition's own playlist (nil when its audio is inside the video segments).
+    var uri: URL? = nil
+    /// HLS: GROUP-ID.
+    var group: String? = nil
 
     /// "Arabic", "English (Commentary)", "Audio 2"…
     var label: String {
@@ -87,6 +93,8 @@ struct StreamInfo {
     var isLive: Bool
     /// Alternate audio renditions; empty when the stream has a single audio track.
     var audioTracks: [StreamAudioTrack] = []
+    /// HLS: every audio rendition of every group (not de-duplicated), to match a quality's group.
+    var audioRenditions: [StreamAudioTrack] = []
 }
 
 /// Picks the right reader for a stream link.
@@ -169,6 +177,7 @@ enum HLSInspector {
         var masterProtected = false
         var pending: [String: String]?
         var audioTracks: [StreamAudioTrack] = []
+        var audioRenditions: [StreamAudioTrack] = []
         var audioSeen = Set<String>()
 
         for rawLine in lines(of: text) {
@@ -184,14 +193,15 @@ enum HLSInspector {
                 if (attrs["TYPE"] ?? "").uppercased() == "AUDIO" {
                     let language = attrs["LANGUAGE"].flatMap { $0.isEmpty ? nil : $0 }
                     let name = attrs["NAME"]
+                    let rendition = StreamAudioTrack(id: "\(attrs["GROUP-ID"] ?? "")|\(name ?? "")",
+                                                     language: language, name: name, bandwidth: 0, codecs: nil,
+                                                     isDefault: (attrs["DEFAULT"] ?? "").uppercased() == "YES",
+                                                     uri: attrs["URI"].flatMap { URL(string: $0, relativeTo: url)?.absoluteURL },
+                                                     group: attrs["GROUP-ID"])
+                    audioRenditions.append(rendition)
                     let dedupe = "\(language ?? "")|\(name ?? "")"
                     if audioSeen.insert(dedupe).inserted {
-                        audioTracks.append(StreamAudioTrack(id: "\(attrs["GROUP-ID"] ?? "")|\(name ?? "")",
-                                                            language: language,
-                                                            name: name,
-                                                            bandwidth: 0,
-                                                            codecs: nil,
-                                                            isDefault: (attrs["DEFAULT"] ?? "").uppercased() == "YES"))
+                        audioTracks.append(rendition)
                     }
                 }
                 continue
@@ -235,7 +245,8 @@ enum HLSInspector {
                                           frameRate: frameRate,
                                           isAudioOnly: audioOnly,
                                           label: label(height: height, frameRate: frameRate,
-                                                       bandwidth: bandwidth, audioOnly: audioOnly)))
+                                                       bandwidth: bandwidth, audioOnly: audioOnly),
+                                          audioGroup: attrs["AUDIO"]))
         }
 
         guard !variants.isEmpty else { throw HLSInspectorError.notPlaylist }
@@ -268,7 +279,8 @@ enum HLSInspector {
                           duration: duration,
                           isProtected: masterProtected || mediaProtected,
                           isLive: isLive,
-                          audioTracks: audioTracks.count > 1 ? audioTracks : [])
+                          audioTracks: audioTracks.count > 1 ? audioTracks : [],
+                          audioRenditions: audioRenditions)
     }
 
     // MARK: - Media playlist
@@ -346,7 +358,7 @@ enum HLSInspector {
     }
 
     /// Parses `#TAG:KEY=VALUE,KEY="quoted, value",…`.
-    fileprivate static func attributes(of line: String) -> [String: String] {
+    static func attributes(of line: String) -> [String: String] {
         guard let colon = line.firstIndex(of: ":") else { return [:] }
         let list = line[line.index(after: colon)...]
         var result: [String: String] = [:]
@@ -378,7 +390,7 @@ enum HLSInspector {
         return result
     }
 
-    fileprivate static func isDRM(_ attrs: [String: String]) -> Bool {
+    static func isDRM(_ attrs: [String: String]) -> Bool {
         let method = (attrs["METHOD"] ?? "NONE").uppercased()
         if method.hasPrefix("SAMPLE-AES") { return true }
         let format = (attrs["KEYFORMAT"] ?? "").lowercased()

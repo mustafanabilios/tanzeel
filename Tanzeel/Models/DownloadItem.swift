@@ -43,6 +43,8 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     var pageURL: URL?
     /// The server rejected the link (401/403/410) — waiting for a fresh link.
     var linkExpired: Bool?
+    /// The server accepted only this many parallel connections (nil = no limit seen).
+    var connectionLimit: Int?
     /// Short live status ("Preparing connections…", "Merging…", "Converting to MP4…").
     var note: String?
 
@@ -118,6 +120,10 @@ struct StreamDetails: Codable, Equatable {
     /// HLS: the chosen alternate audio rendition.
     var audioLanguage: String?
     var audioName: String?
+    /// HLS (1.3.1+): the chosen quality's media playlist and its audio rendition playlist.
+    var mediaURL: URL?
+    var audioURL: URL?
+    var height: Int?
 }
 
 /// Aggregate view of the current batch — drives the summary card,

@@ -49,4 +49,22 @@ enum AppSettings {
         }
         set { UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: Keys.batchStartedAt) }
     }
+
+    // MARK: Sites that limit parallel connections
+
+    private static let hostLimitsKey = "hostConnectionLimits"
+
+    /// The number of connections a site accepted last time (nil = no limit seen).
+    static func connectionLimit(for host: String) -> Int? {
+        let limits = UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: Int]
+        return limits?[host.lowercased()]
+    }
+
+    static func rememberConnectionLimit(_ limit: Int, for host: String) {
+        var limits = (UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: Int]) ?? [:]
+        let key = host.lowercased()
+        limits[key] = min(limit, limits[key] ?? Int.max)
+        if limits.count > 300 { limits = Dictionary(uniqueKeysWithValues: limits.prefix(300).map { ($0.key, $0.value) }) }
+        UserDefaults.standard.set(limits, forKey: hostLimitsKey)
+    }
 }

@@ -361,15 +361,17 @@ final class DASHDownloader {
 @MainActor
 enum StreamRouter {
     static func pause(id: UUID) {
+        if StreamEngine.shared.owns(id: id) { StreamEngine.shared.pause(id: id); return }
         if DASHDownloader.shared.owns(id: id) { DASHDownloader.shared.pause(id: id) } else { HLSDownloader.shared.pause(id: id) }
     }
 
     static func cancel(id: UUID) {
+        StreamEngine.shared.cancel(id: id)
         DASHDownloader.shared.cancel(id: id)
         HLSDownloader.shared.cancel(id: id)
     }
 
     static func hasTask(id: UUID) -> Bool {
-        DASHDownloader.shared.hasTask(id: id) || HLSDownloader.shared.hasTask(id: id)
+        StreamEngine.shared.hasTask(id: id) || DASHDownloader.shared.hasTask(id: id) || HLSDownloader.shared.hasTask(id: id)
     }
 }

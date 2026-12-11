@@ -79,9 +79,12 @@ final class DownloadManager {
     @ObservationIgnored private var retryPending: Set<UUID> = []
     @ObservationIgnored private var saveWork: DispatchWorkItem?
     @ObservationIgnored private var ticker: Timer?
-    @ObservationIgnored private var backgroundCompletionHandler: (() -> Void)?
-    @ObservationIgnored private var finishedEventsWithoutHandler = false
-    @ObservationIgnored private var waitingForMerges = false
+    @ObservationIgnored private var backgroundCompletionHandlers: [String: () -> Void] = [:]
+    @ObservationIgnored private var finishedEventsWithoutHandler: Set<String> = []
+    @ObservationIgnored private var waitingForMerges: Set<String> = []
+    /// Sessions limited to 2 / 1 connection per server, for sites that refuse parallel connections.
+    @ObservationIgnored private var laneSessions: [Int: URLSession] = [:]
+    @ObservationIgnored private var recentPieceFailures: [UUID: [TimeInterval]] = [:]
     @ObservationIgnored private var didReconcile = false
 
     private init() {
@@ -105,12 +108,33 @@ final class DownloadManager {
         config.timeoutIntervalForRequest = 120
         config.timeoutIntervalForResource = 7 * 24 * 60 * 60 // a full week per file
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        laneSessions[0] = session
+        for lane in [2, 1] {
+            let laneConfig = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier + ".l\(lane)")
+            laneConfig.sessionSendsLaunchEvents = true
+            laneConfig.isDiscretionary = false
+            laneConfig.allowsCellularAccess = true
+            laneConfig.allowsExpensiveNetworkAccess = true
+            laneConfig.allowsConstrainedNetworkAccess = true
+            laneConfig.httpMaximumConnectionsPerHost = lane
+            laneConfig.timeoutIntervalForRequest = 120
+            laneConfig.timeoutIntervalForResource = 7 * 24 * 60 * 60
+            laneSessions[lane] = URLSession(configuration: laneConfig, delegate: delegate, delegateQueue: nil)
+        }
 
         let streams = HLSDownloader.shared
         streams.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
         streams.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
         streams.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
         streams.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
+        let engine = StreamEngine.shared
+        engine.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
+        engine.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
+        engine.onNote = { id, note in DownloadManager.shared.handleStreamNote(id: id, note: note) }
+        engine.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
+        engine.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
+        engine.onExpired = { id, message in DownloadManager.shared.handleStreamExpired(id: id, message: message) }
+        engine.reconcile()
         let dash = DASHDownloader.shared
         dash.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
         dash.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
@@ -221,8 +245,11 @@ final class DownloadManager {
                                     kind: choice.kind,
                                     videoID: choice.kind == .dash && !choice.audioOnly ? choice.variant.id : nil,
                                     audioID: choice.kind == .dash ? choice.audioTrack?.id : nil,
-                                    audioLanguage: choice.kind == .hls ? choice.audioTrack?.language : nil,
-                                    audioName: choice.kind == .hls ? choice.audioTrack?.name : nil)
+                                    audioLanguage: choice.audioTrack?.language,
+                                    audioName: choice.audioTrack?.name,
+                                    mediaURL: choice.kind == .hls ? choice.variant.url : nil,
+                                    audioURL: choice.audioURL,
+                                    height: choice.variant.height)
         item.totalBytes = choice.estimatedBytes ?? -1
         item.fractionOverride = 0
 
@@ -352,7 +379,8 @@ final class DownloadManager {
 
     /// Connections currently receiving data for this item.
     func activeConnections(for id: UUID) -> Int {
-        min(pieceProgress[id]?.count ?? 0, AppSettings.connectionsPerServer)
+        let limit = items.first(where: { $0.id == id })?.connectionLimit ?? AppSettings.connectionsPerServer
+        return min(pieceProgress[id]?.count ?? 0, limit, AppSettings.connectionsPerServer)
     }
 
     // MARK: - Refreshing an expired link
@@ -363,6 +391,10 @@ final class DownloadManager {
             return .failed(tr("الملف غير موجود في القائمة", "This file is no longer in the list"))
         }
         guard !MediaPolicy.isBlocked(url) else { return .failed(MediaPolicy.blockedMessage) }
+
+        if item.isStream {
+            return await refreshStream(id, with: url, headers: headers ?? item.requestHeaders ?? [:])
+        }
 
         var candidate = item
         candidate.url = url
@@ -390,6 +422,43 @@ final class DownloadManager {
         }
         adoptLink(id, url: url, headers: candidate.requestHeaders, pageURL: nil, probe: probe)
         return .refreshed
+    }
+
+    /// A fresh link for a video stream: the engine re-reads it, matches the same quality and
+    /// length, and continues with the segments that are still missing.
+    private func refreshStream(_ id: UUID, with url: URL, headers: [String: String]) async -> RefreshOutcome {
+        guard index(of: id) != nil else { return .failed(tr("الملف غير موجود في القائمة", "This file is no longer in the list")) }
+        if !StreamEngine.shared.owns(id: id) {
+            // Started before 1.3.1 on the old engine: it can't continue, so move it to the new one.
+            HLSDownloader.shared.cancel(id: id)
+            DASHDownloader.shared.cancel(id: id)
+            guard let index = index(of: id) else { return .failed("") }
+            items[index].url = url
+            items[index].requestHeaders = headers.isEmpty ? nil : headers
+            items[index].stream?.mediaURL = nil
+            items[index].stream?.audioURL = nil
+            items[index].linkExpired = nil
+            items[index].errorMessage = nil
+            items[index].state = .waiting
+            startStream(id)
+            didChange(forceActivity: true)
+            return .refreshed
+        }
+        let outcome = await StreamEngine.shared.refresh(id: id, manifest: url, headers: headers)
+        if case .refreshed = outcome, let index = index(of: id) {
+            items[index].url = url
+            items[index].requestHeaders = headers.isEmpty ? nil : headers
+            items[index].linkExpired = nil
+            items[index].errorMessage = nil
+            items[index].retryCount = 0
+            markBatchStartIfIdle()
+            items[index].state = .downloading
+            if refreshTargetID == id { refreshTargetID = nil }
+            ensureTicker()
+            didChange(forceActivity: true)
+            ContinuedProcessingController.shared.beginIfNeeded()
+        }
+        return outcome
     }
 
     /// The user wants to catch a fresh link in the browser: the next link with the same
@@ -428,28 +497,31 @@ final class DownloadManager {
 
     // MARK: - Background session plumbing
 
-    func setBackgroundCompletionHandler(_ handler: @escaping () -> Void) {
-        backgroundCompletionHandler = handler
-        if finishedEventsWithoutHandler {
-            finishedEventsWithoutHandler = false
-            backgroundEventsFinished()
+    static var laneIdentifiers: [String] {
+        [sessionIdentifier, sessionIdentifier + ".l2", sessionIdentifier + ".l1"]
+    }
+
+    func setBackgroundCompletionHandler(_ handler: @escaping () -> Void, identifier: String = DownloadManager.sessionIdentifier) {
+        backgroundCompletionHandlers[identifier] = handler
+        if finishedEventsWithoutHandler.remove(identifier) != nil {
+            backgroundEventsFinished(identifier: identifier)
         }
     }
 
-    func backgroundEventsFinished() {
+    func backgroundEventsFinished(identifier: String? = nil) {
+        let identifier = identifier ?? Self.sessionIdentifier
         // Merging pieces may still be running — hand control back only when it's done.
         guard merging.isEmpty else {
-            waitingForMerges = true
+            waitingForMerges.insert(identifier)
             return
         }
         saveNow()
         recomputeSnapshot()
-        guard let handler = backgroundCompletionHandler else {
-            finishedEventsWithoutHandler = true
+        guard let handler = backgroundCompletionHandlers.removeValue(forKey: identifier) else {
+            finishedEventsWithoutHandler.insert(identifier)
             LiveActivityController.shared.sync(snapshot, force: true)
             return
         }
-        backgroundCompletionHandler = nil
         let current = snapshot
         Task { @MainActor in
             await LiveActivityController.shared.syncAndWait(current)
@@ -489,7 +561,7 @@ final class DownloadManager {
         guard let index = index(of: id) else { return }
 
         // A stale task (e.g. an old one cancelled during relaunch) — keep its resume data only.
-        if let current = tasks[id], current.taskIdentifier != taskIdentifier { return }
+        if let current = tasks[id], current.laneKey != taskIdentifier { return }
         tasks[id] = nil
         speeds[id] = nil
         meters[id] = nil
@@ -610,7 +682,7 @@ final class DownloadManager {
 
     private func handlePieceProgress(id: UUID, pieceIndex: Int, taskIdentifier: Int, written: Int64, expected: Int64) {
         guard let index = index(of: id),
-              let task = pieceTasks[id]?[pieceIndex], task.taskIdentifier == taskIdentifier,
+              let task = pieceTasks[id]?[pieceIndex], task.laneKey == taskIdentifier,
               items[index].state.isActive,
               let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }) else { return }
 
@@ -624,6 +696,8 @@ final class DownloadManager {
             if resumedTasks.remove(taskIdentifier) != nil || status == 206 {
                 unreliableResume.insert(id)
                 startPieces(id)
+            } else if canStepDown(index) {
+                stepDownPieces(id, reason: status ?? 0)
             } else {
                 rangeRejected(id)
             }
@@ -652,7 +726,7 @@ final class DownloadManager {
             return
         }
         let wasResumed = resumedTasks.remove(taskIdentifier) != nil
-        if pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier {
+        if pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier {
             pieceTasks[id]?[pieceIndex] = nil
         }
         let piece = pieces[position]
@@ -676,7 +750,13 @@ final class DownloadManager {
                 }
             }
             try? fm.removeItem(at: incoming)
-            rangeRejected(id)
+            // Other pieces already arrived as ranges: the server is pushing back on parallel
+            // connections (often with an error page), it does support ranges.
+            if canStepDown(index) {
+                stepDownPieces(id, reason: 200)
+            } else {
+                rangeRejected(id)
+            }
             return
         }
 
@@ -707,6 +787,9 @@ final class DownloadManager {
             pieceProgress[id]?[pieceIndex] = nil
             if wasResumed || arrival.contentRange != nil {
                 unreliableResume.insert(id) // a ranged reply with wrong bytes: refetch this piece cleanly
+            } else if canStepDown(index) {
+                stepDownPieces(id, reason: arrival.statusCode)
+                return
             } else {
                 rangeRejected(id)
                 return
@@ -724,11 +807,20 @@ final class DownloadManager {
     func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int) {
         resumedTasks.remove(taskIdentifier)
         guard let index = index(of: id) else { return }
-        if pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier {
+        if pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier {
             pieceTasks[id]?[pieceIndex] = nil
         }
         pieceProgress[id]?[pieceIndex] = nil
         guard items[index].state.isActive else { return }
+
+        // Many servers answer extra parallel connections with 403 / 429 / 503: use fewer
+        // connections before concluding anything. Finished pieces are always kept.
+        let pushback = [401, 403, 404, 410, 420, 421, 429, 451, 509].contains(statusCode) || (500...599).contains(statusCode)
+        if pushback, Self.lane(for: items[index].connectionLimit) != 1 {
+            stepDownPieces(id, reason: statusCode)
+            didChange(forceActivity: true)
+            return
+        }
 
         switch statusCode {
         case 401, 403, 404, 410:
@@ -745,7 +837,7 @@ final class DownloadManager {
     }
 
     private func handlePieceCompletion(id: UUID, pieceIndex: Int, taskIdentifier: Int, info: CompletionInfo) {
-        let isCurrentTask = pieceTasks[id]?[pieceIndex]?.taskIdentifier == taskIdentifier
+        let isCurrentTask = pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier
         let wasResumed = resumedTasks.remove(taskIdentifier) != nil
         guard let index = index(of: id) else { return }
         let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: pieceIndex)
@@ -782,6 +874,20 @@ final class DownloadManager {
         }
         guard items[index].state.isActive else { return }
 
+        if info.isTransient, !info.isCancelled {
+            // Several connections dropping together = the server is cutting parallel connections.
+            let now = ProcessInfo.processInfo.systemUptime
+            var failures = (recentPieceFailures[id] ?? []).filter { now - $0 < 20 }
+            failures.append(now)
+            recentPieceFailures[id] = failures
+            if failures.count >= 4, Self.lane(for: items[index].connectionLimit) != 1 {
+                recentPieceFailures[id] = []
+                stepDownPieces(id, reason: 0)
+                recomputePieceBytes(at: index)
+                didChange(forceActivity: true)
+                return
+            }
+        }
         if info.isCancelled {
             startPieces(id) // cancelled by the system (force-quit) — pick up where we stopped
         } else if info.isTransient {
@@ -814,6 +920,26 @@ final class DownloadManager {
         if status != nil, items[index].state != .completed { items[index].state = .downloading }
     }
 
+    private func handleStreamNote(id: UUID, note: String?) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        items[index].note = note
+    }
+
+    /// The stream's link stopped working: keep every finished segment and ask for a fresh link.
+    private func handleStreamExpired(id: UUID, message: String) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        items[index].state = .failed
+        items[index].linkExpired = true
+        items[index].note = nil
+        items[index].errorMessage = message
+        speeds[id] = nil
+        meters[id] = nil
+        NotificationService.shared.notifyNeedsRefresh(fileName: items[index].fileName,
+                                                      percent: Int((items[index].fraction * 100).rounded()))
+        notifyIfBatchFinished()
+        didChange(forceActivity: true)
+    }
+
     private func handleStreamFailure(id: UUID, message: String) {
         guard let index = index(of: id), items[index].state.isActive else { return }
         fail(id, message: message)
@@ -824,6 +950,24 @@ final class DownloadManager {
         guard let index = index(of: id), let details = items[index].stream else { return }
         items[index].state = .waiting
         items[index].errorMessage = nil
+        // Transfers started before 1.3.1 finish on their original engine; everything else
+        // runs on the background segment engine (keeps segments, survives expired links).
+        if !HLSDownloader.shared.owns(id: id) && !DASHDownloader.shared.owns(id: id) {
+            let selection = StreamSelection(mediaURL: details.mediaURL, audioURL: details.audioURL,
+                                            height: details.height, bandwidth: details.peakBitrate,
+                                            audioLanguage: details.audioLanguage, audioName: details.audioName,
+                                            videoID: details.videoID, audioID: details.audioID)
+            StreamEngine.shared.start(id: id,
+                                      manifest: items[index].url,
+                                      headers: items[index].requestHeaders ?? [:],
+                                      kind: details.kind ?? .hls,
+                                      selection: selection,
+                                      audioOnly: details.audioOnly,
+                                      title: details.title)
+            items[index].state = .downloading
+            ensureTicker()
+            return
+        }
         if details.kind == .dash {
             DASHDownloader.shared.start(id: id,
                                         manifest: items[index].url,
@@ -859,7 +1003,7 @@ final class DownloadManager {
 
     private func isCurrent(_ id: UUID, _ taskIdentifier: Int) -> Bool {
         guard let task = tasks[id] else { return true }
-        return task.taskIdentifier == taskIdentifier
+        return task.laneKey == taskIdentifier
     }
 
     private static func referer(in headers: [String: String]?) -> URL? {
@@ -940,7 +1084,11 @@ final class DownloadManager {
                                                         mimeType: probe.mimeType)
             if probe.totalBytes > 0 { items[index].totalBytes = probe.totalBytes }
             if probe.acceptsRanges, probe.totalBytes > 0 {
-                items[index].pieces = PiecePlanner.plan(total: probe.totalBytes, connections: AppSettings.connectionsPerServer)
+                if let host = items[index].url.host, let limit = AppSettings.connectionLimit(for: host) {
+                    items[index].connectionLimit = limit
+                }
+                items[index].pieces = PiecePlanner.plan(total: probe.totalBytes,
+                                                        connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer)
                 items[index].validator = probe.validator
             }
         }
@@ -1010,13 +1158,16 @@ final class DownloadManager {
         guard let index = index(of: id), let pieces = items[index].pieces else { return }
         var running = pieceTasks[id] ?? [:]
         let useResumeData = !unreliableResume.contains(id)
+        let lane = Self.lane(for: items[index].connectionLimit)
+        let session = laneSessions[lane] ?? self.session!
+        items[index].note = lane == 0 ? items[index].note : Self.laneNote(lane)
 
         for piece in pieces where !piece.done && running[piece.index] == nil {
             let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: piece.index)
             let task: URLSessionDownloadTask
             if useResumeData, let data = try? Data(contentsOf: resumeURL) {
                 task = session.downloadTask(withResumeData: data)
-                resumedTasks.insert(task.taskIdentifier)
+                resumedTasks.insert(task.laneKey)
             } else {
                 var request = makeRequest(for: items[index])
                 request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
@@ -1028,10 +1179,10 @@ final class DownloadManager {
                 pieceProgress[id]?[piece.index] = nil
             }
             try? FileManager.default.removeItem(at: resumeURL)
-            task.taskDescription = TaskTag(id: id, piece: piece.index).description
+            task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
             if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
             // Earlier pieces first, so the file fills in roughly from the start.
-            task.priority = piece.index < AppSettings.connectionsPerServer
+            task.priority = piece.index < (lane == 0 ? AppSettings.connectionsPerServer : lane)
                 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             running[piece.index] = task
             task.resume()
@@ -1047,7 +1198,7 @@ final class DownloadManager {
         guard let running = pieceTasks[id] else { return }
         pieceTasks[id] = nil
         for (pieceIndex, task) in running {
-            resumedTasks.remove(task.taskIdentifier)
+            resumedTasks.remove(task.laneKey)
             if keepResumeData {
                 task.cancel(byProducingResumeData: { data in
                     DispatchQueue.main.async {
@@ -1119,9 +1270,10 @@ final class DownloadManager {
                 self.recoverFromMergeFailure(id, error: error)
             }
             background.end()
-            if self.waitingForMerges, self.merging.isEmpty {
-                self.waitingForMerges = false
-                self.backgroundEventsFinished()
+            if !self.waitingForMerges.isEmpty, self.merging.isEmpty {
+                let waiting = self.waitingForMerges
+                self.waitingForMerges = []
+                for identifier in waiting { self.backgroundEventsFinished(identifier: identifier) }
             }
         }
     }
@@ -1163,6 +1315,49 @@ final class DownloadManager {
         guard items[index].state.isActive else { return }
         startTask(for: id)
         didChange(forceActivity: false)
+    }
+
+    /// 0 = full speed; 2 / 1 = the reduced lanes.
+    static func lane(for limit: Int?) -> Int {
+        guard let limit else { return 0 }
+        return limit <= 1 ? 1 : (limit <= 2 ? 2 : 0)
+    }
+
+    static func laneNote(_ lane: Int) -> String {
+        lane == 1
+            ? tr("الخادم يقبل اتصالاً واحداً — نكمل بهدوء", "This server allows one connection — continuing gently")
+            : tr("الخادم يحدّ الاتصالات — نكمل باتصالين", "This server limits connections — continuing with 2")
+    }
+
+    /// The probe already proved range support (that's why there are pieces): an odd answer to a
+    /// piece is first read as pushback against parallel connections, until one connection is left.
+    private func canStepDown(_ index: Int) -> Bool {
+        Self.lane(for: items[index].connectionLimit) != 1
+    }
+
+    /// Continues with fewer parallel connections (full → 2 → 1) and remembers the site.
+    /// Finished pieces stay; running pieces keep their resume data.
+    private func stepDownPieces(_ id: UUID, reason: Int) {
+        guard let index = index(of: id) else { return }
+        let next = Self.lane(for: items[index].connectionLimit) == 0 ? 2 : 1
+        cancelPieceTasks(id, keepResumeData: true)
+        pieceProgress[id] = nil
+        items[index].connectionLimit = next
+        items[index].retryCount = 0
+        items[index].errorMessage = nil
+        items[index].note = Self.laneNote(next)
+        items[index].state = .waiting
+        if let host = items[index].url.host { AppSettings.rememberConnectionLimit(next, for: host) }
+        recomputePieceBytes(at: index)
+        scheduleSave()
+        // Let the cancelled pieces hand over their resume data first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let i = self.index(of: id), self.items[i].state.isActive else { return }
+                self.startPieces(id)
+                self.didChange(forceActivity: false)
+            }
+        }
     }
 
     private func restartFromScratch(_ id: UUID) {
@@ -1242,11 +1437,19 @@ final class DownloadManager {
 
     /// Re-attaches to transfers that kept running while the app was not alive.
     private func reconcileWithSystem() {
-        session.getAllTasks { [weak self] systemTasks in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self?.attach(systemTasks)
-                }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var all: [URLSessionTask] = []
+        for lane in laneSessions.values {
+            group.enter()
+            lane.getAllTasks { tasks in
+                lock.lock(); all += tasks; lock.unlock()
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.attach(all)
             }
         }
     }
