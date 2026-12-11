@@ -61,6 +61,14 @@ final class TSRemuxer {
     /// The access unit being collected: big frames span several PES packets, and only the
     /// first one carries a timestamp.
     private var pendingAU: (raw: Data, pts: Int64?, dts: Int64?)?
+    /// Streams with access-unit delimiters are read as one continuous elementary stream and
+    /// cut at each AUD: some muxers (Apple's segmenter among them) don't align PES packets
+    /// with frames, so a PES can start with the tail of the previous frame.
+    private var useAUD: Bool?
+    private var es: [UInt8] = []
+    private var marks: [(offset: Int, pts: Int64?, dts: Int64?)] = []
+    private var auStart: Int?
+    private var scanFrom = 0
     private var lastVideoDuration: Int64 = 3003
     private var videoClock = TimestampClock()
     private var lastQueuedVideoDTS: Int64?
@@ -215,12 +223,75 @@ final class TSRemuxer {
     // MARK: Video
 
     private func handleVideo(_ payload: Data, pts: Int64?, dts: Int64?) throws {
+        if useAUD == nil { useAUD = Self.startsWithAUD(payload, hevc: videoIsHEVC) }
+        if useAUD == true {
+            if pts != nil { marks.append((es.count, pts, dts)) }
+            es.append(contentsOf: payload)
+            try cutAccessUnits(final: false)
+            return
+        }
         if pts == nil, pendingAU != nil {
             pendingAU?.raw.append(payload)
             return
         }
         if let au = pendingAU { try finalizeAU(au.raw, pts: au.pts, dts: au.dts) }
         pendingAU = (payload, pts, dts)
+    }
+
+    private static func isAUD(_ header: UInt8, hevc: Bool) -> Bool {
+        hevc ? (header >> 1) & 0x3F == 35 : header & 0x1F == 9
+    }
+
+    private static func startsWithAUD(_ data: Data, hevc: Bool) -> Bool {
+        let b = [UInt8](data.prefix(6))
+        if b.count >= 4, b[0] == 0, b[1] == 0, b[2] == 1 { return isAUD(b[3], hevc: hevc) }
+        if b.count >= 5, b[0] == 0, b[1] == 0, b[2] == 0, b[3] == 1 { return isAUD(b[4], hevc: hevc) }
+        return false
+    }
+
+    /// Emits every complete access unit (AUD to next AUD) of the continuous stream. Each one
+    /// takes the timestamps of the latest PES that started at or before it.
+    private func cutAccessUnits(final: Bool) throws {
+        var i = max(0, scanFrom)
+        var cuts: [Int] = []
+        while i + 3 < es.count {
+            if es[i] == 0, es[i + 1] == 0, es[i + 2] == 1, Self.isAUD(es[i + 3], hevc: videoIsHEVC) {
+                cuts.append(i)
+                i += 4
+            } else {
+                i += 1
+            }
+        }
+        scanFrom = max(0, es.count - 3)
+        for cut in cuts {
+            if let start = auStart, cut > start { try emitAccessUnit(from: start, to: cut) }
+            auStart = cut
+        }
+        if final, let start = auStart, es.count > start {
+            try emitAccessUnit(from: start, to: es.count)
+            auStart = nil
+        }
+        // Drop what's been consumed.
+        let consumed = auStart ?? (final ? es.count : 0)
+        if consumed > 0 {
+            es.removeFirst(consumed)
+            scanFrom = max(0, scanFrom - consumed)
+            if auStart != nil { auStart = 0 }
+            marks = marks.compactMap { $0.offset - consumed >= 0 ? ($0.offset - consumed, $0.pts, $0.dts) : nil }
+        }
+    }
+
+    private func emitAccessUnit(from start: Int, to end: Int) throws {
+        var stamp: (pts: Int64?, dts: Int64?) = (nil, nil)
+        // The newest unused PES timestamp at or before the unit's start belongs to it.
+        if let index = marks.lastIndex(where: { $0.offset <= start }) {
+            stamp = (marks[index].pts, marks[index].dts)
+            marks.removeFirst(index + 1)
+        }
+        var bytes = Data(es[start..<end])
+        // A trailing zero before the next start code belongs to that start code.
+        while let last = bytes.last, last == 0, bytes.count > 1 { bytes.removeLast() }
+        try finalizeAU(bytes, pts: stamp.pts, dts: stamp.dts)
     }
 
     private func finalizeAU(_ payload: Data, pts rawPTS: Int64?, dts rawDTS: Int64?) throws {
@@ -655,6 +726,7 @@ final class TSRemuxer {
     }
 
     private func finish() throws {
+        if useAUD == true { try cutAccessUnits(final: true) }
         if let au = pendingAU {
             pendingAU = nil
             try finalizeAU(au.raw, pts: au.pts, dts: au.dts)
