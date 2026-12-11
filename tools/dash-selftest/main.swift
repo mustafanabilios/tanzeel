@@ -1,89 +1,122 @@
 import AVFoundation
+import CommonCrypto
 import Foundation
 
-// Self-test for DASHManifest: inspect public manifests, build plans, fetch a short track
-// end to end, join the fMP4 segments and mux them with AVFoundation (as the app does).
-let cases: [(String, String)] = [
-    ("Akamai BBB · SegmentTemplate $Number$", "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"),
-    ("Shaka Angel One · multi-language audio", "https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd"),
-    ("Shaka Angel One Widevine · must be protected", "https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd"),
-    ("DASH-IF Envivio · SegmentTemplate", "https://dash.akamaized.net/envivio/EnvivioDash3/manifest.mpd"),
-    ("Shaka Sintel · SegmentTimeline", "https://storage.googleapis.com/shaka-demo-assets/sintel/dash.mpd"),
-]
+// Self-test for the stream engine's planning + assembly code on real public streams:
+// plan → fetch the first segments → StreamAssembler (AES-128, TS→MP4, packed audio, mux)
+// → prove the output plays by decoding real frames.
 var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "  OK  \(what)" : "  FAIL \(what)"); if !ok { failures += 1 } }
 
-func fetch(_ seg: DASHSegment, to url: URL) async throws {
+func fetch(_ seg: StreamSegment, to url: URL) async throws {
     var req = URLRequest(url: seg.url)
     if let r = seg.range { req.setValue("bytes=\(r)", forHTTPHeaderField: "Range") }
     let (data, resp) = try await URLSession.shared.data(for: req)
     guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url)
 }
 
-func join(_ plan: DASHTrackPlan, limit: Int, into file: URL) async throws {
-    FileManager.default.createFile(atPath: file.path, contents: nil)
-    let h = try FileHandle(forWritingTo: file); defer { try? h.close() }
-    var parts = [DASHSegment]()
-    if let i = plan.initialization { parts.append(i) }
-    parts += plan.segments.prefix(limit)
-    for (n, p) in parts.enumerated() {
-        let tmp = file.deletingLastPathComponent().appendingPathComponent("part\(n)")
-        try await fetch(p, to: tmp)
-        try h.write(contentsOf: try Data(contentsOf: tmp))
+func download(_ tracks: [SegmentTrack], work: URL) async throws {
+    for (t, track) in tracks.enumerated() {
+        if let i = track.initSegment { try await fetch(i, to: StreamAssembler.segmentURL(work: work, track: t, index: -1)) }
+        for (i, s) in track.segments.enumerated() { try await fetch(s, to: StreamAssembler.segmentURL(work: work, track: t, index: i)) }
+        for key in track.keys {
+            let (data, _) = try await URLSession.shared.data(from: key.uri)
+            let url = StreamAssembler.keyURL(work: work, key: key)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
     }
 }
 
-func mux(video: URL?, audio: URL?, out: URL) async throws -> (Double, Int) {
-    let comp = AVMutableComposition()
-    var sources: [AVURLAsset] = []
-    for (url, type) in [(video, AVMediaType.video), (audio, .audio)] {
-        guard let url else { continue }
-        let asset = AVURLAsset(url: url); sources.append(asset)
-        guard let t = try await asset.loadTracks(withMediaType: type).first else { continue }
-        let r = try await t.load(.timeRange)
-        try comp.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)!.insertTimeRange(r, of: t, at: .zero)
-    }
-    try? FileManager.default.removeItem(at: out)
-    let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough)!
-    try await ex.export(to: out, as: .mp4)
-    withExtendedLifetime(sources) {}
-    let a = AVURLAsset(url: out)
-    return (try await a.load(.duration).seconds, try await a.load(.tracks).count)
+/// Decodes up to `limit` samples of a track; returns how many decoded.
+func decoded(_ url: URL, _ type: AVMediaType, limit: Int = 20) async throws -> Int {
+    let asset = AVURLAsset(url: url)
+    guard let track = try await asset.loadTracks(withMediaType: type).first else { return 0 }
+    let reader = try AVAssetReader(asset: asset)
+    let settings: [String: Any] = type == .video
+        ? [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        : [AVFormatIDKey: kAudioFormatLinearPCM]
+    let out = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+    reader.add(out)
+    guard reader.startReading() else { return 0 }
+    var n = 0
+    while n < limit, let _ = out.copyNextSampleBuffer() { n += 1 }
+    reader.cancelReading()
+    return n
 }
 
-for (name, link) in cases {
-    print("\n== \(name)")
+func run(_ name: String, master: String, segments: Int, audioOnly: Bool = false) async {
+    print("\n== \(name)\(audioOnly ? " (audio only)" : "")")
     do {
-        let info = try await DASHManifest.inspect(url: URL(string: link)!, headers: [:])
-        print("protected=\(info.isProtected) live=\(info.isLive) duration=\(info.duration.map { String(format: "%.0fs", $0) } ?? "?")")
-        print("qualities:", info.variants.map { "\($0.label)[\($0.codecName ?? "?")]" }.joined(separator: ", "))
-        print("audio tracks:", info.audioTracks.map { "\($0.label)(\($0.id))" }.joined(separator: ", "))
-        if name.contains("must be protected") {
-            if !info.isProtected { print("FAIL: DRM not detected"); failures += 1 } else { print("OK: DRM detected") }
-            continue
+        let info = try await HLSInspector.inspect(url: URL(string: master)!, headers: [:])
+        let videos = info.variants.filter { !$0.isAudioOnly }
+        guard let variant = (audioOnly ? info.variants.last : videos.last) else { check(false, "variants"); return }
+        print("  qualities: \(info.variants.map(\.label).joined(separator: ", ")) · audio tracks: \(info.audioTracks.map(\.label).joined(separator: ", "))")
+        let group = info.audioRenditions.filter { $0.group == variant.audioGroup }
+        let audioURL = (group.first { $0.isDefault } ?? group.first)?.uri
+        var tracks: [SegmentTrack] = []
+        if audioOnly, let audioURL {
+            tracks.append(try await HLSPlanner.plan(mediaPlaylist: audioURL, headers: [:], role: .audio))
+        } else {
+            tracks.append(try await HLSPlanner.plan(mediaPlaylist: variant.url, headers: [:], role: audioURL == nil ? .muxed : .video))
+            if let audioURL, !audioOnly { tracks.append(try await HLSPlanner.plan(mediaPlaylist: audioURL, headers: [:], role: .audio)) }
         }
-        guard !info.isProtected else { print("FAIL: unexpected protected"); failures += 1; continue }
-        let video = info.variants.filter { !$0.isAudioOnly }.last   // lightest video for speed
-        let audio = info.audioTracks.first
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        var vFile: URL?, aFile: URL?
-        if let video {
-            let plan = try await DASHManifest.plan(url: URL(string: link)!, headers: [:], representationID: video.id)
-            print("video plan \(video.label): init=\(plan.initialization != nil) segments=\(plan.segments.count) first=\(plan.segments.first?.url.lastPathComponent ?? "-")")
-            vFile = dir.appendingPathComponent("v.mp4"); try await join(plan, limit: 4, into: vFile!)
-        }
-        if let audio {
-            let plan = try await DASHManifest.plan(url: URL(string: link)!, headers: [:], representationID: audio.id)
-            print("audio plan: init=\(plan.initialization != nil) segments=\(plan.segments.count)")
-            aFile = dir.appendingPathComponent("a.mp4"); try await join(plan, limit: 4, into: aFile!)
-        }
-        let (dur, tracks) = try await mux(video: vFile, audio: aFile, out: dir.appendingPathComponent("out.mp4"))
-        print(String(format: "OK: muxed %.1fs, %d tracks", dur, tracks))
-        if dur <= 0 || tracks == 0 { failures += 1; print("FAIL: empty output") }
+        for i in tracks.indices { tracks[i].segments = Array(tracks[i].segments.prefix(segments)) }
+        print("  tracks: " + tracks.map { "\($0.role.rawValue)/\($0.container.rawValue) keys=\($0.keys.count)" }.joined(separator: ", "))
+        let expected = tracks.map(\.duration).max() ?? 0
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try await download(tracks, work: work)
+        let output = work.appendingPathComponent(audioOnly ? "out.m4a" : "out.mp4")
+        try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output)
+        let asset = AVURLAsset(url: output)
+        let duration = try await asset.load(.duration).seconds
+        print(String(format: "  output %.1fs (expected ~%.1fs), %@", duration, expected,
+                     ByteCountFormatter.string(fromByteCount: Int64((try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0), countStyle: .file)))
+        check(abs(duration - expected) < max(2.5, expected * 0.1), "duration matches")
+        if !audioOnly { check(try await decoded(output, .video) >= 10, "video frames decode") }
+        check(try await decoded(output, .audio) >= 5, "audio decodes")
     } catch {
-        print("FAIL:", error); failures += 1
+        check(false, "error: \(error)")
     }
 }
+
+// AES-128 round trip (the exact decrypt path used for METHOD=AES-128 segments).
+do {
+    print("\n== AES-128 round trip")
+    let key = Data((0..<16).map { UInt8($0 * 7 & 0xFF) }), iv = Data(count: 8) + Data([0, 0, 0, 0, 0, 0, 0, 42])
+    let plain = Data((0..<10_000).map { UInt8($0 & 0xFF) })
+    var cipher = Data(count: plain.count + 16); var moved = 0; let cap = cipher.count
+    _ = cipher.withUnsafeMutableBytes { o in plain.withUnsafeBytes { i in key.withUnsafeBytes { k in iv.withUnsafeBytes { v in
+        CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding), k.baseAddress, 16, v.baseAddress, i.baseAddress, plain.count, o.baseAddress, cap, &moved) } } } }
+    cipher.count = moved
+    check(try StreamAssembler.decrypt(cipher, key: key, iv: iv) == plain, "decrypt(encrypt(x)) == x")
+} catch { check(false, "aes \(error)") }
+
+await run("Apple bipbop · TS, muxed AAC", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8", segments: 3)
+await run("Apple bipbop · TS → audio only", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8", segments: 3, audioOnly: true)
+await run("Apple advanced · fMP4 + separate audio", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8", segments: 3)
+await run("Apple advanced · TS + packed audio", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8", segments: 3)
+await run("Apple advanced · HEVC fMP4", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8", segments: 2)
+await run("JW Player oceans · AES-128 TS", master: "https://playertest.longtailvideo.com/adaptive/oceans_aes/oceans_aes.m3u8", segments: 3)
+
+// DASH through the same assembler.
+print("\n== DASH (Shaka Angel One) through StreamAssembler")
+do {
+    let url = URL(string: "https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd")!
+    let info = try await DASHManifest.inspect(url: url, headers: [:])
+    let v = try await DASHManifest.plan(url: url, headers: [:], representationID: info.variants.last!.id)
+    let a = try await DASHManifest.plan(url: url, headers: [:], representationID: info.audioTracks.first!.id)
+    let tracks = [v.segmentTrack(role: .video, source: url, duration: info.duration),
+                  a.segmentTrack(role: .audio, source: url, duration: info.duration)]
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try await download(tracks, work: work)
+    let output = work.appendingPathComponent("out.mp4")
+    try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: false, output: output)
+    check(try await decoded(output, .video) >= 10, "video frames decode")
+    check(try await decoded(output, .audio) >= 5, "audio decodes")
+} catch { check(false, "dash \(error)") }
+
 print("\nfailures: \(failures)")
 exit(failures == 0 ? 0 : 1)
