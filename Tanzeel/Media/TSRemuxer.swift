@@ -399,12 +399,33 @@ final class TSRemuxer {
                                                mReserved: 0)
         // AudioSpecificConfig: 5 bits object type, 4 bits frequency index, 4 bits channels.
         let config = UInt16(objectType << 11 | frequencyIndex << 7 | max(1, channels) << 3)
-        var cookie: [UInt8] = [UInt8(config >> 8), UInt8(config & 0xFF)]
+        let asc: [UInt8] = [UInt8(config >> 8), UInt8(config & 0xFF)]
         var format: CMFormatDescription?
-        CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
-                                       magicCookieSize: cookie.count, magicCookie: &cookie, extensions: nil,
-                                       formatDescriptionOut: &format)
+        // CoreAudio's AAC magic cookie is an MPEG-4 ES descriptor (what an MP4 "esds" box holds).
+        var cookie = Self.esds(asc)
+        var status = CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
+                                                    magicCookieSize: cookie.count, magicCookie: &cookie, extensions: nil,
+                                                    formatDescriptionOut: &format)
+        if status != noErr || format == nil {
+            asbd.mFormatFlags = 0
+            status = CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
+                                                    magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                                                    formatDescriptionOut: &format)
+        }
         return format
+    }
+
+    /// ES_Descriptor ▸ DecoderConfigDescriptor (AAC, audio) ▸ DecoderSpecificInfo (ASC) + SLConfig.
+    private static func esds(_ asc: [UInt8]) -> [UInt8] {
+        func descriptor(_ tag: UInt8, _ body: [UInt8]) -> [UInt8] {
+            // Size in the 4-byte "expandable" form CoreAudio writes.
+            let n = body.count
+            return [tag, UInt8(0x80 | (n >> 21) & 0x7F), UInt8(0x80 | (n >> 14) & 0x7F), UInt8(0x80 | (n >> 7) & 0x7F), UInt8(n & 0x7F)] + body
+        }
+        let specific = descriptor(0x05, asc)
+        let decoderConfig = descriptor(0x04, [0x40, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00] + specific)
+        let sl = descriptor(0x06, [0x02])
+        return descriptor(0x03, [0x00, 0x00, 0x00] + decoderConfig + sl)
     }
 
     private func enqueueAudio(_ frame: Data, pts: Int64) throws {
@@ -505,7 +526,7 @@ final class TSRemuxer {
         } else {
             audioQueue.removeAll()
         }
-        guard writer.startWriting() else { throw TSRemuxError.writer(writer.error?.localizedDescription ?? "start") }
+        guard writer.startWriting() else { throw TSRemuxError.writer(Self.describe(writer.error, "start")) }
         let firstVideo = videoQueue.first.map { CMSampleBufferGetPresentationTimeStamp($0) }
         let firstAudio = audioQueue.first.map { CMSampleBufferGetPresentationTimeStamp($0) }
         let start = [firstVideo, firstAudio].compactMap { $0 }.min() ?? .zero
@@ -520,7 +541,7 @@ final class TSRemuxer {
         guard let writer else { return }
         var idleSpins = 0
         while !videoQueue.isEmpty || !audioQueue.isEmpty {
-            if writer.status == .failed { throw TSRemuxError.writer(writer.error?.localizedDescription ?? "failed") }
+            if writer.status == .failed { throw TSRemuxError.writer(Self.describe(writer.error, "failed")) }
             let videoReady = videoInput?.isReadyForMoreMediaData ?? false
             let audioReady = audioInput?.isReadyForMoreMediaData ?? false
             let videoTime = videoQueue.first.map { CMSampleBufferGetDecodeTimeStamp($0) }
@@ -539,10 +560,10 @@ final class TSRemuxer {
                 idleSpins = 0
                 if pickVideo {
                     let sample = videoQueue.removeFirst()
-                    if !(videoInput?.append(sample) ?? false) { throw TSRemuxError.writer(writer.error?.localizedDescription ?? "video append") }
+                    if !(videoInput?.append(sample) ?? false) { throw TSRemuxError.writer(Self.describe(writer.error, "video append")) }
                 } else {
                     let sample = audioQueue.removeFirst()
-                    if !(audioInput?.append(sample) ?? false) { throw TSRemuxError.writer(writer.error?.localizedDescription ?? "audio append") }
+                    if !(audioInput?.append(sample) ?? false) { throw TSRemuxError.writer(Self.describe(writer.error, "audio append")) }
                 }
                 continue
             }
@@ -560,6 +581,12 @@ final class TSRemuxer {
         }
     }
 
+    private static func describe(_ error: Error?, _ step: String) -> String {
+        guard let error = error as NSError? else { return step }
+        let underlying = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { " [\($0.domain) \($0.code)]" } ?? ""
+        return "\(step): \(error.localizedDescription) (\(error.code))\(underlying)"
+    }
+
     private func finish() throws {
         if let last = pendingVideo {
             pendingVideo = nil
@@ -573,7 +600,7 @@ final class TSRemuxer {
         writer.finishWriting { done.signal() }
         done.wait()
         if writer.status != .completed {
-            throw TSRemuxError.writer(writer.error?.localizedDescription ?? "finish")
+            throw TSRemuxError.writer(Self.describe(writer.error, "finish"))
         }
     }
 }

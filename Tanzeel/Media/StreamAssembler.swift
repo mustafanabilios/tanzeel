@@ -52,8 +52,13 @@ enum StreamAssembler {
         }
         var produced: [(role: SegmentTrack.Role, url: URL)] = []
         for (t, track) in tracks.enumerated() {
-            let file = try join(track: track, index: t, work: work)
-            let container = track.container == .unknown ? sniff(file) : track.container
+            let joined = try join(track: track, index: t, work: work)
+            let container = track.container == .unknown ? sniff(joined) : track.container
+            // AVFoundation identifies files by extension.
+            let ext = container == .ts ? "ts" : (container == .packedAudio ? "aac" : "mp4")
+            let file = joined.appendingPathExtension(ext)
+            try? FileManager.default.removeItem(at: file)
+            try FileManager.default.moveItem(at: joined, to: file)
             switch container {
             case .ts:
                 let mp4 = work.appendingPathComponent("\(t)-remux.mp4")

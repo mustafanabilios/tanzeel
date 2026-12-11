@@ -40,9 +40,10 @@ func decoded(_ url: URL, _ type: AVMediaType, limit: Int = 20) async throws -> I
         : [AVFormatIDKey: kAudioFormatLinearPCM]
     let out = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
     reader.add(out)
-    guard reader.startReading() else { return 0 }
+    guard reader.startReading() else { print("    reader start failed: \(reader.error.map { "\($0)" } ?? "-")"); return 0 }
     var n = 0
     while n < limit, let _ = out.copyNextSampleBuffer() { n += 1 }
+    if n < limit, reader.status == .failed { print("    reader failed after \(n): \(reader.error.map { "\($0)" } ?? "-")") }
     reader.cancelReading()
     return n
 }
@@ -71,6 +72,11 @@ func run(_ name: String, master: String, segments: Int, audioOnly: Bool = false)
         let output = work.appendingPathComponent(audioOnly ? "out.m4a" : "out.mp4")
         try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output)
         let asset = AVURLAsset(url: output)
+        for t in try await asset.load(.tracks) {
+            let fds = try await t.load(.formatDescriptions)
+            let sub = fds.first.map { String(describing: CMFormatDescriptionGetMediaSubType($0)) } ?? "-"
+            print("    track \(t.mediaType.rawValue) subtype=\(sub) range=\(try await t.load(.timeRange).duration.seconds)")
+        }
         let duration = try await asset.load(.duration).seconds
         print(String(format: "  output %.1fs (expected ~%.1fs), %@", duration, expected,
                      ByteCountFormatter.string(fromByteCount: Int64((try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0), countStyle: .file)))
