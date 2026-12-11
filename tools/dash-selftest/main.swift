@@ -122,6 +122,24 @@ do {
     let h = try FileHandle(forWritingTo: joined)
     for i in track.segments.indices { try h.write(contentsOf: try Data(contentsOf: StreamAssembler.segmentURL(work: work, track: 0, index: i))) }
     try h.close()
+    do {
+        let b = [UInt8](try Data(contentsOf: joined))
+        print("    file size \(b.count) (\(b.count % 188) bytes past whole packets); first bytes \(b.prefix(4).map { String(format: "%02x", $0) }.joined())")
+        var starts = 0; var o = 0; var lines: [String] = []
+        while o + 188 <= b.count, lines.count < 40 {
+            if b[o] != 0x47 { lines.append("desync@\(o)"); o += 1; continue }
+            let pid = (Int(b[o+1] & 0x1F) << 8) | Int(b[o+2]); let us = b[o+1] & 0x40 != 0; let ad = (b[o+3] >> 4) & 3; let cc = b[o+3] & 0xF
+            if pid == 257 {
+                if us { starts += 1 }
+                if starts > 3 { break }
+                let adl = ad & 2 != 0 ? Int(b[o+4]) : -1
+                let pay = ad & 1 != 0 ? 188 - 4 - (ad & 2 != 0 ? 1 + adl : 0) : 0
+                lines.append("\(us ? "S" : "-")ad\(ad)l\(adl)p\(pay)c\(cc)")
+            }
+            o += 188
+        }
+        print("    pid257: " + lines.joined(separator: " "))
+    }
     let out = work.appendingPathComponent("v.mp4")
     try TSRemuxer.remux(ts: joined, to: out)
     let asset = AVURLAsset(url: out)
