@@ -521,8 +521,11 @@ final class StreamEngine: NSObject {
                 case .failure(let error):
                     if case StreamAssembler.AssemblyError.missingSegment = error {
                         // A segment vanished: mark what's missing and fetch it again.
-                        engine.jobs[id]?.done = (engine.jobs[id]?.done ?? []).map { $0.map { _ in false } }
-                        engine.jobs[id]?.initDone = (engine.jobs[id]?.tracks ?? []).map { $0.initSegment == nil }
+                        if var job = engine.jobs[id] {
+                            job.done = job.done.map { $0.map { _ in false } }
+                            job.initDone = (job.tracks ?? []).map { $0.initSegment == nil }
+                            engine.jobs[id] = job
+                        }
                         engine.recoverFilesOnDisk(id)
                         engine.run(id)
                     } else {
