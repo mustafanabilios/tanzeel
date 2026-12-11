@@ -697,10 +697,17 @@ def builds():
         det = b["relationships"]["buildBetaDetail"]["data"]
         ver = inc.get((pre["type"], pre["id"]), {}).get("version", "?") if pre else "?"
         d = inc.get((det["type"], det["id"]), {}) if det else {}
-        groups = [g["attributes"]["name"] for g in call("GET", "/v1/builds/%s/betaGroups" % b["id"]).get("data", [])]
+        groups = "-"
         print("BUILD %s (%s) uploaded=%s processing=%s expired=%s internal=%s external=%s groups=%s" % (
             a.get("version"), ver, a.get("uploadedDate"), a.get("processingState"), a.get("expired"),
             d.get("internalBuildState"), d.get("externalBuildState"), groups))
+    for g in get_all("/v1/apps/%s/betaGroups" % aid):
+        ga = g["attributes"]
+        ids = [x["id"] for x in get_all("/v1/betaGroups/%s/builds?limit=50" % g["id"])]
+        print("GROUP %s internal=%s hasAccessToAllBuilds=%s builds_in_group=%d latest_build_ids=%s" % (
+            ga.get("name"), ga.get("isInternalGroup"), ga.get("hasAccessToAllBuilds"), len(ids), ids[:3]))
+    for b in r["data"]:
+        print("BUILD_ID %s = %s" % (b["attributes"].get("version"), b["id"]))
     for v in call("GET", "/v1/apps/%s/appStoreVersions?limit=4" % aid)["data"]:
         print("VERSION %s state=%s" % (v["attributes"]["versionString"], v["attributes"].get("appStoreState")))
 
