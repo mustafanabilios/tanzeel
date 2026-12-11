@@ -277,7 +277,14 @@ final class TSRemuxer {
             es.removeFirst(consumed)
             scanFrom = max(0, scanFrom - consumed)
             if auStart != nil { auStart = 0 }
-            marks = marks.compactMap { $0.offset - consumed >= 0 ? ($0.offset - consumed, $0.pts, $0.dts) : nil }
+            // A PES that started before the cut (it began with the previous frame's tail) still
+            // belongs to the unit at the cut: keep the newest such mark at offset 0.
+            var shifted = marks.map { ($0.offset - consumed, $0.pts, $0.dts) }
+            if let carried = shifted.lastIndex(where: { $0.0 < 0 }) {
+                shifted[carried].0 = 0
+                shifted.removeFirst(carried)
+            }
+            marks = shifted.map { (offset: $0.0, pts: $0.1, dts: $0.2) }
         }
     }
 
@@ -760,7 +767,7 @@ private struct TimestampClock {
             if delta < -(1 << 32) {
                 offset += 1 << 33               // 33-bit wrap
                 value += 1 << 33
-            } else if delta < -90_000 || delta > 30 * 90_000 {
+            } else if delta < -10 * 90_000 || delta > 30 * 90_000 {
                 let fix = last + expectedStep - value // discontinuity: continue right after
                 offset += fix
                 value += fix
