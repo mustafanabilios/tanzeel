@@ -76,7 +76,6 @@ final class DownloadManager {
     @ObservationIgnored private var meters: [UUID: SpeedMeter] = [:]
     @ObservationIgnored private var pausing: Set<UUID> = []
     @ObservationIgnored private var removing: Set<UUID> = []
-    @ObservationIgnored private var retryPending: Set<UUID> = []
     @ObservationIgnored private var saveWork: DispatchWorkItem?
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var backgroundCompletionHandlers: [String: () -> Void] = [:]
@@ -85,6 +84,10 @@ final class DownloadManager {
     /// Sessions limited to 2 / 1 connection per server, for sites that refuse parallel connections.
     @ObservationIgnored private var laneSessions: [Int: URLSession] = [:]
     @ObservationIgnored private var recentPieceFailures: [UUID: [TimeInterval]] = [:]
+    /// Consecutive failures per piece — sets how long the system waits before trying it again.
+    @ObservationIgnored private var pieceFailures: [UUID: [Int: Int]] = [:]
+    /// Waiting for cancelled pieces to hand over their resume data before continuing on fewer connections.
+    @ObservationIgnored private var steppingDown: Set<UUID> = []
     @ObservationIgnored private var didReconcile = false
 
     private init() {
@@ -369,12 +372,25 @@ final class DownloadManager {
 
     /// Per-piece completion (0...1) in file order, for the segmented bar.
     func pieceFractions(for item: DownloadItem) -> [Double] {
-        guard let pieces = item.pieces else { return [] }
+        guard let pieces = item.pieces, !pieces.isEmpty else { return [] }
         let live = pieceProgress[item.id] ?? [:]
-        return pieces.sorted { $0.index < $1.index }.map { piece in
-            if piece.done { return 1 }
-            return min(1, Double(live[piece.index] ?? 0) / Double(max(1, piece.length)))
+        let ordered = pieces.sorted { $0.start < $1.start }
+        func filled(_ piece: DownloadPiece) -> Int64 {
+            piece.done ? piece.length : min(live[piece.index] ?? 0, piece.length)
         }
+        guard ordered.count > 64 else {
+            return ordered.map { Double(filled($0)) / Double(max(1, $0.length)) }
+        }
+        // Hundreds of small pieces: show 64 even slices of the file.
+        let total = max(1, (ordered.last?.end ?? 0) + 1)
+        var have = [Int64](repeating: 0, count: 64)
+        var size = [Int64](repeating: 0, count: 64)
+        for piece in ordered {
+            let bucket = min(63, Int(piece.start * 64 / total))
+            have[bucket] += filled(piece)
+            size[bucket] += piece.length
+        }
+        return (0..<64).map { size[$0] > 0 ? Double(have[$0]) / Double(size[$0]) : 0 }
     }
 
     /// Connections currently receiving data for this item.
@@ -544,6 +560,7 @@ final class DownloadManager {
         items[index].bytesWritten = max(0, written)
         if expected > 0 { items[index].totalBytes = expected }
         items[index].errorMessage = nil
+        if items[index].note != nil { items[index].note = nil }
         measure(id, bytes: items[index].bytesWritten)
         recomputeSnapshot()
         ensureTicker()
@@ -589,7 +606,7 @@ final class DownloadManager {
         if info.isCancelled {
             // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
             startTask(for: id)
-        } else if info.isTransient && items[index].retryCount < 8 {
+        } else if info.isTransient && items[index].retryCount < 40 {
             scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
         } else {
             items[index].state = .failed
@@ -773,6 +790,7 @@ final class DownloadManager {
                 pieces[position].done = true
                 items[index].pieces = pieces
                 items[index].retryCount = 0
+                pieceFailures[id]?[pieceIndex] = nil
                 pieceProgress[id]?[pieceIndex] = nil
                 recomputePieceBytes(at: index)
                 scheduleSave()
@@ -829,7 +847,7 @@ final class DownloadManager {
             // The file on the server changed size — start over with a fresh plan.
             restartFromScratch(id)
         case 408, 425, 429, 500...599:
-            schedulePieceRetry(id, message: Self.httpMessage(statusCode))
+            schedulePieceRetry(id, piece: pieceIndex, message: Self.httpMessage(statusCode), limit: 30)
         default:
             fail(id, message: Self.httpMessage(statusCode))
         }
@@ -855,7 +873,7 @@ final class DownloadManager {
             // Finished without delivering a file (very rare): fetch the piece again.
             if items[index].state.isActive,
                items[index].pieces?.first(where: { $0.index == pieceIndex })?.done == false {
-                schedulePieceRetry(id, message: tr("إعادة المحاولة…", "Retrying…"))
+                schedulePieceRetry(id, piece: pieceIndex, message: tr("إعادة المحاولة…", "Retrying…"), limit: 12)
             }
             return
         }
@@ -874,8 +892,9 @@ final class DownloadManager {
         }
         guard items[index].state.isActive else { return }
 
-        if info.isTransient, !info.isCancelled {
-            // Several connections dropping together = the server is cutting parallel connections.
+        if info.looksLikeServerRefusal {
+            // Several connections turned away before a single byte = the server limits parallel
+            // connections. (A weak network — timeouts, "offline", drops mid-transfer — never counts.)
             let now = ProcessInfo.processInfo.systemUptime
             var failures = (recentPieceFailures[id] ?? []).filter { now - $0 < 20 }
             failures.append(now)
@@ -891,7 +910,10 @@ final class DownloadManager {
         if info.isCancelled {
             startPieces(id) // cancelled by the system (force-quit) — pick up where we stopped
         } else if info.isTransient {
-            schedulePieceRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة الاتصال…", " — reconnecting…"))
+            schedulePieceRetry(id, piece: pieceIndex,
+                               message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة الاتصال…", " — reconnecting…"))
+        } else if info.looksLikeServerRefusal {
+            schedulePieceRetry(id, piece: pieceIndex, message: tr("إعادة المحاولة…", "Retrying…"), limit: 30)
         } else {
             fail(id, message: info.message ?? tr("تعذّر النقل", "Transfer failed"))
         }
@@ -1154,13 +1176,29 @@ final class DownloadManager {
     /// Creates a background task for every unfinished piece that has none. All of them are
     /// queued at once; the session runs `connectionsPerServer` in parallel and starts the next
     /// as soon as one finishes — without needing the app to be awake.
-    private func startPieces(_ id: UUID) {
-        guard let index = index(of: id), let pieces = items[index].pieces else { return }
+    /// Queues every unfinished piece in the background session at once. The system then works
+    /// through the queue on its own — the app doesn't need to be awake for the transfer to go on.
+    /// `notBefore`: the system (not an app timer, which stops when iOS suspends the app) waits
+    /// until then before starting the pieces queued now.
+    private func startPieces(_ id: UUID, notBefore: Date? = nil) {
+        guard let index = index(of: id), items[index].pieces != nil, !steppingDown.contains(id) else { return }
         var running = pieceTasks[id] ?? [:]
         let useResumeData = !unreliableResume.contains(id)
+        if let refined = PiecePlanner.refine(items[index].pieces ?? [], total: items[index].totalBytes, keep: { piece in
+            running[piece.index] != nil
+                || FileManager.default.fileExists(atPath: DownloadPaths.pieceResumeURL(for: id, index: piece.index).path)
+        }) {
+            items[index].pieces = refined
+            scheduleSave()
+        }
+        guard let pieces = items[index].pieces?.sorted(by: { $0.start < $1.start }) else { return }
         let lane = Self.lane(for: items[index].connectionLimit)
         let session = laneSessions[lane] ?? self.session!
         items[index].note = lane == 0 ? items[index].note : Self.laneNote(lane)
+        let firstBatch = lane == 0 ? AppSettings.connectionsPerServer : lane
+        var position = 0
+        var begin = items[index].scheduledAt.flatMap { $0 > Date() ? $0 : nil }
+        if let notBefore, notBefore > (begin ?? .distantPast) { begin = notBefore }
 
         for piece in pieces where !piece.done && running[piece.index] == nil {
             let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: piece.index)
@@ -1180,10 +1218,10 @@ final class DownloadManager {
             }
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
-            if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
+            if let begin { task.earliestBeginDate = begin }
             // Earlier pieces first, so the file fills in roughly from the start.
-            task.priority = piece.index < (lane == 0 ? AppSettings.connectionsPerServer : lane)
-                ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
+            task.priority = position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
+            position += 1
             running[piece.index] = task
             task.resume()
         }
@@ -1194,23 +1232,34 @@ final class DownloadManager {
         ensureTicker()
     }
 
-    private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool) {
-        guard let running = pieceTasks[id] else { return }
+    private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool, then: (@MainActor () -> Void)? = nil) {
+        guard let running = pieceTasks[id], !running.isEmpty else {
+            pieceTasks[id] = nil
+            then?()
+            return
+        }
         pieceTasks[id] = nil
+        let group = DispatchGroup()
         for (pieceIndex, task) in running {
             resumedTasks.remove(task.laneKey)
             if keepResumeData {
+                group.enter()
                 task.cancel(byProducingResumeData: { data in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            guard let data, DownloadManager.shared.pieceTasks[id]?[pieceIndex] == nil else { return }
-                            try? data.write(to: DownloadPaths.pieceResumeURL(for: id, index: pieceIndex), options: [.atomic])
+                            if let data, DownloadManager.shared.pieceTasks[id]?[pieceIndex] == nil {
+                                try? data.write(to: DownloadPaths.pieceResumeURL(for: id, index: pieceIndex), options: [.atomic])
+                            }
+                            group.leave()
                         }
                     }
                 })
             } else {
                 task.cancel()
             }
+        }
+        if let then {
+            group.notify(queue: .main) { MainActor.assumeIsolated { then() } }
         }
     }
 
@@ -1226,7 +1275,7 @@ final class DownloadManager {
     }
 
     /// Classic single-connection transfer (server without range support).
-    private func startTask(for id: UUID) {
+    private func startTask(for id: UUID, notBefore: Date? = nil) {
         guard let index = index(of: id), tasks[id] == nil else { return }
 
         let task: URLSessionDownloadTask
@@ -1239,6 +1288,7 @@ final class DownloadManager {
         }
         task.taskDescription = TaskTag(id: id, piece: nil).description
         if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
+        if let notBefore, notBefore > (task.earliestBeginDate ?? .distantPast) { task.earliestBeginDate = notBefore }
         tasks[id] = task
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
@@ -1339,8 +1389,8 @@ final class DownloadManager {
     /// Finished pieces stay; running pieces keep their resume data.
     private func stepDownPieces(_ id: UUID, reason: Int) {
         guard let index = index(of: id) else { return }
+        guard !steppingDown.contains(id) else { return }
         let next = Self.lane(for: items[index].connectionLimit) == 0 ? 2 : 1
-        cancelPieceTasks(id, keepResumeData: true)
         pieceProgress[id] = nil
         items[index].connectionLimit = next
         items[index].retryCount = 0
@@ -1350,13 +1400,20 @@ final class DownloadManager {
         if let host = items[index].url.host { AppSettings.rememberConnectionLimit(next, for: host) }
         recomputePieceBytes(at: index)
         scheduleSave()
-        // Let the cancelled pieces hand over their resume data first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let i = self.index(of: id), self.items[i].state.isActive else { return }
+        // Continue as soon as the cancelled pieces have handed over their resume data — no app
+        // timer (it would never fire once iOS suspends the app). A background-task assertion
+        // keeps the app awake for those few moments even when this happens in the background.
+        steppingDown.insert(id)
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.lanes") { background.end() }
+        cancelPieceTasks(id, keepResumeData: true) { [weak self] in
+            guard let self else { background.end(); return }
+            self.steppingDown.remove(id)
+            if let i = self.index(of: id), self.items[i].state.isActive {
                 self.startPieces(id)
                 self.didChange(forceActivity: false)
             }
+            background.end()
         }
     }
 
@@ -1397,42 +1454,40 @@ final class DownloadManager {
         notifyIfBatchFinished()
     }
 
-    private func schedulePieceRetry(_ id: UUID, message: String) {
-        guard let index = index(of: id), !retryPending.contains(id) else { return }
-        retryPending.insert(id)
-        items[index].retryCount += 1
-        guard items[index].retryCount <= 12 else {
-            retryPending.remove(id)
-            fail(id, message: message)
-            return
+    /// Queues the failed piece again right away; the *system* waits out the back-off
+    /// (`earliestBeginDate`), so the retry happens even while iOS keeps the app suspended.
+    /// Network trouble never gives up on its own — a weak connection only slows things down.
+    private func schedulePieceRetry(_ id: UUID, piece pieceIndex: Int? = nil, message: String, limit: Int? = nil) {
+        guard let index = index(of: id) else { return }
+        var attempt = 1
+        if let pieceIndex {
+            var counts = pieceFailures[id] ?? [:]
+            attempt = (counts[pieceIndex] ?? 0) + 1
+            counts[pieceIndex] = attempt
+            pieceFailures[id] = counts
+        }
+        if let limit {
+            items[index].retryCount += 1
+            guard items[index].retryCount <= limit else {
+                fail(id, message: message)
+                return
+            }
+            attempt = max(attempt, items[index].retryCount)
         }
         items[index].note = message
-        let delay = min(60, pow(2, Double(min(items[index].retryCount, 6))))
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            MainActor.assumeIsolated {
-                self?.retryPending.remove(id)
-                guard let self, let i = self.index(of: id), self.items[i].state.isActive else { return }
-                self.items[i].note = nil
-                self.startPieces(id)
-                self.didChange(forceActivity: false)
-            }
-        }
+        let delay = min(120, 2 * pow(2, Double(min(attempt, 7) - 1)))
+        startPieces(id, notBefore: Date().addingTimeInterval(delay))
     }
 
     private func scheduleRetry(_ id: UUID, message: String) {
         guard let index = index(of: id) else { return }
         items[index].retryCount += 1
+        let delay = min(120, pow(2, Double(min(items[index].retryCount, 7))))
+        guard tasks[id] == nil else { return }
+        // Queued now, started by the system after the back-off — works while the app is suspended.
+        startTask(for: id, notBefore: Date().addingTimeInterval(delay))
         items[index].state = .waiting
-        items[index].errorMessage = message
-        let delay = min(60, pow(2, Double(items[index].retryCount)))
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let i = self.index(of: id),
-                      self.items[i].state == .waiting, self.tasks[id] == nil else { return }
-                self.startTask(for: id)
-                self.didChange(forceActivity: false)
-            }
-        }
+        items[index].note = message
     }
 
     /// Re-attaches to transfers that kept running while the app was not alive.

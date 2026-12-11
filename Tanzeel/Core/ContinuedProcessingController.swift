@@ -59,7 +59,10 @@ final class ContinuedProcessingController {
             return
         }
 
-        task.progress.completedUnitCount = Int64((snapshot.fraction * 1000).rounded())
+        // Never report going backwards: iOS reads a shrinking or stuck progress as a task that
+        // stopped working and ends it early.
+        let units = min(999, Int64((snapshot.fraction * 1000).rounded()))
+        if units > task.progress.completedUnitCount { task.progress.completedUnitCount = units }
 
         var parts = [TanzeelFormat.percent(snapshot.fraction)]
         if snapshot.speed > 0 { parts.append(TanzeelFormat.speed(snapshot.speed)) }

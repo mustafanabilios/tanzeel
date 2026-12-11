@@ -142,25 +142,57 @@ struct ContentRange {
 
 enum PiecePlanner {
     static let minimumPiece: Int64 = 1 << 20      // 1 MB
-    static let maximumPieces: Int64 = 128
+    static let smallestChunk: Int64 = 2 << 20     // 2 MB
+    static let largestChunk: Int64 = 16 << 20     // 16 MB
+    static let maximumPieces: Int64 = 1024
 
-    /// Splits the file into more pieces than connections ("work stealing"): when a
-    /// connection finishes its piece, the system queue immediately hands it the next
-    /// one — so a slow connection never holds the whole download back.
+    /// Small pieces, all queued in the system's background session at once. The system
+    /// works through the queue by itself (the app may be suspended for hours), and a dropped
+    /// connection costs at most one small piece — even on servers that can't resume a
+    /// half-finished request (no ETag / Last-Modified).
+    static func chunkSize(total: Int64) -> Int64 {
+        min(largestChunk, max(smallestChunk, (total + 511) / 512))
+    }
+
     static func plan(total: Int64, connections: Int) -> [DownloadPiece] {
         guard total > 0 else { return [] }
-        let target = Int64(max(1, connections) * 4)
-        var size = max(minimumPiece, (total + target - 1) / target)
+        var size = chunkSize(total: total)
+        // Small files still spread over every connection.
+        let perConnection = (total + Int64(max(1, connections)) - 1) / Int64(max(1, connections))
+        size = max(minimumPiece, min(size, perConnection))
         if (total + size - 1) / size > maximumPieces {
             size = (total + maximumPieces - 1) / maximumPieces
         }
+        return split(start: 0, end: total - 1, size: size, firstIndex: 0)
+    }
+
+    /// Breaks large unfinished pieces (planned by older builds) into small ones.
+    /// New pieces get fresh indices; order in the file is always by `start`.
+    static func refine(_ pieces: [DownloadPiece], total: Int64, keep: (DownloadPiece) -> Bool) -> [DownloadPiece]? {
+        let size = chunkSize(total: total)
+        guard pieces.contains(where: { !$0.done && $0.length > size * 2 && !keep($0) }) else { return nil }
+        var next = (pieces.map(\.index).max() ?? -1) + 1
+        var out: [DownloadPiece] = []
+        for piece in pieces {
+            if piece.done || piece.length <= size * 2 || keep(piece) {
+                out.append(piece)
+                continue
+            }
+            let parts = split(start: piece.start, end: piece.end, size: size, firstIndex: next)
+            next += parts.count
+            out += parts
+        }
+        return out.sorted { $0.start < $1.start }
+    }
+
+    private static func split(start: Int64, end: Int64, size: Int64, firstIndex: Int) -> [DownloadPiece] {
         var pieces: [DownloadPiece] = []
-        var start: Int64 = 0
-        var index = 0
-        while start < total {
-            let end = min(total - 1, start + size - 1)
-            pieces.append(DownloadPiece(index: index, start: start, end: end))
-            start = end + 1
+        var position = start
+        var index = firstIndex
+        while position <= end {
+            let last = min(end, position + size - 1)
+            pieces.append(DownloadPiece(index: index, start: position, end: last))
+            position = last + 1
             index += 1
         }
         return pieces
@@ -229,7 +261,7 @@ enum PieceMerger {
     static func merge(id: UUID, pieces: [DownloadPiece], total: Int64) async throws {
         try await Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
-            let ordered = pieces.sorted { $0.index < $1.index }
+            let ordered = pieces.sorted { $0.start < $1.start }
             for piece in ordered where !fm.fileExists(atPath: DownloadPaths.pieceURL(for: id, index: piece.index).path) {
                 throw MergeError.missingPiece(piece.index)
             }

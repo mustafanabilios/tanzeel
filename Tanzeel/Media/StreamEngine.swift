@@ -73,12 +73,16 @@ final class StreamEngine: NSObject {
     private var assembling: Set<UUID> = []
     private var paused: Set<UUID> = []
     private var recentFailures: [UUID: [TimeInterval]] = [:]
+    private var segmentFailures: [UUID: [String: Int]] = [:]
+    private var steppingDown: Set<UUID> = []
     private var lastReport: [UUID: TimeInterval] = [:]
     private var completionHandlers: [String: () -> Void] = [:]
     private var saveWork: DispatchWorkItem?
     private let delegate = StreamTaskDelegate()
 
-    private static let maxQueued = 600
+    /// Enough for nearly every film to be queued in full while the app is in the foreground:
+    /// iOS treats tasks created later from the background as optional and may hold them back.
+    private static let maxQueued = 2000
 
     private override init() {
         super.init()
@@ -137,6 +141,7 @@ final class StreamEngine: NSObject {
         jobs[id] = nil
         planning.remove(id)
         recentFailures[id] = nil
+        segmentFailures[id] = nil
         save()
         try? FileManager.default.removeItem(at: Self.workFolder(for: id))
     }
@@ -291,8 +296,11 @@ final class StreamEngine: NSObject {
     }
 
     /// Queues a background task for every missing segment (up to a cap), on the job's lane.
-    private func enqueue(_ id: UUID) {
-        guard let job = jobs[id], let tracks = job.tracks, let session = sessions[job.lane] else { return }
+    /// `notBefore`: the system waits until then before starting the tasks queued now (a back-off
+    /// that keeps working while iOS has the app suspended — unlike an app timer).
+    private func enqueue(_ id: UUID, notBefore: Date? = nil) {
+        guard let job = jobs[id], let tracks = job.tracks, let session = sessions[job.lane],
+              !steppingDown.contains(id), !paused.contains(id) else { return }
         var queued = running[id] ?? [:]
         guard queued.count < Self.maxQueued else { return }
         let work = Self.workFolder(for: id)
@@ -318,6 +326,7 @@ final class StreamEngine: NSObject {
             }
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = SegmentTag(id: id, track: track, index: index).description
+            if let notBefore { task.earliestBeginDate = notBefore }
             task.priority = order < 8 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             order += 1
             queued[key] = task
@@ -339,22 +348,31 @@ final class StreamEngine: NSObject {
         onNote?(id, job.lane == 0 ? nil : laneNote(job.lane))
     }
 
-    private func cancelTasks(_ id: UUID) {
-        guard let tasks = running.removeValue(forKey: id) else { return }
+    private func cancelTasks(_ id: UUID, then: (@MainActor () -> Void)? = nil) {
+        guard let tasks = running.removeValue(forKey: id), !tasks.isEmpty else {
+            then?()
+            return
+        }
         let work = Self.workFolder(for: id)
-        for (key, task) in tasks {
+        let group = DispatchGroup()
+        for (_, task) in tasks {
             guard let tag = SegmentTag(task.taskDescription) else { task.cancel(); continue }
             // Long segments (whole files, big byte ranges) keep their partial data.
-            if task.countOfBytesReceived > 2_000_000 {
+            if task.countOfBytesReceived > 1_000_000 {
+                group.enter()
                 task.cancel(byProducingResumeData: { data in
-                    guard let data else { return }
-                    let url = StreamAssembler.segmentURL(work: work, track: tag.track, index: tag.index).appendingPathExtension("resume")
-                    try? data.write(to: url, options: [.atomic])
+                    if let data {
+                        let url = StreamAssembler.segmentURL(work: work, track: tag.track, index: tag.index).appendingPathExtension("resume")
+                        try? data.write(to: url, options: [.atomic])
+                    }
+                    group.leave()
                 })
             } else {
                 task.cancel()
             }
-            _ = key
+        }
+        if let then {
+            group.notify(queue: .main) { MainActor.assumeIsolated { then() } }
         }
     }
 
@@ -380,6 +398,7 @@ final class StreamEngine: NSObject {
             return
         }
         if tag.index < 0 { job.initDone[tag.track] = true } else { job.done[tag.track][tag.index] = true }
+        segmentFailures[tag.id]?[tag.key] = nil
         job.bytes += bytes
         job.strikes = 0
         jobs[tag.id] = job
@@ -407,17 +426,24 @@ final class StreamEngine: NSObject {
         }
         guard !paused.contains(tag.id), !info.isCancelled else { return }
 
-        // Several connections dropping at once usually means the server limits connections.
-        let now = ProcessInfo.processInfo.systemUptime
-        var failures = (recentFailures[tag.id] ?? []).filter { now - $0 < 20 }
-        failures.append(now)
-        recentFailures[tag.id] = failures
-        if failures.count >= 4, let job = jobs[tag.id], job.lane != 1 {
-            recentFailures[tag.id] = []
-            stepDown(tag.id)
-            return
+        // Several connections turned away before a single byte usually means the server limits
+        // connections. A weak network (timeouts, offline, drops mid-transfer) never counts.
+        if info.looksLikeServerRefusal {
+            let now = ProcessInfo.processInfo.systemUptime
+            var failures = (recentFailures[tag.id] ?? []).filter { now - $0 < 20 }
+            failures.append(now)
+            recentFailures[tag.id] = failures
+            if failures.count >= 4, let job = jobs[tag.id], job.lane != 1 {
+                recentFailures[tag.id] = []
+                stepDown(tag.id)
+                return
+            }
         }
-        retryLater(tag.id, after: min(30, Double(failures.count) * 2))
+        var counts = segmentFailures[tag.id] ?? [:]
+        let attempt = (counts[tag.key] ?? 0) + 1
+        counts[tag.key] = attempt
+        segmentFailures[tag.id] = counts
+        retryLater(tag.id, after: min(120, 2 * pow(2, Double(min(attempt, 7) - 1))))
     }
 
     /// The server answered with an error status for one segment.
@@ -449,15 +475,24 @@ final class StreamEngine: NSObject {
     /// Fewer parallel connections for this job (full → 2 → 1), remembered for the site.
     private func stepDown(_ id: UUID) {
         guard var job = jobs[id] else { return }
+        guard !steppingDown.contains(id) else { return }
         let next = job.lane == 0 ? 2 : 1
-        cancelTasks(id)
         job.lane = next
         job.strikes = 0
         jobs[id] = job
         save()
         if let host = job.manifest.host { AppSettings.rememberConnectionLimit(next, for: host) }
         onNote?(id, laneNote(next))
-        retryLater(id, after: 2)
+        // Continue once the cancelled segments have handed over their partial data. No app
+        // timer: it would never fire while iOS keeps the app suspended in the background.
+        steppingDown.insert(id)
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.streamLanes") { background.end() }
+        cancelTasks(id) { [weak self] in
+            self?.steppingDown.remove(id)
+            self?.enqueue(id)
+            background.end()
+        }
     }
 
     private func laneNote(_ lane: Int) -> String {
@@ -466,13 +501,10 @@ final class StreamEngine: NSObject {
             : tr("الخادم يحدّ الاتصالات — نكمل باتصالين", "This server limits connections — continuing with 2")
     }
 
+    /// Re-queues the missing segments now; the system starts them after `seconds`.
     private func retryLater(_ id: UUID, after seconds: Double) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.jobs[id] != nil, !self.paused.contains(id) else { return }
-                self.enqueue(id)
-            }
-        }
+        guard jobs[id] != nil, !paused.contains(id) else { return }
+        enqueue(id, notBefore: Date().addingTimeInterval(seconds))
     }
 
     fileprivate func received(_ id: UUID) {
@@ -774,7 +806,8 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let tag = SegmentTag(task.taskDescription) else { return }
-        let info = CompletionInfo(error: error)
+        var info = CompletionInfo(error: error)
+        info.receivedBytes = task.countOfBytesReceived
         DispatchQueue.main.async {
             MainActor.assumeIsolated { StreamEngine.shared.segmentFailed(tag, info: info) }
         }

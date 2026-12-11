@@ -7,6 +7,17 @@ struct CompletionInfo {
     var resumeData: Data?
     var isTransient: Bool
     var message: String?
+    var code: URLError.Code?
+    /// Bytes this task received before it ended (set by the delegate).
+    var receivedBytes: Int64 = 0
+
+    /// A connection the server turned away before sending anything — the pattern of a server
+    /// that limits parallel connections. A weak or dropped network looks different (timeouts,
+    /// "offline", or a connection that dies mid-transfer), and must never reduce connections.
+    var looksLikeServerRefusal: Bool {
+        guard !succeeded, !isCancelled, receivedBytes == 0, let code else { return false }
+        return [.networkConnectionLost, .cannotConnectToHost, .badServerResponse, .cannotParseResponse].contains(code)
+    }
 
     init(error: Error?) {
         guard let error else {
@@ -19,6 +30,7 @@ struct CompletionInfo {
         }
         succeeded = false
         let urlError = error as? URLError
+        code = urlError?.code
         resumeData = urlError?.downloadTaskResumeData
         isCancelled = urlError?.code == .cancelled
         isTransient = CompletionInfo.transientCodes.contains(urlError?.code ?? .unknown)
@@ -195,7 +207,8 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         lock.unlock()
 
         guard let tag = TaskTag(task.taskDescription) else { return }
-        let info = CompletionInfo(error: error)
+        var info = CompletionInfo(error: error)
+        info.receivedBytes = task.countOfBytesReceived
         onMain {
             DownloadManager.shared.handleCompletion(tag: tag, taskIdentifier: taskID, info: info)
         }
