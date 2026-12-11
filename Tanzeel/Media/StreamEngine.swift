@@ -71,6 +71,8 @@ final class StreamEngine: NSObject {
     private var running: [UUID: [String: URLSessionDownloadTask]] = [:]
     private var planning: Set<UUID> = []
     private var assembling: Set<UUID> = []
+    /// Assemblies iOS cut short in the background; resumed when the app is opened.
+    private var interruptedAssembly: Set<UUID> = []
     private var paused: Set<UUID> = []
     private var recentFailures: [UUID: [TimeInterval]] = [:]
     private var segmentFailures: [UUID: [String: Int]] = [:]
@@ -138,6 +140,8 @@ final class StreamEngine: NSObject {
 
     /// Segments queued from the background that haven't started: queue them again normally.
     func appDidBecomeActive() {
+        for id in interruptedAssembly where jobs[id] != nil && !paused.contains(id) { assemble(id) }
+        interruptedAssembly.removeAll()
         let held = heldBack
         heldBack = [:]
         for (id, keys) in held where jobs[id] != nil && !paused.contains(id) {
@@ -561,17 +565,30 @@ final class StreamEngine: NSObject {
     private func assemble(_ id: UUID) {
         guard let job = jobs[id], let tracks = job.tracks, !assembling.contains(id) else { return }
         assembling.insert(id)
-        onStatus?(id, job.audioOnly ? tr("جارٍ التحويل إلى M4A…", "Converting to M4A…")
-                                   : tr("جارٍ دمج الصوت والصورة…", "Merging video and audio…"))
+        interruptedAssembly.remove(id)
+        let label = job.audioOnly ? tr("جارٍ التحويل إلى M4A…", "Converting to M4A…")
+                                  : tr("جارٍ دمج الصوت والصورة…", "Merging video and audio…")
+        onStatus?(id, label)
         let work = Self.workFolder(for: id)
         let output = DownloadPaths.stagedURL(for: id)
         let audioOnly = job.audioOnly
         let background = BackgroundTaskBox()
         background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.streamAssemble") { background.end() }
+        let shown = AssemblyProgress()
+        let progress: @Sendable (Double) -> Void = { fraction in
+            guard let percent = shown.next(fraction) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard StreamEngine.shared.assembling.contains(id) else { return }
+                    StreamEngine.shared.onStatus?(id, label + " \(percent)%")
+                }
+            }
+        }
         Task.detached(priority: .userInitiated) {
             let result: Result<Void, Error>
             do {
-                try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output)
+                try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output,
+                                                   progress: progress)
                 result = .success(())
             } catch {
                 result = .failure(error)
@@ -589,15 +606,22 @@ final class StreamEngine: NSObject {
                     engine.onProgress?(id, 1)
                     engine.onFinished?(id)
                 case .failure(let error):
-                    if case StreamAssembler.AssemblyError.missingSegment = error {
-                        // A segment vanished: mark what's missing and fetch it again.
-                        if var job = engine.jobs[id] {
-                            job.done = job.done.map { $0.map { _ in false } }
-                            job.initDone = (job.tracks ?? []).map { $0.initSegment == nil }
+                    if case StreamAssembler.AssemblyError.missingSegment(let track, _) = error {
+                        // A segment vanished: mark what's missing in that track and fetch it again.
+                        if var job = engine.jobs[id], job.done.indices.contains(track) {
+                            job.done[track] = job.done[track].map { _ in false }
+                            if job.initDone.indices.contains(track) {
+                                job.initDone[track] = job.tracks?[track].initSegment == nil
+                            }
                             engine.jobs[id] = job
                         }
                         engine.recoverFilesOnDisk(id)
                         engine.run(id)
+                    } else if UIApplication.shared.applicationState != .active {
+                        // iOS stopped the work in the background. Every finished step is kept on
+                        // disk; carry on from there as soon as the app is open again.
+                        engine.interruptedAssembly.insert(id)
+                        engine.onStatus?(id, tr("سيكمل الدمج عند فتح التطبيق", "Merging continues when you open Tanzeel"))
                     } else {
                         engine.onFailed?(id, Self.message(for: error))
                     }
@@ -858,5 +882,20 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
         DispatchQueue.main.async {
             MainActor.assumeIsolated { StreamEngine.shared.eventsFinished(identifier: identifier) }
         }
+    }
+}
+
+/// Turns assembly progress into whole percents, reporting each new value once.
+private final class AssemblyProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = -1
+
+    func next(_ fraction: Double) -> Int? {
+        let percent = min(99, max(0, Int(fraction * 100)))
+        lock.lock()
+        defer { lock.unlock() }
+        guard percent > last else { return nil }
+        last = percent
+        return percent
     }
 }

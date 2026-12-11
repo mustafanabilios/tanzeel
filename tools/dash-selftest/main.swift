@@ -49,6 +49,18 @@ func decoded(_ url: URL, _ type: AVMediaType, limit: Int = 20) async throws -> I
     return n
 }
 
+final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Double] = []
+    func add(_ v: Double) { lock.lock(); values.append(v); lock.unlock() }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return values.count }
+    var last: Double { lock.lock(); defer { lock.unlock() }; return values.last ?? 0 }
+    var rising: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return zip(values, values.dropFirst()).allSatisfy { $1 >= $0 - 0.0001 }
+    }
+}
+
 func run(_ name: String, master: String, segments: Int, audioOnly: Bool = false) async {
     print("\n== \(name)\(audioOnly ? " (audio only)" : "")")
     do {
@@ -71,8 +83,19 @@ func run(_ name: String, master: String, segments: Int, audioOnly: Bool = false)
         let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try await download(tracks, work: work)
         let output = work.appendingPathComponent(audioOnly ? "out.m4a" : "out.mp4")
-        try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output)
+        let seen = ProgressLog()
+        try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output) { seen.add($0) }
+        check(seen.rising && seen.last > 0.99, "merge progress rises to 100% (\(seen.count) reports)")
+        if tracks.count > 1 || audioOnly {
+            check(StreamAssembler.lastMuxPath == "writer", "mux copies samples, no re-encoding (path: \(StreamAssembler.lastMuxPath))")
+        }
         let asset = AVURLAsset(url: output)
+        if !audioOnly, tracks.count > 1,
+           let v = try await asset.loadTracks(withMediaType: .video).first,
+           let a = try await asset.loadTracks(withMediaType: .audio).first {
+            let vs = try await v.load(.timeRange).start.seconds, as_ = try await a.load(.timeRange).start.seconds
+            check(abs(vs - as_) < 0.25, String(format: "audio and video start together (%.3f / %.3f)", vs, as_))
+        }
         for t in try await asset.load(.tracks) {
             let fds = try await t.load(.formatDescriptions)
             let sub = fds.first.map { String(describing: CMFormatDescriptionGetMediaSubType($0)) } ?? "-"
@@ -88,6 +111,40 @@ func run(_ name: String, master: String, segments: Int, audioOnly: Bool = false)
         check(false, "error: \(error)")
     }
 }
+
+// An assembly cut short after the join (the app suspended / closed): the next run must pick
+// up from the joined file — the segments are already gone — instead of asking for them again.
+do {
+    print("\n== Resume an interrupted merge")
+    let info = try await HLSInspector.inspect(url: URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8")!, headers: [:])
+    let variant = info.variants.filter { !$0.isAudioOnly }.first!
+    let group = info.audioRenditions.filter { $0.group == variant.audioGroup }
+    var tracks = [try await HLSPlanner.plan(mediaPlaylist: variant.url, headers: [:], role: .video)]
+    if let audio = (group.first { $0.isDefault } ?? group.first)?.uri {
+        tracks.append(try await HLSPlanner.plan(mediaPlaylist: audio, headers: [:], role: .audio))
+    }
+    for i in tracks.indices { tracks[i].segments = Array(tracks[i].segments.prefix(3)) }
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try await download(tracks, work: work)
+    // Track 0 was joined before the interruption: its segments are consumed.
+    let joined = work.appendingPathComponent("0-joined.ts")
+    FileManager.default.createFile(atPath: joined.path, contents: nil)
+    let h = try FileHandle(forWritingTo: joined)
+    for i in tracks[0].segments.indices {
+        let url = StreamAssembler.segmentURL(work: work, track: 0, index: i)
+        try h.write(contentsOf: try Data(contentsOf: url))
+        try FileManager.default.removeItem(at: url)
+    }
+    try h.close()
+    // A half-written remux from the interrupted run must not be taken as finished.
+    try Data([0, 1, 2]).write(to: work.appendingPathComponent("0-remux.mp4"))
+    let output = work.appendingPathComponent("out.mp4")
+    try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: false, output: output)
+    let duration = try await AVURLAsset(url: output).load(.duration).seconds
+    let expected = tracks.map(\.duration).max() ?? 0
+    check(abs(duration - expected) < max(2.5, expected * 0.1), String(format: "resumed merge has the full length (%.1fs / %.1fs)", duration, expected))
+    check(try await decoded(output, .video) >= 10, "resumed merge: video frames decode")
+} catch { check(false, "resume: \(error)") }
 
 // AES-128 round trip (the exact decrypt path used for METHOD=AES-128 segments).
 do {

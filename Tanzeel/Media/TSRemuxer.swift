@@ -24,8 +24,11 @@ final class TSRemuxer {
 
     /// - Parameters:
     ///   - includeVideo: false keeps only the audio (an M4A-style output).
-    static func remux(ts input: URL, to output: URL, includeVideo: Bool = true) throws {
+    ///   - progress: share of the input read so far (0…1).
+    static func remux(ts input: URL, to output: URL, includeVideo: Bool = true,
+                      progress: ((Double) -> Void)? = nil) throws {
         let remuxer = TSRemuxer(output: output, includeVideo: includeVideo)
+        remuxer.progress = progress
         try remuxer.runTS(input)
     }
 
@@ -44,6 +47,7 @@ final class TSRemuxer {
 
     private let output: URL
     private let includeVideo: Bool
+    private var progress: ((Double) -> Void)?
 
     private var pmtPID: Int?
     private var videoPID: Int?
@@ -101,10 +105,14 @@ final class TSRemuxer {
     private func runTS(_ input: URL) throws {
         let handle = try FileHandle(forReadingFrom: input)
         defer { try? handle.close() }
+        let size = Double(max(1, (try? FileManager.default.attributesOfItem(atPath: input.path)[.size] as? Int64) ?? 1))
+        var read: Int64 = 0
         var buffer = Data()
         while true {
             let chunk = try autoreleasepool { try handle.read(upToCount: 188 * 8192) } ?? Data()
             if chunk.isEmpty { break }
+            read += Int64(chunk.count)
+            progress?(Double(read) / size)
             buffer.append(chunk)
             var offset = 0
             let bytes = [UInt8](buffer)
@@ -673,6 +681,9 @@ final class TSRemuxer {
         guard try setUpWriterIfReady(final: final) else { return }
         guard let writer else { return }
         var idleSpins = 0
+        // Samples for a stream whose input was closed have nowhere to go.
+        if started && videoInput == nil && !videoQueue.isEmpty { videoQueue.removeAll() }
+        if started && audioInput == nil && !audioQueue.isEmpty { audioQueue.removeAll() }
         while !videoQueue.isEmpty || !audioQueue.isEmpty {
             if writer.status == .failed {
                 Self.debug?("writer failed; next video dts=\(videoQueue.first.map { CMSampleBufferGetDecodeTimeStamp($0).value } ?? -1) audio pts=\(audioQueue.first.map { CMSampleBufferGetPresentationTimeStamp($0).value } ?? -1)")
@@ -714,15 +725,36 @@ final class TSRemuxer {
             }
 
             // Nothing can be appended right now.
-            if !final && videoQueue.count + audioQueue.count < 600 { return } // read more of the file first
+            if !final {
+                // The writer is waiting for the stream we have nothing queued for (its data
+                // comes later in the file): read on instead of waiting here.
+                let waitingForOther = (videoQueue.isEmpty && videoInput != nil) || (audioQueue.isEmpty && audioInput != nil)
+                if videoQueue.count + audioQueue.count < 600 { return }
+                if waitingForOther {
+                    // That stream stopped altogether (a long gap or an early end): close it so the
+                    // other one can go on — and so the queue can't grow without bound.
+                    if videoQueue.count + audioQueue.count > 20_000 {
+                        if videoQueue.isEmpty, let input = videoInput { input.markAsFinished(); videoInput = nil }
+                        if audioQueue.isEmpty, let input = audioInput { input.markAsFinished(); audioInput = nil }
+                        continue
+                    }
+                    return
+                }
+            }
             if final {
                 // One stream ran out: let the writer move on without it.
                 if videoQueue.isEmpty, let input = videoInput { input.markAsFinished(); videoInput = nil }
                 if audioQueue.isEmpty, let input = audioInput { input.markAsFinished(); audioInput = nil }
             }
+            // Both queues have samples but the writer is busy: give it a moment.
+            if (videoQueue.isEmpty || videoInput == nil) && (audioQueue.isEmpty || audioInput == nil) {
+                videoQueue.removeAll()
+                audioQueue.removeAll()
+                break
+            }
             idleSpins += 1
-            if idleSpins > 20_000 { throw TSRemuxError.writer("stalled") }
-            usleep(500)
+            if idleSpins > 30_000 { throw TSRemuxError.writer("stalled") }
+            usleep(1000)
         }
     }
 

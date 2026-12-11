@@ -38,49 +38,97 @@ enum StreamAssembler {
 
     // MARK: Assemble
 
-    /// Runs off the main thread. Segment files are deleted as they are consumed.
-    static func assemble(tracks: [SegmentTrack], work: URL, audioOnly: Bool, output: URL) async throws {
-        // Check everything is here before consuming (deleting) any segment.
+    /// Which mux path the last assembly used (the self-test checks it).
+    nonisolated(unsafe) static var lastMuxPath = ""
+
+    /// Runs off the main thread. Segment files are deleted as they are consumed, and every
+    /// finished step leaves a file behind, so an assembly cut short (the app suspended or
+    /// closed) continues from the last finished step instead of fetching segments again:
+    /// `<t>-joined.<ext>` = the track is joined; `<t>-remux.*` without its joined file = remuxed.
+    static func assemble(tracks: [SegmentTrack], work: URL, audioOnly: Bool, output: URL,
+                         progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let fm = FileManager.default
-        for (t, track) in tracks.enumerated() {
-            if track.initSegment != nil, !fm.fileExists(atPath: segmentURL(work: work, track: t, index: -1).path) {
-                throw AssemblyError.missingSegment(track: t, index: -1)
-            }
-            for i in track.segments.indices where !fm.fileExists(atPath: segmentURL(work: work, track: t, index: i).path) {
-                throw AssemblyError.missingSegment(track: t, index: i)
-            }
+        func exists(_ url: URL) -> Bool { fm.fileExists(atPath: url.path) }
+        func joinedFile(_ t: Int) -> URL? {
+            ["ts", "aac", "mp4"].map { work.appendingPathComponent("\(t)-joined").appendingPathExtension($0) }.first(where: exists)
         }
+        func remuxedFile(_ t: Int) -> URL? {
+            guard joinedFile(t) == nil else { return nil }
+            return ["mp4", "m4a"].map { work.appendingPathComponent("\(t)-remux.\($0)") }.first(where: exists)
+        }
+        func size(_ url: URL) -> Int64 { (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0 }
+
+        // Check everything is here before consuming (deleting) any segment.
+        var trackBytes: [Int64] = []
+        for (t, track) in tracks.enumerated() {
+            if let done = remuxedFile(t) ?? joinedFile(t) { trackBytes.append(size(done)); continue }
+            var bytes: Int64 = 0
+            if track.initSegment != nil {
+                let url = segmentURL(work: work, track: t, index: -1)
+                guard exists(url) else { throw AssemblyError.missingSegment(track: t, index: -1) }
+                bytes += size(url)
+            }
+            for i in track.segments.indices {
+                let url = segmentURL(work: work, track: t, index: i)
+                guard exists(url) else { throw AssemblyError.missingSegment(track: t, index: i) }
+                bytes += size(url)
+            }
+            trackBytes.append(bytes)
+        }
+
+        // Progress: join + remux of each track, then the final mux, weighted by size.
+        let total = Double(max(1, trackBytes.reduce(0, +))) * 3
+        var finished = 0.0
+        func report(_ weight: Double, _ fraction: Double) {
+            progress?(min(1, (finished + weight * min(1, max(0, fraction))) / total))
+        }
+
         var produced: [(role: SegmentTrack.Role, url: URL)] = []
         for (t, track) in tracks.enumerated() {
-            let joined = try join(track: track, index: t, work: work)
-            let container = track.container == .unknown ? sniff(joined) : track.container
-            // AVFoundation identifies files by extension.
-            let ext = container == .ts ? "ts" : (container == .packedAudio ? "aac" : "mp4")
-            let file = joined.appendingPathExtension(ext)
-            try? FileManager.default.removeItem(at: file)
-            try FileManager.default.moveItem(at: joined, to: file)
-            switch container {
-            case .ts:
+            let weight = Double(trackBytes[t])
+            if let done = remuxedFile(t) {
+                produced.append((done.pathExtension == "m4a" ? .audio : track.role, done))
+                finished += weight * 2
+                continue
+            }
+            let file: URL
+            if let joined = joinedFile(t) {
+                file = joined
+            } else {
+                let joined = try join(track: track, index: t, work: work) { report(weight, $0) }
+                let container = track.container == .unknown ? sniff(joined) : track.container
+                // AVFoundation identifies files by extension; the rename also marks the join done.
+                let ext = container == .ts ? "ts" : (container == .packedAudio ? "aac" : "mp4")
+                file = joined.appendingPathExtension(ext)
+                try? fm.removeItem(at: file)
+                try fm.moveItem(at: joined, to: file)
+            }
+            finished += weight
+            switch file.pathExtension {
+            case "ts":
                 let mp4 = work.appendingPathComponent("\(t)-remux.mp4")
                 let keepVideo = !audioOnly && track.role != .audio
-                try TSRemuxer.remux(ts: file, to: mp4, includeVideo: keepVideo)
-                try? FileManager.default.removeItem(at: file)
+                try TSRemuxer.remux(ts: file, to: mp4, includeVideo: keepVideo) { report(weight, $0) }
+                try? fm.removeItem(at: file)
                 produced.append((track.role, mp4))
-            case .packedAudio:
+            case "aac":
                 let m4a = work.appendingPathComponent("\(t)-remux.m4a")
                 try TSRemuxer.remux(adts: file, to: m4a)
-                try? FileManager.default.removeItem(at: file)
+                try? fm.removeItem(at: file)
                 produced.append((.audio, m4a))
-            case .fmp4, .unknown:
+            default:
                 produced.append((track.role, file))
             }
+            finished += weight
         }
-        try await mux(produced, audioOnly: audioOnly, to: output)
-        for item in produced { try? FileManager.default.removeItem(at: item.url) }
+        let muxWeight = total - finished
+        try await mux(produced, audioOnly: audioOnly, to: output) { report(muxWeight, $0) }
+        for item in produced { try? fm.removeItem(at: item.url) }
+        progress?(1)
     }
 
     /// Decrypts (when needed) and concatenates init + segments of one track.
-    private static func join(track: SegmentTrack, index t: Int, work: URL) throws -> URL {
+    private static func join(track: SegmentTrack, index t: Int, work: URL, progress: (Double) -> Void) throws -> URL {
         let fm = FileManager.default
         let out = work.appendingPathComponent("\(t)-joined")
         try? fm.removeItem(at: out)
@@ -112,6 +160,7 @@ enum StreamAssembler {
             }
             try autoreleasepool { try handle.write(contentsOf: data) }
             try? fm.removeItem(at: url)
+            if i % 20 == 0 { progress(Double(i + 1) / Double(max(1, track.segments.count))) }
         }
         return out
     }
@@ -168,62 +217,86 @@ enum StreamAssembler {
 
     // MARK: Mux
 
-    /// Joins separate video and audio files into one MP4 (or exports audio to M4A). Passthrough.
-    static func mux(_ files: [(role: SegmentTrack.Role, url: URL)], audioOnly: Bool, to output: URL) async throws {
+    /// Joins separate video and audio files into one MP4 (or audio into M4A), copying the
+    /// samples as they are (no re-encoding). Uses AVAssetReader → AVAssetWriter, which keeps
+    /// working in the background and reports progress; AVAssetExportSession (passthrough) is
+    /// only a fallback — iOS interrupts it when the app goes to the background, and its
+    /// re-encoding presets could take most of an hour on a long film.
+    static func mux(_ files: [(role: SegmentTrack.Role, url: URL)], audioOnly: Bool, to output: URL,
+                    progress: ((Double) -> Void)? = nil) async throws {
         // A single muxed file that is already MP4: just move it.
         if !audioOnly, files.count == 1, files[0].role == .muxed || files[0].role == .video,
            files[0].url.pathExtension == "mp4" {
             try? FileManager.default.removeItem(at: output)
             try FileManager.default.moveItem(at: files[0].url, to: output)
+            lastMuxPath = "move"
             return
         }
 
-        let composition = AVMutableComposition()
-        var sources: [AVURLAsset] = [] // the composition only references their tracks
-        var hasVideo = false
-        var hasAudio = false
-
-        func insert(_ type: AVMediaType, from url: URL) async throws -> Bool {
-            let asset = AVURLAsset(url: url)
-            sources.append(asset)
-            guard let track = try await asset.loadTracks(withMediaType: type).first else { return false }
-            let range = try await track.load(.timeRange)
-            guard let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { return false }
-            try target.insertTimeRange(range, of: track, at: .zero)
-            if type == .video { target.preferredTransform = try await track.load(.preferredTransform) }
-            return true
-        }
-
+        // Video from the first non-audio file; audio preferably from a separate audio file.
+        var picks: [(type: AVMediaType, url: URL)] = []
         if !audioOnly {
-            for file in files where file.role != .audio && !hasVideo {
-                hasVideo = try await insert(.video, from: file.url)
+            for file in files where file.role != .audio {
+                if try await hasTrack(.video, in: file.url) { picks.append((.video, file.url)); break }
             }
-            guard hasVideo else { throw TSRemuxError.noMedia }
+            guard !picks.isEmpty else { throw TSRemuxError.noMedia }
         }
-        // Prefer a separate audio track; fall back to the audio inside the video file.
-        for file in files where file.role == .audio && !hasAudio {
-            hasAudio = try await insert(.audio, from: file.url)
+        var audioSource: URL?
+        for file in files where file.role == .audio && audioSource == nil {
+            if try await hasTrack(.audio, in: file.url) { audioSource = file.url }
         }
-        for file in files where file.role != .audio && !hasAudio {
-            hasAudio = try await insert(.audio, from: file.url)
+        for file in files where file.role != .audio && audioSource == nil {
+            if try await hasTrack(.audio, in: file.url) { audioSource = file.url }
         }
-        if audioOnly && !hasAudio { throw TSRemuxError.noMedia }
+        if let audioSource { picks.append((.audio, audioSource)) }
+        if audioOnly && audioSource == nil { throw TSRemuxError.noMedia }
 
         let fileType: AVFileType = audioOnly ? .m4a : .mp4
-        let presets = audioOnly ? [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A]
-                                : [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
         let temporary = output.deletingLastPathComponent()
             .appendingPathComponent(output.deletingPathExtension().lastPathComponent + (audioOnly ? ".export.m4a" : ".export.mp4"))
+        do {
+            try? FileManager.default.removeItem(at: temporary)
+            try await PassthroughMux(picks: picks).write(to: temporary, fileType: fileType, progress: progress)
+            try? FileManager.default.removeItem(at: output)
+            try FileManager.default.moveItem(at: temporary, to: output)
+            lastMuxPath = "writer"
+            return
+        } catch {
+            TSRemuxer.debug?("writer mux failed: \(error)")
+        }
+        try await exportMux(picks: picks, audioOnly: audioOnly, fileType: fileType, temporary: temporary, output: output)
+    }
+
+    private static func hasTrack(_ type: AVMediaType, in url: URL) async throws -> Bool {
+        !(try await AVURLAsset(url: url).loadTracks(withMediaType: type).isEmpty)
+    }
+
+    /// Fallback: AVAssetExportSession, passthrough only for video (audio may become AAC).
+    private static func exportMux(picks: [(type: AVMediaType, url: URL)], audioOnly: Bool, fileType: AVFileType,
+                                  temporary: URL, output: URL) async throws {
+        let composition = AVMutableComposition()
+        var sources: [AVURLAsset] = [] // the composition only references their tracks
+        for pick in picks {
+            let asset = AVURLAsset(url: pick.url)
+            sources.append(asset)
+            guard let track = try await asset.loadTracks(withMediaType: pick.type).first,
+                  let target = composition.addMutableTrack(withMediaType: pick.type, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { continue }
+            let range = try await track.load(.timeRange)
+            try target.insertTimeRange(range, of: track, at: .zero)
+            if pick.type == .video { target.preferredTransform = try await track.load(.preferredTransform) }
+        }
+        let presets = audioOnly ? [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A] : [AVAssetExportPresetPassthrough]
         var lastError: Error = TSRemuxError.noMedia
         for preset in presets {
             try? FileManager.default.removeItem(at: temporary)
             guard let exporter = AVAssetExportSession(asset: composition, presetName: preset) else { continue }
-            exporter.shouldOptimizeForNetworkUse = true
             do {
                 try await exporter.export(to: temporary, as: fileType)
                 try? FileManager.default.removeItem(at: output)
                 try FileManager.default.moveItem(at: temporary, to: output)
                 withExtendedLifetime(sources) {}
+                lastMuxPath = "export"
                 return
             } catch {
                 lastError = error
@@ -232,5 +305,181 @@ enum StreamAssembler {
         try? FileManager.default.removeItem(at: temporary)
         withExtendedLifetime(sources) {}
         throw lastError
+    }
+}
+
+/// Copies compressed samples from one or more files into a new MP4/M4A with AVAssetWriter.
+/// Each track is lined up to start at the beginning (like inserting it at zero in a
+/// composition); B-frame decode times that fall before that are kept valid by starting the
+/// writer's session at the first presentation time.
+private final class PassthroughMux: @unchecked Sendable {
+    private struct Feed {
+        let type: AVMediaType
+        let reader: AVAssetReader
+        let output: AVAssetReaderTrackOutput
+        let input: AVAssetWriterInput
+        let shift: CMTime
+        let start: CMTime
+        let duration: Double
+        var pending: CMSampleBuffer?
+    }
+
+    private let picks: [(type: AVMediaType, url: URL)]
+    private let lock = NSLock()
+    private var feeds: [Feed] = []
+    private var position: [Double] = []
+    private var remaining = 0
+    private var failure: Error?
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(picks: [(type: AVMediaType, url: URL)]) { self.picks = picks }
+
+    func write(to url: URL, fileType: AVFileType, progress: ((Double) -> Void)?) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
+        writer.shouldOptimizeForNetworkUse = false
+
+        // Set up readers and read each track's first sample to learn its timing.
+        var prepared: [(type: AVMediaType, reader: AVAssetReader, output: AVAssetReaderTrackOutput,
+                        input: AVAssetWriterInput, first: CMSampleBuffer, offset: CMTime, duration: Double)] = []
+        for pick in picks {
+            let asset = AVURLAsset(url: pick.url)
+            guard let track = try await asset.loadTracks(withMediaType: pick.type).first else { continue }
+            let formats = try await track.load(.formatDescriptions)
+            let range = try await track.load(.timeRange)
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { throw TSRemuxError.writer("reader") }
+            reader.add(output)
+            let input = AVAssetWriterInput(mediaType: pick.type, outputSettings: nil, sourceFormatHint: formats.first)
+            input.expectsMediaDataInRealTime = false
+            if pick.type == .video { input.transform = try await track.load(.preferredTransform) }
+            guard writer.canAdd(input) else { throw TSRemuxError.writer("input") }
+            writer.add(input)
+            guard reader.startReading(), let first = output.copyNextSampleBuffer() else {
+                throw TSRemuxError.writer(reader.error?.localizedDescription ?? "read")
+            }
+            let firstPTS = CMSampleBufferGetPresentationTimeStamp(first)
+            let offset = range.start.isValid && range.start.isNumeric ? range.start : firstPTS
+            prepared.append((pick.type, reader, output, input, first, offset, max(0.001, range.duration.seconds)))
+        }
+        guard !prepared.isEmpty else { throw TSRemuxError.noMedia }
+
+        // Shift every track to start at zero, then move everything later by the largest
+        // amount a decode time would fall below zero (frames decoded before they're shown).
+        var lowest = CMTime.zero
+        for p in prepared {
+            let dts = CMSampleBufferGetDecodeTimeStamp(p.first)
+            let first = (dts.isValid ? dts : CMSampleBufferGetPresentationTimeStamp(p.first)) - p.offset
+            if first < lowest { lowest = first }
+        }
+        let lift = CMTime.zero - lowest
+        feeds = prepared.map { p in
+            Feed(type: p.type, reader: p.reader, output: p.output, input: p.input,
+                 shift: p.offset - lift, start: lift, duration: p.duration, pending: p.first)
+        }
+        position = Array(repeating: 0, count: feeds.count)
+        remaining = feeds.count
+
+        guard writer.startWriting() else { throw TSRemuxError.writer(writer.error?.localizedDescription ?? "start") }
+        writer.startSession(atSourceTime: lift)
+
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                lock.lock()
+                self.continuation = continuation
+                let inputs = feeds.map(\.input)
+                lock.unlock()
+                for (index, input) in inputs.enumerated() {
+                    let queue = DispatchQueue(label: "tanzeel.mux.\(index)")
+                    input.requestMediaDataWhenReady(on: queue) { [self] in
+                        self.pump(index, writer: writer, progress: progress)
+                    }
+                }
+            }
+        } catch {
+            writer.cancelWriting()
+            throw error
+        }
+
+        await writer.finishWriting()
+        if writer.status != .completed {
+            throw TSRemuxError.writer(writer.error?.localizedDescription ?? "finish")
+        }
+    }
+
+    private func pump(_ index: Int, writer: AVAssetWriter, progress: ((Double) -> Void)?) {
+        lock.lock()
+        var feed = feeds[index]
+        let stopped = failure != nil
+        lock.unlock()
+        if stopped { return }
+
+        var appended = 0
+        while feed.input.isReadyForMoreMediaData {
+            let next = feed.pending ?? feed.output.copyNextSampleBuffer()
+            feed.pending = nil
+            guard let sample = next else {
+                if feed.reader.status == .failed {
+                    finish(index, feed: feed, error: feed.reader.error ?? TSRemuxError.writer("read"))
+                } else {
+                    finish(index, feed: feed, error: nil)
+                }
+                return
+            }
+            guard let moved = Self.shifted(sample, by: feed.shift) else { continue }
+            if !feed.input.append(moved) {
+                finish(index, feed: feed, error: writer.error ?? TSRemuxError.writer("append"))
+                return
+            }
+            appended += 1
+            if appended % 200 == 0, let progress {
+                let seconds = (CMSampleBufferGetPresentationTimeStamp(moved) - feed.start).seconds
+                lock.lock()
+                position[index] = min(1, max(0, seconds / feed.duration))
+                let overall = position.reduce(0, +) / Double(position.count)
+                lock.unlock()
+                progress(overall)
+            }
+        }
+        lock.lock()
+        feeds[index].pending = feed.pending
+        lock.unlock()
+    }
+
+    private func finish(_ index: Int, feed: Feed, error: Error?) {
+        feed.input.markAsFinished()
+        lock.lock()
+        feeds[index].pending = nil
+        position[index] = 1
+        if let error, failure == nil {
+            failure = error
+            for other in feeds.indices where other != index { feeds[other].reader.cancelReading() }
+        }
+        remaining -= 1
+        let resume = remaining == 0 || error != nil ? continuation : nil
+        if resume != nil { continuation = nil }
+        let result = failure
+        lock.unlock()
+        if let resume {
+            if let result { resume.resume(throwing: result) } else { resume.resume() }
+        }
+    }
+
+    private static func shifted(_ sample: CMSampleBuffer, by offset: CMTime) -> CMSampleBuffer? {
+        guard offset != .zero else { return sample }
+        var count: CMItemCount = 0
+        CMSampleBufferGetSampleTimingInfoArray(sample, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count)
+        guard count > 0 else { return sample }
+        var timing = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: count)
+        CMSampleBufferGetSampleTimingInfoArray(sample, entryCount: count, arrayToFill: &timing, entriesNeededOut: &count)
+        for i in 0..<count {
+            if timing[i].presentationTimeStamp.isValid { timing[i].presentationTimeStamp = timing[i].presentationTimeStamp - offset }
+            if timing[i].decodeTimeStamp.isValid { timing[i].decodeTimeStamp = timing[i].decodeTimeStamp - offset }
+        }
+        var out: CMSampleBuffer?
+        CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: count,
+                                              sampleTimingArray: &timing, sampleBufferOut: &out)
+        return out
     }
 }
