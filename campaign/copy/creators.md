@@ -8,7 +8,7 @@ Hi [name], love your [specific video]. I'm the solo dev of Tanzeel Files, an iPh
 **Email:**
 Subject: An iPhone app for files that never finish
 Hi [name],
-I'm [your name], the solo developer of Tanzeel Files. It fixes something most iPhone users have hit: a big file failing at 97%. It runs in the background, resumes after Wi-Fi drops, refreshes expired links and lands everything in Files.
+I'm [your name], the solo developer of Tanzeel Files. It fixes something most iPhone users have hit: a big file failing at 97%. It runs in the background, resumes after Wi-Fi drops, refreshes expired links (Pro) and lands everything in Files.
 Press kit (videos, posters, screenshots): [link to this folder]
 Happy to share a Pro code. No obligation.
 Thanks, [name]

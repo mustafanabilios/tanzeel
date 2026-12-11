@@ -14,7 +14,7 @@
 
 2/ Transfers keep going in the background, to the very last byte. Progress shows on your Lock Screen and in the Dynamic Island.
 
-3/ Wi-Fi drops? It resumes from the last byte. Link expired? Paste a fresh one to the same file and it carries on.
+3/ Wi-Fi drops? It resumes from the last byte. Link expired? With Pro, paste a fresh one to the same file and it carries on.
 
 4/ A built-in browser catches file links when you tap them. Share sheet and Safari extension too.
 

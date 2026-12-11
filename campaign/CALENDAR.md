@@ -88,9 +88,9 @@ Rows marked **PRO** only go out once version 1.2 (with Tanzeel Pro) is live on t
 ## Day 8 · Expired links
 
 - **13:00** · video · `videos/vertical/04-link-expired.mp4` · X, IG/TikTok/Reels/Shorts
-  > Signed links expire. Your progress shouldn't. /  / Paste a fresh link to the same file and Tanzeel carries on from where it stopped. / https://apps.apple.com/app/tanzeel-files/id6840929992
+  > Signed links expire. Your progress shouldn't. /  / With Tanzeel Pro, paste a fresh link to the same file and it carries on from where it stopped. / https://apps.apple.com/app/tanzeel-files/id6840929992
 - **17:00** · image · `feed/03-expired-link.png` · X
-  > Link expired? Pick up right there.
+  > Link expired? With Pro, pick up right there.
 
 ## Day 9 · Background
 
@@ -249,7 +249,7 @@ Rows marked **PRO** only go out once version 1.2 (with Tanzeel Pro) is live on t
 ## Day 29 · Replay
 
 - **13:00** · video · `videos/vertical/04-link-expired.mp4` · X, IG/TikTok/Reels/Shorts
-  > Signed links expire. Your progress shouldn't. /  / Paste a fresh link to the same file and Tanzeel carries on from where it stopped. / https://apps.apple.com/app/tanzeel-files/id6840929992
+  > Signed links expire. Your progress shouldn't. /  / With Tanzeel Pro, paste a fresh link to the same file and it carries on from where it stopped. / https://apps.apple.com/app/tanzeel-files/id6840929992
 - **17:00** · image · **PRO** · `feed/04-sorted-sealed.png` · X
   > Files sort themselves. Private stays private.
 

@@ -12,7 +12,7 @@ Hi all, solo dev here. My problem: big files on iPhone would fail when Wi-Fi dro
 So I built Tanzeel Files:
 - transfers keep going in the background, with a Live Activity
 - resumes from the last byte after a drop
-- paste a fresh link to the same file when the old one expires, and it carries on
+- with Pro, paste a fresh link to the same file when the old one expires, and it carries on
 - built-in browser + share sheet + Safari extension to catch file links
 - everything lands in the Files app; no account, no ads, no tracking
 

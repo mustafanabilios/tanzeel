@@ -11,7 +11,7 @@ Everyone has watched a big file die at 97%. Tanzeel is the iPhone app that finis
 | Pillar | Promise | Colour (from the app's own palettes) |
 |---|---|---|
 | Unstoppable | Runs in the background, Live Activity | Violet |
-| Resume | Last-byte resume, refresh expired links | Teal (brand) |
+| Resume | Last-byte resume, refresh expired links (Pro) | Teal (brand) |
 | Catch | Built-in browser, share sheet, Safari extension | Green |
 | Speed (Pro) | Up to 16 connections, scheduling | Amber |
 | Sorted & sealed (Pro) | Auto-sort, unzip, Face ID folder | Magenta |
