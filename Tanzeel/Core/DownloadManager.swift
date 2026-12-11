@@ -103,6 +103,10 @@ final class DownloadManager {
         }
         #endif
         items = DownloadStore.load()
+        if AppSettings.clearedOldConnectionLimits {
+            for i in items.indices where items[i].state != .completed { items[i].connectionLimit = nil }
+            DownloadStore.save(items)
+        }
 
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         config.sessionSendsLaunchEvents = true      // relaunch the app when transfers finish

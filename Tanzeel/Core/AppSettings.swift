@@ -54,6 +54,16 @@ enum AppSettings {
 
     private static let hostLimitsKey = "hostConnectionLimits"
 
+    /// Builds before 1.3.1 (31) could mistake a weak network for a site limiting connections and
+    /// remember that. Forget those once; a site that really limits connections is detected again.
+    static let clearedOldConnectionLimits: Bool = {
+        let flag = "hostConnectionLimitsCleared31"
+        guard !UserDefaults.standard.bool(forKey: flag) else { return false }
+        UserDefaults.standard.set(true, forKey: flag)
+        UserDefaults.standard.removeObject(forKey: hostLimitsKey)
+        return true
+    }()
+
     /// The number of connections a site accepted last time (nil = no limit seen).
     static func connectionLimit(for host: String) -> Int? {
         let limits = UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: Int]

@@ -89,6 +89,10 @@ final class StreamEngine: NSObject {
     private override init() {
         super.init()
         jobs = Self.loadJobs()
+        if AppSettings.clearedOldConnectionLimits {
+            for id in jobs.keys { jobs[id]?.lane = 0 }
+            save()
+        }
         for lane in Self.lanes {
             let config = URLSessionConfiguration.background(withIdentifier: Self.identifier(lane: lane))
             config.sessionSendsLaunchEvents = true
