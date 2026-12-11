@@ -139,6 +139,22 @@ do {
         }
     }
     check(try await decoded(out, .video) >= 10, "raw remuxed video decodes")
+    func sh(_ cmd: String) -> String {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = ["-lc", cmd]
+        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = pipe
+        try? p.run(); p.waitUntilExit()
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    }
+    print("    ffmpeg decode of ours: " + sh("ffmpeg -v error -i '\(out.path)' -f null - 2>&1 | head -5"))
+    print("    ffprobe ours: " + sh("ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,has_b_frames,nb_frames:stream_tags= -of compact '\(out.path)'"))
+    print("    ours packets: " + sh("ffprobe -v error -select_streams v:0 -show_entries packet=pts,dts,size,flags -of csv '\(out.path)' | head -6 | tr '\\n' ' '"))
+    let ref = work.appendingPathComponent("ref.mp4")
+    _ = sh("ffmpeg -v error -y -i '\(joined.path)' -c copy -an '\(ref.path)'")
+    print("    ref packets: " + sh("ffprobe -v error -select_streams v:0 -show_entries packet=pts,dts,size,flags -of csv '\(ref.path)' | head -6 | tr '\\n' ' '"))
+    print("    ref avcC: " + sh("xxd -p '\(ref.path)' | tr -d '\\n' | grep -o '61766343.\\{60\\}' | head -1"))
+    print("    our avcC: " + sh("xxd -p '\(out.path)' | tr -d '\\n' | grep -o '61766343.\\{60\\}' | head -1"))
+    let refDecoded = (try? await decoded(ref, .video)) ?? -1
+    print("    AVFoundation decodes ffmpeg's remux: \(refDecoded) frames")
 } catch { check(false, "raw remux \(error)") }
 
 // DASH through the same assembler.
