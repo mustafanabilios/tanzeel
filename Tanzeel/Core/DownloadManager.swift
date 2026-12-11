@@ -45,7 +45,7 @@ enum RefreshOutcome {
 final class DownloadManager {
     static let shared = DownloadManager()
 
-    static var sessionIdentifier: String {
+    nonisolated static var sessionIdentifier: String {
         (Bundle.main.bundleIdentifier ?? "com.mustafanabil.tanzeel") + ".background-downloads"
     }
 
@@ -497,11 +497,11 @@ final class DownloadManager {
 
     // MARK: - Background session plumbing
 
-    static var laneIdentifiers: [String] {
+    nonisolated static var laneIdentifiers: [String] {
         [sessionIdentifier, sessionIdentifier + ".l2", sessionIdentifier + ".l1"]
     }
 
-    func setBackgroundCompletionHandler(_ handler: @escaping () -> Void, identifier: String = DownloadManager.sessionIdentifier) {
+    func setBackgroundCompletionHandler(_ handler: @escaping () -> Void, identifier: String) {
         backgroundCompletionHandlers[identifier] = handler
         if finishedEventsWithoutHandler.remove(identifier) != nil {
             backgroundEventsFinished(identifier: identifier)
