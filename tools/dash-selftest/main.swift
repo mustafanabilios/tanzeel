@@ -156,6 +156,25 @@ do {
     print("    ref NALs: " + sh("ffmpeg -v error -i '\(ref.path)' -frames:v 3 -c copy -bsf:v trace_headers -f null - 2>&1 | grep -E 'Packet:|NAL unit' | head -14 | tr -s ' ' | tr '\\n' '|'"))
     print("    our NALs: " + sh("ffmpeg -v error -i '\(out.path)' -frames:v 3 -c copy -bsf:v trace_headers -f null - 2>&1 | grep -E 'Packet:|NAL unit' | head -14 | tr -s ' ' | tr '\\n' '|'"))
     print("    ts PES sizes: " + sh("ffprobe -v error -select_streams v:0 -show_entries packet=size,pts -of csv '\(joined.path)' | head -4 | tr '\\n' ' '"))
+    func nalList(_ file: URL) -> String {
+        guard let d = try? Data(contentsOf: file) else { return "-" }
+        let b = [UInt8](d); var out: [String] = []; var i = 0; var start = -1
+        while i + 2 < b.count {
+            if b[i] == 0, b[i+1] == 0, b[i+2] == 1 {
+                if start >= 0 { var e = i; if b[e-1] == 0 { e -= 1 }; out.append("\(b[start] & 0x1F):\(e-start)") }
+                i += 3; start = i
+            } else { i += 1 }
+        }
+        if start >= 0 { out.append("\(b[start] & 0x1F):\(b.count-start)") }
+        return out.prefix(24).joined(separator: " ")
+    }
+    let refH = work.appendingPathComponent("ref.h264"), ourH = work.appendingPathComponent("our.h264"), tsH = work.appendingPathComponent("ts.h264")
+    _ = sh("ffmpeg -v error -y -i '\(ref.path)' -frames:v 4 -c:v copy -f h264 '\(refH.path)'")
+    _ = sh("ffmpeg -v error -y -i '\(out.path)' -frames:v 4 -c:v copy -f h264 '\(ourH.path)'")
+    _ = sh("ffmpeg -v error -y -i '\(joined.path)' -frames:v 4 -c:v copy -f h264 '\(tsH.path)'")
+    print("    ts  NALs: " + nalList(tsH))
+    print("    ref NALs: " + nalList(refH))
+    print("    our NALs: " + nalList(ourH))
     let refDecoded = (try? await decoded(ref, .video)) ?? -1
     print("    AVFoundation decodes ffmpeg's remux: \(refDecoded) frames")
 } catch { check(false, "raw remux \(error)") }
