@@ -51,6 +51,9 @@ final class TSRemuxer {
     private var vps: Data?, sps: Data?, pps: Data?
     private var videoFormat: CMFormatDescription?
     private var pendingVideo: (data: Data, pts: Int64, dts: Int64, key: Bool)?
+    /// The access unit being collected: big frames span several PES packets, and only the
+    /// first one carries a timestamp.
+    private var pendingAU: (raw: Data, pts: Int64?, dts: Int64?)?
     private var lastVideoDuration: Int64 = 3003
     private var videoClock = TimestampClock()
 
@@ -200,7 +203,16 @@ final class TSRemuxer {
 
     // MARK: Video
 
-    private func handleVideo(_ payload: Data, pts rawPTS: Int64?, dts rawDTS: Int64?) throws {
+    private func handleVideo(_ payload: Data, pts: Int64?, dts: Int64?) throws {
+        if pts == nil, pendingAU != nil {
+            pendingAU?.raw.append(payload)
+            return
+        }
+        if let au = pendingAU { try finalizeAU(au.raw, pts: au.pts, dts: au.dts) }
+        pendingAU = (payload, pts, dts)
+    }
+
+    private func finalizeAU(_ payload: Data, pts rawPTS: Int64?, dts rawDTS: Int64?) throws {
         var nals: [Data] = []
         var key = false
         for nal in Self.annexB(payload) where !nal.isEmpty {
@@ -588,6 +600,10 @@ final class TSRemuxer {
     }
 
     private func finish() throws {
+        if let au = pendingAU {
+            pendingAU = nil
+            try finalizeAU(au.raw, pts: au.pts, dts: au.dts)
+        }
         if let last = pendingVideo {
             pendingVideo = nil
             try enqueueVideo(last, duration: lastVideoDuration)
