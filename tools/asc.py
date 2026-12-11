@@ -697,6 +697,10 @@ def builds():
         det = b["relationships"]["buildBetaDetail"]["data"]
         ver = inc.get((pre["type"], pre["id"]), {}).get("version", "?") if pre else "?"
         d = inc.get((det["type"], det["id"]), {}) if det else {}
+        if not d:
+            d = call("GET", "/v1/builds/%s/buildBetaDetail" % b["id"], ok404=True).get("data", {}).get("attributes", {}) or {}
+            print("  detail for %s: %s | encryption=%s | state attrs=%s" % (a.get("version"), d,
+                  a.get("usesNonExemptEncryption"), {k: a.get(k) for k in ("buildAudienceType", "computedMinMacOsVersion")}))
         groups = "-"
         print("BUILD %s (%s) uploaded=%s processing=%s expired=%s internal=%s external=%s groups=%s" % (
             a.get("version"), ver, a.get("uploadedDate"), a.get("processingState"), a.get("expired"),
