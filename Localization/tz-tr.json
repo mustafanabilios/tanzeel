@@ -364,7 +364,7 @@
 "Couldn't save part of the video — check available storage": "Videonun bir kısmı kaydedilemedi — boş alanı kontrol edin",
 "This server allows one connection — continuing gently": "Bu sunucu tek bağlantıya izin veriyor — sakin devam ediliyor",
 "This server limits connections — continuing with 2": "Bu sunucu bağlantıları sınırlıyor — 2 ile devam",
-"Link expired at %@%": "Bağlantı %@ seviyesinde sona erdi",
+"Link expired at %@%": "Bağlantı %%@'de sona erdi",
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "“%@” buraya kadar saklandı — devam etmek için Tanzeel'i açıp bağlantıyı yenileyin.",
 "Different video": "Farklı video",
 "This link is for a different video": "Bu bağlantı başka bir videoya ait",
