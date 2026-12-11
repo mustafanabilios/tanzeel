@@ -185,6 +185,7 @@ final class TSRemuxer {
 
     private func flushPES(_ pid: Int) throws {
         guard let data = pes.removeValue(forKey: pid) else { return }
+        if pid == videoPID, loggedVideo < 4 { Self.debug?("PES total=\(data.count) headerLen=\(data.count > 8 ? Int(data[data.startIndex + 8]) : -1) pesLen=\(data.count > 5 ? Int(data[data.startIndex + 4]) << 8 | Int(data[data.startIndex + 5]) : -1)") }
         let b = [UInt8](data)
         guard b.count >= 9, b[0] == 0, b[1] == 0, b[2] == 1 else { return }
         let flags = (b[7] >> 6) & 0x3
@@ -223,6 +224,7 @@ final class TSRemuxer {
     }
 
     private func finalizeAU(_ payload: Data, pts rawPTS: Int64?, dts rawDTS: Int64?) throws {
+        if loggedVideo < 4 { Self.debug?("AU raw size=\(payload.count) pts=\(rawPTS ?? -1)") }
         var nals: [Data] = []
         var key = false
         for nal in Self.annexB(payload) where !nal.isEmpty {
