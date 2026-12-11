@@ -65,6 +65,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pyjwt cryptography
+      - name: Builds
+        if: ${{ inputs.appstore_action == 'builds' }}
+        run: python3 tools/asc.py builds
       - name: Dump
         if: ${{ inputs.appstore_action == 'dump' }}
         run: python3 tools/asc.py dump

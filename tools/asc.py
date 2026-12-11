@@ -685,6 +685,26 @@ def iap():
         print("IAP", i["attributes"]["productId"], i["attributes"].get("state"))
 
 
+def builds():
+    """Latest builds with processing and TestFlight state, plus the App Store versions."""
+    aid = app()["id"]
+    r = call("GET", "/v1/builds?filter[app]=%s&sort=-uploadedDate&limit=6"
+                    "&include=preReleaseVersion,buildBetaDetail" % aid)
+    inc = {(x["type"], x["id"]): x["attributes"] for x in r.get("included", [])}
+    for b in r["data"]:
+        a = b["attributes"]
+        pre = b["relationships"]["preReleaseVersion"]["data"]
+        det = b["relationships"]["buildBetaDetail"]["data"]
+        ver = inc.get((pre["type"], pre["id"]), {}).get("version", "?") if pre else "?"
+        d = inc.get((det["type"], det["id"]), {}) if det else {}
+        groups = [g["attributes"]["name"] for g in call("GET", "/v1/builds/%s/betaGroups" % b["id"]).get("data", [])]
+        print("BUILD %s (%s) uploaded=%s processing=%s expired=%s internal=%s external=%s groups=%s" % (
+            a.get("version"), ver, a.get("uploadedDate"), a.get("processingState"), a.get("expired"),
+            d.get("internalBuildState"), d.get("externalBuildState"), groups))
+    for v in call("GET", "/v1/apps/%s/appStoreVersions?limit=4" % aid)["data"]:
+        print("VERSION %s state=%s" % (v["attributes"]["versionString"], v["attributes"].get("appStoreState")))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds}[cmd](*sys.argv[2:])
