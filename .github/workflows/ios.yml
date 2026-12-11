@@ -20,10 +20,13 @@ on:
       capture_set:
         description: "Regex of capture names to record (empty = all)"
         default: ""
+      runner:
+        description: "macOS runner image (macos-15 = Apple silicon, macos-15-intel when arm64 runners are busy)"
+        default: "macos-15"
 jobs:
   capture:
     if: ${{ inputs.capture == 'true' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -91,7 +94,7 @@ jobs:
           if-no-files-found: ignore
   check:
     if: ${{ inputs.unsigned_check == 'true' && inputs.appstore_action == '' && inputs.capture != 'true' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +114,7 @@ jobs:
         run: grep -E "error:" "$RUNNER_TEMP/build.log" | head -40
   build:
     if: ${{ inputs.unsigned_check != 'true' && inputs.appstore_action == '' && inputs.capture != 'true' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 45
     env:
       BUILD_NUMBER: ${{ inputs.build_number }}
