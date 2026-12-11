@@ -400,12 +400,24 @@ final class StreamEngine: NSObject {
 
     // MARK: - Task events (main actor)
 
-    fileprivate func segmentArrived(_ tag: SegmentTag, file: URL?, status: Int, bytes: Int64) {
+    fileprivate func segmentArrived(_ tag: SegmentTag, task taskRef: ObjectIdentifier, file: URL?, status: Int, bytes: Int64) {
         guard var job = jobs[tag.id], job.tracks != nil else {
             if let file { try? FileManager.default.removeItem(at: file) }
             return
         }
-        running[tag.id]?[tag.key] = nil
+        if let current = running[tag.id]?[tag.key] {
+            // A replaced task can still deliver: take its bytes, but drop the replacement only if
+            // this delivery is usable (otherwise the replacement keeps going).
+            if ObjectIdentifier(current) == taskRef {
+                running[tag.id]?[tag.key] = nil
+            } else if (200..<300).contains(status), file != nil {
+                current.cancel()
+                running[tag.id]?[tag.key] = nil
+            } else {
+                if let file { try? FileManager.default.removeItem(at: file) }
+                return
+            }
+        }
         guard (200..<300).contains(status), let file else {
             if let file { try? FileManager.default.removeItem(at: file) }
             refused(tag, status: status)
@@ -436,10 +448,10 @@ final class StreamEngine: NSObject {
         }
     }
 
-    fileprivate func segmentFailed(_ tag: SegmentTag, info: CompletionInfo) {
+    fileprivate func segmentFailed(_ tag: SegmentTag, task taskRef: ObjectIdentifier, info: CompletionInfo) {
         guard jobs[tag.id] != nil else { return }
-        // Only react to the task we're tracking (cancelled tasks report here too).
-        guard running[tag.id]?[tag.key] != nil else { return }
+        // Only react to the task we're tracking (cancelled and replaced tasks report here too).
+        guard let current = running[tag.id]?[tag.key], ObjectIdentifier(current) == taskRef else { return }
         running[tag.id]?[tag.key] = nil
         if let data = info.resumeData {
             let url = StreamAssembler.segmentURL(work: Self.workFolder(for: tag.id), track: tag.track, index: tag.index).appendingPathExtension("resume")
@@ -805,9 +817,10 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
             try? FileManager.default.removeItem(at: location)
         }
         let finalStatus = size > 0 ? status : 502
+        let taskRef = ObjectIdentifier(downloadTask)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                StreamEngine.shared.segmentArrived(tag, file: parked, status: finalStatus, bytes: size)
+                StreamEngine.shared.segmentArrived(tag, task: taskRef, file: parked, status: finalStatus, bytes: size)
             }
         }
     }
@@ -830,8 +843,9 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
         guard let error, let tag = SegmentTag(task.taskDescription) else { return }
         var info = CompletionInfo(error: error)
         info.receivedBytes = task.countOfBytesReceived
+        let taskRef = ObjectIdentifier(task)
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { StreamEngine.shared.segmentFailed(tag, info: info) }
+            MainActor.assumeIsolated { StreamEngine.shared.segmentFailed(tag, task: taskRef, info: info) }
         }
     }
 
