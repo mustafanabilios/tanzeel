@@ -75,6 +75,8 @@ final class StreamEngine: NSObject {
     private var recentFailures: [UUID: [TimeInterval]] = [:]
     private var segmentFailures: [UUID: [String: Int]] = [:]
     private var steppingDown: Set<UUID> = []
+    /// Segments queued while the app was in the background (iOS may hold those back).
+    private var heldBack: [UUID: Set<String>] = [:]
     private var lastReport: [UUID: TimeInterval] = [:]
     private var completionHandlers: [String: () -> Void] = [:]
     private var saveWork: DispatchWorkItem?
@@ -128,6 +130,22 @@ final class StreamEngine: NSObject {
             save()
         }
         run(id)
+    }
+
+    /// Segments queued from the background that haven't started: queue them again normally.
+    func appDidBecomeActive() {
+        let held = heldBack
+        heldBack = [:]
+        for (id, keys) in held where jobs[id] != nil && !paused.contains(id) {
+            var replaced = false
+            for key in keys {
+                guard let task = running[id]?[key], task.countOfBytesReceived == 0 else { continue }
+                running[id]?[key] = nil
+                task.cancel()
+                replaced = true
+            }
+            if replaced { enqueue(id) }
+        }
     }
 
     func pause(id: UUID) {
@@ -305,14 +323,17 @@ final class StreamEngine: NSObject {
         guard queued.count < Self.maxQueued else { return }
         let work = Self.workFolder(for: id)
         var order = 0
+        let inBackground = UIApplication.shared.applicationState != .active
 
         func add(_ segment: StreamSegment, track: Int, index: Int) {
             let key = SegmentTag.key(track: track, index: index)
             guard queued[key] == nil, queued.count < Self.maxQueued else { return }
             let resumeURL = StreamAssembler.segmentURL(work: work, track: track, index: index).appendingPathExtension("resume")
             let task: URLSessionDownloadTask
+            var resumed = false
             if let data = try? Data(contentsOf: resumeURL) {
                 task = session.downloadTask(withResumeData: data)
+                resumed = true
             } else {
                 var request = URLRequest(url: segment.url)
                 request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
@@ -329,6 +350,7 @@ final class StreamEngine: NSObject {
             if let notBefore { task.earliestBeginDate = notBefore }
             task.priority = order < 8 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             order += 1
+            if inBackground, !resumed { heldBack[id, default: []].insert(key) }
             queued[key] = task
             task.resume()
         }

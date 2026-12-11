@@ -88,6 +88,9 @@ final class DownloadManager {
     @ObservationIgnored private var pieceFailures: [UUID: [Int: Int]] = [:]
     /// Waiting for cancelled pieces to hand over their resume data before continuing on fewer connections.
     @ObservationIgnored private var steppingDown: Set<UUID> = []
+    /// Pieces queued while the app was in the background. iOS treats those as optional and may
+    /// hold them back; they are queued again, normally, as soon as the app is open.
+    @ObservationIgnored private var heldBack: [UUID: Set<Int>] = [:]
     @ObservationIgnored private var didReconcile = false
 
     private init() {
@@ -495,6 +498,8 @@ final class DownloadManager {
         #endif
         drainInbox()
         HLSDownloader.shared.appDidBecomeActive()
+        StreamEngine.shared.appDidBecomeActive()
+        requeueHeldBack()
         if didReconcile { restartOrphans() }
         // Foreground is the only moment a Live Activity / continued task can be started.
         recomputeSnapshot()
@@ -1197,6 +1202,7 @@ final class DownloadManager {
         items[index].note = lane == 0 ? items[index].note : Self.laneNote(lane)
         let firstBatch = lane == 0 ? AppSettings.connectionsPerServer : lane
         var position = 0
+        let inBackground = UIApplication.shared.applicationState != .active
         var begin = items[index].scheduledAt.flatMap { $0 > Date() ? $0 : nil }
         if let notBefore, notBefore > (begin ?? .distantPast) { begin = notBefore }
 
@@ -1222,6 +1228,7 @@ final class DownloadManager {
             // Earlier pieces first, so the file fills in roughly from the start.
             task.priority = position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             position += 1
+            if inBackground, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
             running[piece.index] = task
             task.resume()
         }
@@ -1488,6 +1495,25 @@ final class DownloadManager {
         startTask(for: id, notBefore: Date().addingTimeInterval(delay))
         items[index].state = .waiting
         items[index].note = message
+    }
+
+    /// Pieces queued from the background that haven't started yet: queue them again now that the
+    /// app is in front, so iOS runs them right away instead of whenever it sees fit.
+    private func requeueHeldBack() {
+        let held = heldBack
+        heldBack = [:]
+        for (id, indices) in held {
+            guard let index = index(of: id), items[index].state.isActive else { continue }
+            var replaced = false
+            for pieceIndex in indices {
+                guard let task = pieceTasks[id]?[pieceIndex], task.countOfBytesReceived == 0,
+                      !resumedTasks.contains(task.laneKey) else { continue }
+                pieceTasks[id]?[pieceIndex] = nil
+                task.cancel()
+                replaced = true
+            }
+            if replaced { startPieces(id) }
+        }
     }
 
     /// Re-attaches to transfers that kept running while the app was not alive.
