@@ -153,6 +153,9 @@ do {
     print("    ref packets: " + sh("ffprobe -v error -select_streams v:0 -show_entries packet=pts,dts,size,flags -of csv '\(ref.path)' | head -6 | tr '\\n' ' '"))
     print("    ref avcC: " + sh("xxd -p '\(ref.path)' | tr -d '\\n' | grep -o '61766343.\\{60\\}' | head -1"))
     print("    our avcC: " + sh("xxd -p '\(out.path)' | tr -d '\\n' | grep -o '61766343.\\{60\\}' | head -1"))
+    print("    ref NALs: " + sh("ffmpeg -v error -i '\(ref.path)' -frames:v 3 -c copy -bsf:v trace_headers -f null - 2>&1 | grep -E 'Packet:|NAL unit' | head -14 | tr -s ' ' | tr '\\n' '|'"))
+    print("    our NALs: " + sh("ffmpeg -v error -i '\(out.path)' -frames:v 3 -c copy -bsf:v trace_headers -f null - 2>&1 | grep -E 'Packet:|NAL unit' | head -14 | tr -s ' ' | tr '\\n' '|'"))
+    print("    ts PES sizes: " + sh("ffprobe -v error -select_streams v:0 -show_entries packet=size,pts -of csv '\(joined.path)' | head -4 | tr '\\n' ' '"))
     let refDecoded = (try? await decoded(ref, .video)) ?? -1
     print("    AVFoundation decodes ffmpeg's remux: \(refDecoded) frames")
 } catch { check(false, "raw remux \(error)") }
