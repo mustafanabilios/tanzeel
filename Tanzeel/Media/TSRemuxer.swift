@@ -61,6 +61,8 @@ final class TSRemuxer {
     private var pendingAU: (raw: Data, pts: Int64?, dts: Int64?)?
     private var lastVideoDuration: Int64 = 3003
     private var videoClock = TimestampClock()
+    private var lastQueuedVideoDTS: Int64?
+    private var lastQueuedAudioPTS: Int64?
 
     // Audio
     private var audioFormat: CMFormatDescription?
@@ -246,6 +248,9 @@ final class TSRemuxer {
             }
         }
         guard !nals.isEmpty else { return }
+        if loggedVideo < 2, let log = Self.debug {
+            log("AU nals=" + nals.map { String(videoIsHEVC ? ($0[$0.startIndex] >> 1) & 0x3F : $0[$0.startIndex] & 0x1F) }.joined(separator: ","))
+        }
         if videoFormat == nil {
             guard key else { return } // wait for the first keyframe + parameter sets
             videoFormat = makeVideoFormat()
@@ -339,8 +344,16 @@ final class TSRemuxer {
         return units
     }
 
-    private func enqueueVideo(_ frame: (data: Data, pts: Int64, dts: Int64, key: Bool), duration: Int64) throws {
+    private func enqueueVideo(_ incoming: (data: Data, pts: Int64, dts: Int64, key: Bool), duration: Int64) throws {
         guard let format = videoFormat else { return }
+        // Decode times must strictly increase (segment joins can overlap by a frame).
+        var frame = incoming
+        if let last = lastQueuedVideoDTS, frame.dts <= last {
+            Self.debug?("video dts fix \(frame.dts) -> \(last + 1)")
+            frame.dts = last + 1
+            if frame.pts < frame.dts { frame.pts = frame.dts }
+        }
+        lastQueuedVideoDTS = frame.dts
         if started && videoInput == nil { return } // the writer started without video
         var timing = CMSampleTimingInfo(duration: CMTime(value: duration, timescale: 90_000),
                                         presentationTimeStamp: CMTime(value: frame.pts, timescale: 90_000),
@@ -451,8 +464,15 @@ final class TSRemuxer {
         return descriptor(0x03, [0x00, 0x00, 0x00] + decoderConfig + sl)
     }
 
-    private func enqueueAudio(_ frame: Data, pts: Int64) throws {
+    private func enqueueAudio(_ frame: Data, pts incoming: Int64) throws {
         guard let format = audioFormat, let block = Self.blockBuffer(frame) else { return }
+        // A frame that overlaps the previous one (segment joins) is dropped, not reordered.
+        if let last = lastQueuedAudioPTS, incoming <= last {
+            Self.debug?("audio overlap dropped at \(incoming)")
+            return
+        }
+        lastQueuedAudioPTS = incoming
+        let pts = incoming
         if started && audioInput == nil { return } // the writer started without audio
         var packet = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(frame.count))
         var sample: CMSampleBuffer?

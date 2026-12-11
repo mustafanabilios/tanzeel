@@ -108,6 +108,39 @@ await run("Apple advanced · TS + packed audio", master: "https://devstreaming-c
 await run("Apple advanced · HEVC fMP4", master: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8", segments: 2)
 await run("JW Player oceans · AES-128 TS", master: "https://playertest.longtailvideo.com/adaptive/oceans_aes/oceans_aes.m3u8", segments: 3)
 
+// Isolate the remux of the advanced TS video track (before any composition / export).
+do {
+    print("\n== Raw TS remux · Apple advanced video only")
+    let info = try await HLSInspector.inspect(url: URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8")!, headers: [:])
+    let variant = info.variants.filter { !$0.isAudioOnly }.last!
+    var track = try await HLSPlanner.plan(mediaPlaylist: variant.url, headers: [:], role: .video)
+    track.segments = Array(track.segments.prefix(2))
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try await download([track], work: work)
+    let joined = work.appendingPathComponent("v.ts")
+    FileManager.default.createFile(atPath: joined.path, contents: nil)
+    let h = try FileHandle(forWritingTo: joined)
+    for i in track.segments.indices { try h.write(contentsOf: try Data(contentsOf: StreamAssembler.segmentURL(work: work, track: 0, index: i))) }
+    try h.close()
+    let out = work.appendingPathComponent("v.mp4")
+    try TSRemuxer.remux(ts: joined, to: out)
+    let asset = AVURLAsset(url: out)
+    if let t = try await asset.loadTracks(withMediaType: .video).first, let fd = try await t.load(.formatDescriptions).first {
+        let ext = CMFormatDescriptionGetExtensions(fd) as? [String: Any] ?? [:]
+        let atoms = ext["SampleDescriptionExtensionAtoms"] as? [String: Any] ?? [:]
+        print("    avcC bytes: \((atoms["avcC"] as? Data).map { $0.prefix(16).map { String(format: "%02x", $0) }.joined() } ?? "-")")
+        let r = try AVAssetReader(asset: asset); let o = AVAssetReaderTrackOutput(track: t, outputSettings: nil); r.add(o); r.startReading()
+        var n = 0; while n < 3, let sb = o.copyNextSampleBuffer() {
+            n += 1
+            var len = 0; var ptr: UnsafeMutablePointer<CChar>?
+            if let bb = CMSampleBufferGetDataBuffer(sb) { CMBlockBufferGetDataPointer(bb, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &len, dataPointerOut: &ptr) }
+            let head = ptr.map { p in (0..<min(12, len)).map { String(format: "%02x", UInt8(bitPattern: p[$0])) }.joined() } ?? "-"
+            print("    sample \(n): size=\(len) head=\(head)")
+        }
+    }
+    check(try await decoded(out, .video) >= 10, "raw remuxed video decodes")
+} catch { check(false, "raw remux \(error)") }
+
 // DASH through the same assembler.
 print("\n== DASH (Shaka Angel One) through StreamAssembler")
 do {
