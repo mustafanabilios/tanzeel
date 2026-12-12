@@ -70,6 +70,10 @@ final class DownloadManager {
     @ObservationIgnored private var pieceTasks: [UUID: [Int: URLSessionDownloadTask]] = [:]
     @ObservationIgnored private var resumedTasks: Set<Int> = []
     @ObservationIgnored private var unreliableResume: Set<UUID> = []
+    /// Odd answers to piece requests since the last piece arrived (finished pieces are never dropped for them).
+    @ObservationIgnored private var rangeTrouble: [UUID: Int] = [:]
+    /// Classic transfers whose first response was already checked for range support.
+    @ObservationIgnored private var rangeChecked: Set<UUID> = []
     @ObservationIgnored private var probing: Set<UUID> = []
     @ObservationIgnored private var probedIDs: Set<UUID> = []
     @ObservationIgnored private var merging: Set<UUID> = []
@@ -585,6 +589,7 @@ final class DownloadManager {
         let id = tag.id
         guard let index = index(of: id), isCurrent(id, taskIdentifier) else { return }
         guard items[index].state.isActive else { return }
+        if upgradeToPiecesIfPossible(id, index: index, written: written, expected: expected) { return }
         items[index].state = .downloading
         items[index].bytesWritten = max(0, written)
         if expected > 0 { items[index].totalBytes = expected }
@@ -601,9 +606,10 @@ final class DownloadManager {
             return
         }
         let id = tag.id
+        // Removed, or switched to pieces: its partial data has no use.
+        if removing.remove(id) != nil { return }
         if let data = info.resumeData { DownloadStore.saveResumeData(data, for: id) }
 
-        if removing.remove(id) != nil { return }
         guard let index = index(of: id) else { return }
 
         // A stale task (e.g. an old one cancelled during relaunch) — keep its resume data only.
@@ -637,6 +643,7 @@ final class DownloadManager {
             return
         }
 
+        DiagnosticsLog.add("single \(id.uuidString.prefix(8)) ended: code=\(info.code?.rawValue ?? 0) cancelled=\(info.isCancelled) resume=\(info.resumeData != nil || DownloadStore.hasResumeData(for: id)) at=\(items[index].bytesWritten)")
         if info.isCancelled {
             // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
             startTask(for: id)
@@ -747,10 +754,8 @@ final class DownloadManager {
             if resumedTasks.remove(taskIdentifier) != nil || status == 206 {
                 unreliableResume.insert(id)
                 startPieces(id)
-            } else if canStepDown(index) {
-                stepDownPieces(id, reason: status ?? 0)
             } else {
-                rangeRejected(id)
+                pieceGotWrongAnswer(id, pieceIndex: pieceIndex, status: status)
             }
             return
         }
@@ -801,13 +806,8 @@ final class DownloadManager {
                 }
             }
             try? fm.removeItem(at: incoming)
-            // Other pieces already arrived as ranges: the server is pushing back on parallel
-            // connections (often with an error page), it does support ranges.
-            if canStepDown(index) {
-                stepDownPieces(id, reason: 200)
-            } else {
-                rangeRejected(id)
-            }
+            // The server answered a range request with the whole file or an error page.
+            pieceGotWrongAnswer(id, pieceIndex: pieceIndex, status: 200)
             return
         }
 
@@ -824,6 +824,7 @@ final class DownloadManager {
                 pieces[position].done = true
                 items[index].pieces = pieces
                 items[index].retryCount = 0
+                rangeTrouble[id] = nil
                 pieceFailures[id]?[pieceIndex] = nil
                 pieceProgress[id]?[pieceIndex] = nil
                 recomputePieceBytes(at: index)
@@ -839,11 +840,8 @@ final class DownloadManager {
             pieceProgress[id]?[pieceIndex] = nil
             if wasResumed || arrival.contentRange != nil {
                 unreliableResume.insert(id) // a ranged reply with wrong bytes: refetch this piece cleanly
-            } else if canStepDown(index) {
-                stepDownPieces(id, reason: arrival.statusCode)
-                return
             } else {
-                rangeRejected(id)
+                pieceGotWrongAnswer(id, pieceIndex: pieceIndex, status: arrival.statusCode)
                 return
             }
             items[index].retryCount += 1
@@ -864,6 +862,7 @@ final class DownloadManager {
         }
         pieceProgress[id]?[pieceIndex] = nil
         guard items[index].state.isActive else { return }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): HTTP \(statusCode) on piece \(pieceIndex) lane=\(Self.lane(for: items[index].connectionLimit)) done=\(items[index].pieces?.filter(\.done).count ?? 0)")
 
         // Many servers answer extra parallel connections with 403 / 429 / 503: use fewer
         // connections before concluding anything. Finished pieces are always kept.
@@ -878,8 +877,13 @@ final class DownloadManager {
         case 401, 403, 404, 410:
             expire(id, statusCode: statusCode)
         case 416:
-            // The file on the server changed size — start over with a fresh plan.
-            restartFromScratch(id)
+            if items[index].pieces?.contains(where: \.done) == true {
+                // Usually a stale resume offset or a CDN node that disagrees: ask again cleanly.
+                // Finished pieces stay; only a link refresh can tell if the file really changed.
+                pieceGotWrongAnswer(id, pieceIndex: pieceIndex, status: 416)
+            } else {
+                restartFromScratch(id)
+            }
         case 408, 425, 429, 500...599:
             schedulePieceRetry(id, piece: pieceIndex, message: Self.httpMessage(statusCode), limit: 30)
         default:
@@ -1111,7 +1115,14 @@ final class DownloadManager {
         items[index].note = tr("جارٍ فحص الرابط وتجهيز الاتصالات…", "Checking the link and preparing connections…")
         let request = makeRequest(for: items[index])
         Task { @MainActor in
-            let probe = await RangeProbe.run(request)
+            // A weak connection can time the check out; without it the file would go to a
+            // single connection that can't resume. Ask again before settling for that.
+            var probe = await RangeProbe.run(request)
+            for wait in [2.0, 5.0] where probe == nil {
+                try? await Task.sleep(for: .seconds(wait))
+                guard self.probing.contains(id) else { return }
+                probe = await RangeProbe.run(request)
+            }
             self.applyProbe(id, probe: probe)
         }
     }
@@ -1148,6 +1159,9 @@ final class DownloadManager {
                 items[index].validator = probe.validator
             }
         }
+        DiagnosticsLog.add("probe \(id.uuidString.prefix(8)): " + (probe.map {
+            "status=\($0.statusCode) ranges=\($0.acceptsRanges) total=\($0.totalBytes) validator=\($0.validator != nil)"
+        } ?? "no answer") + " → " + (items[index].pieces.map { "\($0.count) pieces" } ?? "one connection"))
         // Set aside for its turn while the link was being checked: start when the queue says so.
         if items[index].isQueued {
             didChange(forceActivity: false)
@@ -1379,13 +1393,14 @@ final class DownloadManager {
             }
             items[index].pieces = pieces
         } else {
+            // Joining failed (storage, a file being moved…): the parts are fine — keep them
+            // and try the join again; Resume tries again after that.
             items[index].retryCount += 1
+            DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): join failed (\(error)) try \(items[index].retryCount)")
             if items[index].retryCount > 3 {
                 fail(id, message: error.localizedDescription)
                 return
             }
-            DownloadPaths.deletePieces(for: id)
-            items[index].pieces = PiecePlanner.plan(total: items[index].totalBytes, connections: AppSettings.connectionsPerServer)
         }
         recomputePieceBytes(at: index)
         items[index].state = .waiting
@@ -1393,9 +1408,82 @@ final class DownloadManager {
         didChange(forceActivity: true)
     }
 
+    /// A piece request got something other than its bytes (the whole file, an error page, 416).
+    /// Finished pieces are never thrown away for this — earlier pieces already proved the server
+    /// serves ranges for this file:
+    /// 1. stop sending If-Range (CDN nodes often disagree on ETag/Last-Modified, and a server
+    ///    that can't match it answers with the whole file); the size still guards the file;
+    /// 2. use fewer connections (full → 2 → 1);
+    /// 3. on one connection, keep trying the piece; after a dozen odd answers in a row, ask for a
+    ///    fresh link — and continue from every finished piece once it comes.
+    /// Only a file with no finished piece at all falls back to one classic connection.
+    private func pieceGotWrongAnswer(_ id: UUID, pieceIndex: Int, status: Int?) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        let short = id.uuidString.prefix(8)
+        let finished = items[index].pieces?.filter(\.done).count ?? 0
+        DiagnosticsLog.add("pieces \(short): odd answer \(status ?? 0) on piece \(pieceIndex), finished=\(finished) lane=\(Self.lane(for: items[index].connectionLimit)) validator=\(items[index].validator != nil)")
+
+        if items[index].validator != nil {
+            items[index].validator = nil
+            // Resume blobs repeat the old If-Range: start the open pieces cleanly.
+            DownloadPaths.deletePieceResumeData(for: id)
+            unreliableResume.insert(id)
+            scheduleSave()
+            startPieces(id)
+            return
+        }
+        if canStepDown(index) {
+            stepDownPieces(id, reason: status ?? 0)
+            return
+        }
+        guard finished > 0 else {
+            rangeRejected(id)
+            return
+        }
+        let trouble = rangeTrouble[id, default: 0] + 1
+        rangeTrouble[id] = trouble
+        if trouble > 12 {
+            rangeTrouble[id] = nil
+            expire(id, statusCode: status ?? 0)
+            return
+        }
+        schedulePieceRetry(id, piece: pieceIndex,
+                           message: tr("الخادم ردّ بشكل غريب — نعيد المحاولة، والأجزاء المكتملة محفوظة",
+                                       "The server answered oddly — trying again; finished parts are kept"))
+    }
+
+    /// A single-connection transfer whose response turns out to serve byte ranges (the check
+    /// before starting timed out, or got a different answer): switch to small pieces right away,
+    /// so a dropped connection no longer means starting the whole file over.
+    private func upgradeToPiecesIfPossible(_ id: UUID, index: Int, written: Int64, expected: Int64) -> Bool {
+        guard !rangeChecked.contains(id) else { return false }
+        guard let task = tasks[id], let http = task.response as? HTTPURLResponse else { return false }
+        rangeChecked.insert(id)
+        let ranges = (http.value(forHTTPHeaderField: "Accept-Ranges") ?? "").lowercased().contains("bytes")
+        guard ranges, http.statusCode == 200, expected > 16 << 20, written < 8 << 20,
+              items[index].rangesUnreliable != true, items[index].pieces == nil else { return false }
+        DiagnosticsLog.add("single \(id.uuidString.prefix(8)): server serves ranges → switching to pieces (total \(expected))")
+        removing.insert(id)
+        task.cancel()
+        tasks[id] = nil
+        DownloadStore.deleteResumeData(for: id)
+        items[index].totalBytes = expected
+        items[index].bytesWritten = 0
+        let probe = RangeProbe.analyse(http)
+        items[index].validator = probe.validator
+        items[index].pieces = PiecePlanner.plan(total: expected,
+                                                connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer)
+        scheduleSave()
+        startPieces(id)
+        didChange(forceActivity: false)
+        return true
+    }
+
     /// The server doesn't really serve ranges — fall back to one classic connection.
     private func rangeRejected(_ id: UUID) {
         guard let index = index(of: id) else { return }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): ranges rejected → one connection")
+        items[index].rangesUnreliable = true
         cancelPieceTasks(id, keepResumeData: false)
         DownloadPaths.deletePieces(for: id)
         items[index].pieces = nil
@@ -1432,6 +1520,7 @@ final class DownloadManager {
         guard let index = index(of: id) else { return }
         guard !steppingDown.contains(id) else { return }
         let next = Self.lane(for: items[index].connectionLimit) == 0 ? 2 : 1
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): fewer connections (reason \(reason)) → lane \(next)")
         pieceProgress[id] = nil
         items[index].connectionLimit = next
         items[index].retryCount = 0
@@ -1460,6 +1549,7 @@ final class DownloadManager {
 
     private func restartFromScratch(_ id: UUID) {
         guard let index = index(of: id) else { return }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): restart from scratch (file changed on server)")
         cancelPieceTasks(id, keepResumeData: false)
         DownloadPaths.deletePieces(for: id)
         items[index].pieces = nil
@@ -1473,6 +1563,7 @@ final class DownloadManager {
 
     private func expire(_ id: UUID, statusCode: Int) {
         guard let index = index(of: id) else { return }
+        DiagnosticsLog.add("transfer \(id.uuidString.prefix(8)): link expired (\(statusCode)), kept \(items[index].bytesWritten) bytes")
         cancelPieceTasks(id, keepResumeData: true)
         items[index].state = .failed
         items[index].linkExpired = true

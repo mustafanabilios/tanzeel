@@ -390,5 +390,6 @@
 "Files at once": "File sekaligus",
 "One by one": "Satu per satu",
 "All together": "Semua bersamaan",
-"%@ together": "%@ bersamaan"
+"%@ together": "%@ bersamaan",
+"The server answered oddly — trying again; finished parts are kept": "Server merespons dengan aneh — mencoba lagi; bagian yang selesai tetap tersimpan"
 }

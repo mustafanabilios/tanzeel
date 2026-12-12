@@ -392,5 +392,6 @@
 "Files at once": "Archivos a la vez",
 "One by one": "Uno a uno",
 "All together": "Todos juntos",
-"%@ together": "%@ juntos"
+"%@ together": "%@ juntos",
+"The server answered oddly — trying again; finished parts are kept": "El servidor respondió de forma extraña: reintentando; las partes terminadas se conservan"
 }

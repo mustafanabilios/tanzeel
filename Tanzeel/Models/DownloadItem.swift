@@ -45,6 +45,9 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     var linkExpired: Bool?
     /// The server accepted only this many parallel connections (nil = no limit seen).
     var connectionLimit: Int?
+    /// The server advertised byte ranges but didn't really serve them for this file: stay on
+    /// one classic connection (no more switching to pieces).
+    var rangesUnreliable: Bool?
     /// Short live status ("Preparing connections…", "Merging…", "Converting to MP4…").
     var note: String?
 

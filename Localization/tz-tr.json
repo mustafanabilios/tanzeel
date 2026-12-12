@@ -394,5 +394,6 @@
 "Files at once": "Aynı anda dosya",
 "One by one": "Tek tek",
 "All together": "Hepsi birlikte",
-"%@ together": "%@ birlikte"
+"%@ together": "%@ birlikte",
+"The server answered oddly — trying again; finished parts are kept": "Sunucu beklenmedik yanıt verdi — yeniden deneniyor; biten parçalar korunuyor"
 }

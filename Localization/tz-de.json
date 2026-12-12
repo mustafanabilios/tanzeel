@@ -388,5 +388,6 @@
 "Files at once": "Dateien gleichzeitig",
 "One by one": "Nacheinander",
 "All together": "Alle zusammen",
-"%@ together": "%@ zusammen"
+"%@ together": "%@ zusammen",
+"The server answered oddly — trying again; finished parts are kept": "Der Server hat seltsam geantwortet – neuer Versuch; fertige Teile bleiben erhalten"
 }
