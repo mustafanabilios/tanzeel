@@ -368,5 +368,13 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "“%@” buraya kadar saklandı — devam etmek için Tanzeel'i açıp bağlantıyı yenileyin.",
 "Different video": "Farklı video",
 "This link is for a different video": "Bu bağlantı başka bir videoya ait",
-"Couldn't refresh": "Yenilenemedi"
+"Couldn't refresh": "Yenilenemedi",
+"Share diagnostics log": "Tanılama kaydını paylaş",
+"A technical record of what transfers and merges did — no links or file contents. Share it with the developer when something goes wrong.": "Aktarımların ve birleştirmelerin teknik kaydı — bağlantı veya dosya içeriği yok. Bir sorun olduğunda geliştiriciyle paylaşın.",
+"Merging continues when you open Tanzeel": "Birleştirme Tanzeel'i açtığınızda devam eder",
+"One last step": "Son bir adım",
+"Open Tanzeel to finish merging “%@” — all parts are saved.": "“%@” birleştirmesini bitirmek için Tanzeel'i açın — tüm parçalar kayıtlı.",
+"Merging": "Birleştiriliyor",
+"Tanzeel continues in the background": "Tanzeel arka planda devam ediyor",
+"Open the app to see progress": "İlerlemeyi görmek için uygulamayı açın"
 }

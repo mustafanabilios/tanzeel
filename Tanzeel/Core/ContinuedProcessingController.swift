@@ -46,8 +46,9 @@ final class ContinuedProcessingController {
         do {
             try BGTaskScheduler.shared.submit(request)
             pendingIdentifier = identifier
+            DiagnosticsLog.add("continued task submitted")
         } catch {
-            print("Continued processing submit failed:", error)
+            DiagnosticsLog.add("continued task submit failed: \(error)")
         }
     }
 
@@ -61,10 +62,18 @@ final class ContinuedProcessingController {
 
         // Never report going backwards: iOS reads a shrinking or stuck progress as a task that
         // stopped working and ends it early.
-        let units = min(999, Int64((snapshot.fraction * 1000).rounded()))
+        var units = min(999, Int64((snapshot.fraction * 1000).rounded()))
+        if let merge = snapshot.mergeFraction {
+            // Transfers are done and the merge is running: let iOS see that work moving forward.
+            units = max(units, 980 + Int64((merge * 19).rounded()))
+        }
+        units = min(999, units)
         if units > task.progress.completedUnitCount { task.progress.completedUnitCount = units }
 
         var parts = [TanzeelFormat.percent(snapshot.fraction)]
+        if let merge = snapshot.mergeFraction {
+            parts = [tr("دمج", "Merging") + " " + TanzeelFormat.percent(merge)]
+        }
         if snapshot.speed > 0 { parts.append(TanzeelFormat.speed(snapshot.speed)) }
         if let eta = snapshot.eta { parts.append(TanzeelFormat.remaining(eta)) }
         let subtitle = parts.joined(separator: " • ")
@@ -95,12 +104,17 @@ final class ContinuedProcessingController {
         task = continued
         lastSubtitle = ""
         continued.progress.totalUnitCount = 1000
+        DiagnosticsLog.add("continued task started")
         continued.expirationHandler = {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    // iOS needs the resources back. Downloads keep running in the
-                    // background URLSession; only the live UI updates pause.
-                    ContinuedProcessingController.shared.finish(success: false)
+                    // iOS needs the resources back. Transfers keep running in the background
+                    // URLSession, so nothing failed: say that, instead of iOS's "Task failed".
+                    let controller = ContinuedProcessingController.shared
+                    DiagnosticsLog.add("continued task expired at \(controller.task?.progress.completedUnitCount ?? -1)/1000")
+                    controller.task?.updateTitle(tr("يكمل Tanzeel في الخلفية", "Tanzeel continues in the background"),
+                                                 subtitle: tr("افتح التطبيق لرؤية التقدّم", "Open the app to see progress"))
+                    controller.finish(success: true)
                 }
             }
         }
@@ -109,6 +123,7 @@ final class ContinuedProcessingController {
 
     private func finish(success: Bool) {
         guard let task else { return }
+        DiagnosticsLog.add("continued task finished success=\(success)")
         self.task = nil
         lastSubtitle = ""
         task.progress.completedUnitCount = task.progress.totalUnitCount

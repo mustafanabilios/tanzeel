@@ -366,5 +366,13 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "“%@” está guardado até aqui — abra o Tanzeel e atualize o link para continuar.",
 "Different video": "Outro vídeo",
 "This link is for a different video": "Este link é de outro vídeo",
-"Couldn't refresh": "Não foi possível atualizar"
+"Couldn't refresh": "Não foi possível atualizar",
+"Share diagnostics log": "Compartilhar registro de diagnóstico",
+"A technical record of what transfers and merges did — no links or file contents. Share it with the developer when something goes wrong.": "Um registro técnico do que as transferências e junções fizeram — sem links nem conteúdo de arquivos. Compartilhe com o desenvolvedor quando algo der errado.",
+"Merging continues when you open Tanzeel": "A junção continua quando você abrir o Tanzeel",
+"One last step": "Um último passo",
+"Open Tanzeel to finish merging “%@” — all parts are saved.": "Abra o Tanzeel para terminar de juntar “%@” — todas as partes estão salvas.",
+"Merging": "Juntando",
+"Tanzeel continues in the background": "O Tanzeel continua em segundo plano",
+"Open the app to see progress": "Abra o app para ver o progresso"
 }

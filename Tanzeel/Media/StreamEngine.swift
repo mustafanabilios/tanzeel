@@ -59,6 +59,8 @@ final class StreamEngine: NSObject {
     /// The link stopped working (403 / 410…): the item should ask for a fresh link.
     var onExpired: ((UUID, String) -> Void)?
     var onNote: ((UUID, String?) -> Void)?
+    /// Merge progress (0…1) while segments are being put together; nil when not merging.
+    var onMerge: ((UUID, Double?) -> Void)?
 
     static let lanes = [0, 2, 1]
     static func identifier(lane: Int) -> String {
@@ -73,6 +75,11 @@ final class StreamEngine: NSObject {
     private var assembling: Set<UUID> = []
     /// Assemblies iOS cut short in the background; resumed when the app is opened.
     private var interruptedAssembly: Set<UUID> = []
+    /// The running merge for each job, so a pause (or a stuck merge) can stop it.
+    private var assemblyTasks: [UUID: Task<Void, Never>] = [:]
+    /// When each running merge last moved forward.
+    private var assemblyBeat: [UUID: Date] = [:]
+    private var assemblyRestarts: [UUID: Int] = [:]
     private var paused: Set<UUID> = []
     private var recentFailures: [UUID: [TimeInterval]] = [:]
     private var segmentFailures: [UUID: [String: Int]] = [:]
@@ -159,7 +166,50 @@ final class StreamEngine: NSObject {
     func pause(id: UUID) {
         paused.insert(id)
         cancelTasks(id)
+        if let merge = assemblyTasks[id] {
+            DiagnosticsLog.add("merge \(id.uuidString.prefix(8)) stopped by pause")
+            merge.cancel()
+        }
     }
+
+    /// Makes sure a job is moving: merges a fully transferred job that nobody is merging, or
+    /// queues its missing segments. Returns false when the engine doesn't know the job.
+    @discardableResult
+    func ensureRunning(id: UUID) -> Bool {
+        guard let job = jobs[id] else { return false }
+        if paused.contains(id) || planning.contains(id) || assembling.contains(id) { return true }
+        if job.tracks != nil {
+            recoverFilesOnDisk(id)
+            if let current = jobs[id], current.finishedSegments >= current.totalSegments {
+                // Leftover tasks for segments already on disk must not keep the merge waiting.
+                if let leftovers = running.removeValue(forKey: id), !leftovers.isEmpty {
+                    DiagnosticsLog.add("job \(id.uuidString.prefix(8)) complete; dropping \(leftovers.count) leftover tasks")
+                    leftovers.values.forEach { $0.cancel() }
+                }
+                assemble(id)
+                return true
+            }
+        }
+        if running[id]?.isEmpty ?? true { run(id) }
+        return true
+    }
+
+    /// Called every few seconds while the app is open: a merge that stopped moving for a few
+    /// minutes is stopped and started again from its last finished step (twice at most).
+    func checkMerges() {
+        for (id, beat) in assemblyBeat where Date().timeIntervalSince(beat) > 180 {
+            guard let merge = assemblyTasks[id] else { continue }
+            let restarts = assemblyRestarts[id, default: 0]
+            DiagnosticsLog.add("merge \(id.uuidString.prefix(8)) no progress for 180s (restart \(restarts))")
+            assemblyBeat[id] = Date()
+            if restarts < 2 {
+                assemblyRestarts[id] = restarts + 1
+                restartAfterCancel.insert(id)
+            }
+            merge.cancel()
+        }
+    }
+    private var restartAfterCancel: Set<UUID> = []
 
     func cancel(id: UUID) {
         paused.remove(id)
@@ -566,25 +616,39 @@ final class StreamEngine: NSObject {
         guard let job = jobs[id], let tracks = job.tracks, !assembling.contains(id) else { return }
         assembling.insert(id)
         interruptedAssembly.remove(id)
+        let short = String(id.uuidString.prefix(8))
         let label = job.audioOnly ? tr("جارٍ التحويل إلى M4A…", "Converting to M4A…")
                                   : tr("جارٍ دمج الصوت والصورة…", "Merging video and audio…")
-        onStatus?(id, label)
+        onStatus?(id, label + " 0%")
+        onMerge?(id, 0)
+        assemblyBeat[id] = Date()
         let work = Self.workFolder(for: id)
         let output = DownloadPaths.stagedURL(for: id)
         let audioOnly = job.audioOnly
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: work.path)) ?? []
+        let steps = files.filter { $0.contains("-joined") || $0.contains("-remux") || $0.contains(".export") }
+        DiagnosticsLog.add("merge \(short) start: tracks=\(tracks.count) [\(tracks.map { "\($0.role)/\($0.container)/\($0.segments.count)" }.joined(separator: ","))] files=\(files.count) steps=\(steps) app=\(UIApplication.shared.applicationState.rawValue)")
         let background = BackgroundTaskBox()
-        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.streamAssemble") { background.end() }
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.streamAssemble") {
+            DiagnosticsLog.add("merge \(short) background time ran out")
+            background.end()
+        }
         let shown = AssemblyProgress()
         let progress: @Sendable (Double) -> Void = { fraction in
             guard let percent = shown.next(fraction) else { return }
+            if percent % 10 == 0 { DiagnosticsLog.add("merge \(short) \(percent)%") }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard StreamEngine.shared.assembling.contains(id) else { return }
-                    StreamEngine.shared.onStatus?(id, label + " \(percent)%")
+                    let engine = StreamEngine.shared
+                    guard engine.assembling.contains(id) else { return }
+                    engine.assemblyBeat[id] = Date()
+                    engine.onStatus?(id, label + " \(percent)%")
+                    engine.onMerge?(id, Double(percent) / 100)
                 }
             }
         }
-        Task.detached(priority: .userInitiated) {
+        let started = Date()
+        assemblyTasks[id] = Task.detached(priority: .userInitiated) {
             let result: Result<Void, Error>
             do {
                 try await StreamAssembler.assemble(tracks: tracks, work: work, audioOnly: audioOnly, output: output,
@@ -596,17 +660,28 @@ final class StreamEngine: NSObject {
             await MainActor.run {
                 let engine = StreamEngine.shared
                 engine.assembling.remove(id)
+                engine.assemblyTasks[id] = nil
+                engine.assemblyBeat[id] = nil
                 background.end()
                 engine.onStatus?(id, nil)
+                engine.onMerge?(id, nil)
+                let seconds = Int(Date().timeIntervalSince(started))
                 switch result {
                 case .success:
+                    DiagnosticsLog.add("merge \(short) done in \(seconds)s via \(StreamAssembler.lastMuxPath)")
+                    engine.assemblyRestarts[id] = nil
                     try? FileManager.default.removeItem(at: work)
                     engine.jobs[id] = nil
                     engine.save()
                     engine.onProgress?(id, 1)
                     engine.onFinished?(id)
                 case .failure(let error):
-                    if case StreamAssembler.AssemblyError.missingSegment(let track, _) = error {
+                    DiagnosticsLog.add("merge \(short) ended after \(seconds)s: \(error) app=\(UIApplication.shared.applicationState.rawValue)")
+                    if engine.restartAfterCancel.remove(id) != nil {
+                        engine.assemble(id)
+                    } else if engine.paused.contains(id) {
+                        engine.onStatus?(id, nil)
+                    } else if case StreamAssembler.AssemblyError.missingSegment(let track, _) = error {
                         // A segment vanished: mark what's missing in that track and fetch it again.
                         if var job = engine.jobs[id], job.done.indices.contains(track) {
                             job.done[track] = job.done[track].map { _ in false }
@@ -617,11 +692,12 @@ final class StreamEngine: NSObject {
                         }
                         engine.recoverFilesOnDisk(id)
                         engine.run(id)
-                    } else if UIApplication.shared.applicationState != .active {
+                    } else if UIApplication.shared.applicationState != .active || error is CancellationError {
                         // iOS stopped the work in the background. Every finished step is kept on
                         // disk; carry on from there as soon as the app is open again.
                         engine.interruptedAssembly.insert(id)
                         engine.onStatus?(id, tr("سيكمل الدمج عند فتح التطبيق", "Merging continues when you open Tanzeel"))
+                        NotificationService.shared.notifyMergeWaiting(fileName: job.title)
                     } else {
                         engine.onFailed?(id, Self.message(for: error))
                     }

@@ -30,6 +30,14 @@ final class NotificationService {
              id: "refresh-" + fileName)
     }
 
+    /// iOS paused a merge in the background: everything is kept; opening the app finishes it.
+    func notifyMergeWaiting(fileName: String) {
+        post(title: tr("بقيت خطوة أخيرة", "One last step"),
+             body: tr("افتح Tanzeel ليكمل دمج «\(fileName)» — كل الأجزاء محفوظة.",
+                      "Open Tanzeel to finish merging “\(fileName)” — all parts are saved."),
+             id: "merge-" + fileName)
+    }
+
     func notifyBatchFinished(completed: Int, failed: Int) {
         let body = failed > 0
             ? tr("اكتمل \(completed) — فشل \(failed). افتح التطبيق لإعادة المحاولة.", "\(completed) done — \(failed) failed. Open the app to retry.")

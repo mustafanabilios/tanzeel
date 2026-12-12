@@ -113,6 +113,7 @@ final class TSRemuxer {
             if chunk.isEmpty { break }
             read += Int64(chunk.count)
             progress?(Double(read) / size)
+            if Task.isCancelled { throw CancellationError() }
             buffer.append(chunk)
             var offset = 0
             let bytes = [UInt8](buffer)

@@ -139,6 +139,8 @@ struct DownloadSnapshot: Equatable {
     var speed: Double = 0
     var currentName = ""
     var lastFinishedName = ""
+    /// Progress of a stream being merged (0…1), nil when nothing is merging.
+    var mergeFraction: Double?
 
     var fraction: Double {
         guard expectedBytes > 0 else { return 0 }

@@ -364,5 +364,13 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "“%@” tersimpan sejauh ini — buka Tanzeel dan perbarui tautannya untuk melanjutkan.",
 "Different video": "Video berbeda",
 "This link is for a different video": "Tautan ini untuk video lain",
-"Couldn't refresh": "Tidak dapat memperbarui"
+"Couldn't refresh": "Tidak dapat memperbarui",
+"Share diagnostics log": "Bagikan log diagnostik",
+"A technical record of what transfers and merges did — no links or file contents. Share it with the developer when something goes wrong.": "Catatan teknis proses transfer dan penggabungan — tanpa tautan atau isi file. Bagikan ke pengembang jika ada masalah.",
+"Merging continues when you open Tanzeel": "Penggabungan berlanjut saat Tanzeel dibuka",
+"One last step": "Satu langkah terakhir",
+"Open Tanzeel to finish merging “%@” — all parts are saved.": "Buka Tanzeel untuk menyelesaikan penggabungan “%@” — semua bagian tersimpan.",
+"Merging": "Menggabungkan",
+"Tanzeel continues in the background": "Tanzeel berlanjut di latar belakang",
+"Open the app to see progress": "Buka aplikasi untuk melihat progres"
 }

@@ -160,7 +160,10 @@ enum StreamAssembler {
             }
             try autoreleasepool { try handle.write(contentsOf: data) }
             try? fm.removeItem(at: url)
-            if i % 20 == 0 { progress(Double(i + 1) / Double(max(1, track.segments.count))) }
+            if i % 20 == 0 {
+                try Task.checkCancellation()
+                progress(Double(i + 1) / Double(max(1, track.segments.count)))
+            }
         }
         return out
     }
@@ -385,8 +388,14 @@ private final class PassthroughMux: @unchecked Sendable {
         writer.startSession(atSourceTime: lift)
 
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            try await withTaskCancellationHandler {
+              try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 lock.lock()
+                if let early = failure {
+                    lock.unlock()
+                    continuation.resume(throwing: early)
+                    return
+                }
                 self.continuation = continuation
                 let inputs = feeds.map(\.input)
                 lock.unlock()
@@ -396,6 +405,9 @@ private final class PassthroughMux: @unchecked Sendable {
                         self.pump(index, writer: writer, progress: progress)
                     }
                 }
+              }
+            } onCancel: {
+                self.stop(CancellationError())
             }
         } catch {
             writer.cancelWriting()
@@ -420,10 +432,11 @@ private final class PassthroughMux: @unchecked Sendable {
             let next = feed.pending ?? feed.output.copyNextSampleBuffer()
             feed.pending = nil
             guard let sample = next else {
-                if feed.reader.status == .failed {
-                    finish(index, feed: feed, error: feed.reader.error ?? TSRemuxError.writer("read"))
-                } else {
+                // Only a reader that read to the end means the track is complete.
+                if feed.reader.status == .completed {
                     finish(index, feed: feed, error: nil)
+                } else {
+                    finish(index, feed: feed, error: feed.reader.error ?? CancellationError())
                 }
                 return
             }
@@ -445,6 +458,18 @@ private final class PassthroughMux: @unchecked Sendable {
         lock.lock()
         feeds[index].pending = feed.pending
         lock.unlock()
+    }
+
+    /// Stops every reader; the pumps then end with `error`.
+    private func stop(_ error: Error) {
+        lock.lock()
+        if failure == nil { failure = error }
+        let readers = feeds.map(\.reader)
+        let resume = continuation
+        continuation = nil
+        lock.unlock()
+        readers.forEach { $0.cancelReading() }
+        resume?.resume(throwing: error)
     }
 
     private func finish(_ index: Int, feed: Feed, error: Error?) {

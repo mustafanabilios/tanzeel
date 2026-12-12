@@ -92,6 +92,8 @@ final class DownloadManager {
     /// hold them back; they are queued again, normally, as soon as the app is open.
     @ObservationIgnored private var heldBack: [UUID: Set<Int>] = [:]
     @ObservationIgnored private var didReconcile = false
+    @ObservationIgnored private var mergeProgress: [UUID: Double] = [:]
+    @ObservationIgnored private var tickCount = 0
 
     private init() {
         #if DEBUG
@@ -141,6 +143,12 @@ final class DownloadManager {
         engine.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
         engine.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
         engine.onNote = { id, note in DownloadManager.shared.handleStreamNote(id: id, note: note) }
+        engine.onMerge = { id, fraction in
+            let manager = DownloadManager.shared
+            manager.mergeProgress[id] = fraction
+            manager.recomputeSnapshot()
+            ContinuedProcessingController.shared.update(with: manager.snapshot)
+        }
         engine.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
         engine.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
         engine.onExpired = { id, message in DownloadManager.shared.handleStreamExpired(id: id, message: message) }
@@ -500,6 +508,7 @@ final class DownloadManager {
             return
         }
         #endif
+        DiagnosticsLog.add("app active: active=\(items.filter { $0.state.isActive }.count) reconciled=\(didReconcile)")
         drainInbox()
         HLSDownloader.shared.appDidBecomeActive()
         StreamEngine.shared.appDidBecomeActive()
@@ -515,6 +524,7 @@ final class DownloadManager {
         #if DEBUG
         if DemoDirector.isActive { return }
         #endif
+        DiagnosticsLog.add("app background: active=\(items.filter { $0.state.isActive }.count) merging=\(mergeProgress.count)")
         saveNow()
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: true)
@@ -1644,7 +1654,13 @@ final class DownloadManager {
         for item in items where item.state.isActive && !item.isQueued {
             let id = item.id
             if item.isStream {
-                if !StreamRouter.hasTask(id: id) { startStream(id) }
+                // The segment engine checks its own job (a finished transfer nobody is merging,
+                // leftover tasks); the older engines restart when they hold no task.
+                if StreamEngine.shared.ensureRunning(id: id) {
+                    if let i = index(of: id), items[i].state == .waiting { items[i].state = .downloading }
+                } else if !StreamRouter.hasTask(id: id) {
+                    startStream(id)
+                }
             } else if let pieces = item.pieces {
                 if pieces.allSatisfy(\.done) {
                     mergeIfComplete(id)
@@ -1733,6 +1749,8 @@ final class DownloadManager {
             if item.state.isActive { s.speed += speeds[item.id] ?? 0 }
         }
         s.currentName = downloadingName ?? waitingName ?? s.lastFinishedName
+        let merging = mergeProgress.filter { id, _ in items.contains { $0.id == id && $0.state.isActive } }.values
+        s.mergeFraction = merging.isEmpty ? nil : merging.min()
         if snapshot != s { snapshot = s }
     }
 
@@ -1754,6 +1772,10 @@ final class DownloadManager {
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: false)
         ContinuedProcessingController.shared.update(with: snapshot)
+        tickCount += 1
+        if tickCount % 10 == 0, UIApplication.shared.applicationState == .active {
+            StreamEngine.shared.checkMerges()
+        }
 
         if !hasActive {
             ticker?.invalidate()

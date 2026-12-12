@@ -21,6 +21,7 @@ struct SettingsView: View {
     private var connectionCap: Int { pro.isPro ? ProAccess.proConnections : ProAccess.freeConnections }
 
     @State private var usedSpace: Int64 = 0
+    @State private var diagnosticsURL: URL?
     @State private var activitiesAllowed = true
 
     var body: some View {
@@ -153,6 +154,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    if let diagnosticsURL {
+                        ShareLink(item: diagnosticsURL) {
+                            Label(tr("مشاركة سجل التشخيص", "Share diagnostics log"), systemImage: "stethoscope")
+                        }
+                    }
+                } footer: {
+                    Text(tr("سجل تقني لما جرى أثناء النقل والدمج، بدون روابط أو محتوى ملفات. شاركه مع المطوّر عند حدوث مشكلة.",
+                            "A technical record of what transfers and merges did — no links or file contents. Share it with the developer when something goes wrong."))
+                }
+                Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("نصائح", "Tips"))
                             .font(.headline)
@@ -178,6 +189,7 @@ struct SettingsView: View {
                 PaywallView(reason: reason) { paywall = nil }
             }
             .task {
+                diagnosticsURL = DiagnosticsLog.exportCopy()
                 usedSpace = DownloadStore.usedSpace()
                 activitiesAllowed = ActivityAuthorizationInfo().areActivitiesEnabled
             }
