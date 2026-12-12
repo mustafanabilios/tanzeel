@@ -4,8 +4,6 @@ import Foundation
 /// Tanzeel never catches or downloads media from these hosts.
 enum MediaPolicy {
     static let blockedDomains: [String] = [
-        "youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com",
-        "vimeo.com", "vimeocdn.com",
         "spotify.com", "scdn.co",
         "music.apple.com",
         "netflix.com", "nflxvideo.net",
