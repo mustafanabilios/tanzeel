@@ -6,14 +6,12 @@ enum MediaPolicy {
     static let blockedDomains: [String] = [
         "youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com",
         "vimeo.com", "vimeocdn.com",
-        "soundcloud.com", "sndcdn.com",
         "spotify.com", "scdn.co",
         "music.apple.com",
         "netflix.com", "nflxvideo.net",
         "primevideo.com", "disneyplus.com", "hulu.com",
         "tiktok.com", "tiktokcdn.com",
         "instagram.com", "cdninstagram.com",
-        "facebook.com", "fbcdn.net"
     ]
 
     static func isBlocked(_ url: URL?) -> Bool {
