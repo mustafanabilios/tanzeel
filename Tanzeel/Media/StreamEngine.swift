@@ -34,8 +34,16 @@ private struct StreamJob: Codable {
     var strikes: Int = 0
 
     var totalSegments: Int { (tracks ?? []).reduce(0) { $0 + $1.segments.count + ($1.initSegment == nil ? 0 : 1) } }
+    /// Counts an init segment only for tracks that have one — `initDone` is also `true` for
+    /// tracks without one, and counting those made a job look complete with its last segment(s)
+    /// still missing: the merge then started, found the gap, and started again, forever.
     var finishedSegments: Int {
-        done.reduce(0) { $0 + $1.filter { $0 }.count } + initDone.filter { $0 }.count
+        var count = done.reduce(0) { $0 + $1.filter { $0 }.count }
+        for (t, track) in (tracks ?? []).enumerated()
+        where track.initSegment != nil && initDone.indices.contains(t) && initDone[t] {
+            count += 1
+        }
+        return count
     }
 }
 
@@ -691,7 +699,11 @@ final class StreamEngine: NSObject {
                             engine.jobs[id] = job
                         }
                         engine.recoverFilesOnDisk(id)
-                        engine.run(id)
+                        // Fetch what's missing — never go straight back into a merge from here.
+                        let missing = (engine.jobs[id]?.totalSegments ?? 0) - (engine.jobs[id]?.finishedSegments ?? 0)
+                        DiagnosticsLog.add("merge \(short) missing segment(s): \(missing) to fetch again")
+                        engine.enqueue(id)
+                        engine.report(id, force: true)
                     } else if UIApplication.shared.applicationState != .active || error is CancellationError {
                         // iOS stopped the work in the background. Every finished step is kept on
                         // disk; carry on from there as soon as the app is open again.
