@@ -13,6 +13,9 @@ enum AppSettings {
         static let autoSort = "settings.autoSort"
         static let successfulTransfers = "state.successfulTransfers"
         static let firstSuccessShown = "state.firstSuccessShown"
+        /// How many files transfer at the same time: 1 = one by one, 0 = all together.
+        static let filesAtOnce = "settings.filesAtOnce"
+        static let transferFirst = "state.transferFirstID"
     }
 
     static func registerDefaults() {
@@ -27,6 +30,9 @@ enum AppSettings {
     }
 
     static var allowsCellular: Bool { UserDefaults.standard.bool(forKey: Keys.allowsCellular) }
+
+    /// 1 = one file at a time, 2…5 = that many together, 0 = all together.
+    static var filesAtOnce: Int { max(0, UserDefaults.standard.integer(forKey: Keys.filesAtOnce)) }
 
     /// Parallel connections per server — the "acceleration" level of the piece engine.
     static var connectionsPerServer: Int {

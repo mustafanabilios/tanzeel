@@ -8,6 +8,10 @@ struct DownloadRow: View {
     var connections: Int = 0
     /// Free tier: tap on the "Pro" speed hint.
     var onUpgrade: (() -> Void)? = nil
+    /// Place among the files waiting their turn (1 = next).
+    var queuePosition: Int? = nil
+    /// This file goes first and has the connection to itself.
+    var isFirst: Bool = false
     var onPrimaryAction: () -> Void
 
     private var tint: Color {
@@ -81,6 +85,15 @@ struct DownloadRow: View {
     /// ⚡︎×8 while several connections are pulling, quality label for videos.
     @ViewBuilder
     private var badges: some View {
+        if isFirst, item.state.isActive {
+            Image(systemName: "arrow.up.to.line")
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(.cyan)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .glassEffect(.regular.tint(.cyan.opacity(0.2)), in: .capsule)
+                .accessibilityLabel(tr("أولاً", "First"))
+        }
         if item.state == .downloading, connections > 1 {
             Label("×\(connections)", systemImage: "bolt.fill")
                 .labelStyle(.titleAndIcon)
@@ -136,7 +149,9 @@ struct DownloadRow: View {
             return parts.joined(separator: " • ")
         case .waiting:
             if item.isQueued {
-                return tr("في الدور — Pro يشغّل كل الملفات بنفس الوقت", "In line — Pro runs every file at once")
+                let place = queuePosition.map { tr(" · رقم \($0)", " · #\($0)") } ?? ""
+                let kept = item.bytesWritten > 0 ? " • " + sizeText : ""
+                return tr("في الدور", "In line") + place + kept
             }
             if let note = item.note { return note }
             if let message = item.errorMessage { return message }

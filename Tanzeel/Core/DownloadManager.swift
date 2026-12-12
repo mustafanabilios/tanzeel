@@ -75,6 +75,12 @@ final class DownloadManager {
     @ObservationIgnored private var merging: Set<UUID> = []
     @ObservationIgnored private var meters: [UUID: SpeedMeter] = [:]
     @ObservationIgnored private var pausing: Set<UUID> = []
+    /// Classic transfers set aside for the queue (their cancellation must not mark them paused).
+    @ObservationIgnored private var yielding: Set<UUID> = []
+    /// The file that goes first and has the connection to itself; the rest wait until it's done.
+    var transferFirstID: UUID? = UUID(uuidString: UserDefaults.standard.string(forKey: AppSettings.Keys.transferFirst) ?? "") {
+        didSet { UserDefaults.standard.set(transferFirstID?.uuidString, forKey: AppSettings.Keys.transferFirst) }
+    }
     @ObservationIgnored private var removing: Set<UUID> = []
     @ObservationIgnored private var saveWork: DispatchWorkItem?
     @ObservationIgnored private var ticker: Timer?
@@ -319,7 +325,7 @@ final class DownloadManager {
         didChange(forceActivity: true)
     }
 
-    func resume(_ id: UUID) {
+    func resume(_ id: UUID, keepPlace: Bool = false) {
         guard let index = index(of: id) else { return }
         let state = items[index].state
         guard state == .paused || state == .failed || state == .waiting else { return }
@@ -330,6 +336,8 @@ final class DownloadManager {
             AppSettings.batchStartedAt = Date()
         }
         items[index].state = .waiting
+        // A resumed file joins the back of the queue (Transfer first puts it in front).
+        if !keepPlace { items[index].rank = Date().timeIntervalSinceReferenceDate }
         if canStartAnother(excluding: id) {
             items[index].queued = nil
             startTransfer(id)
@@ -350,7 +358,9 @@ final class DownloadManager {
     }
 
     func resumeAll() {
-        for item in items where item.state == .paused || item.state == .failed { resume(item.id) }
+        // Keep their order in the queue.
+        let stopped = items.filter { $0.state == .paused || $0.state == .failed }.sorted { $0.queueRank < $1.queueRank }
+        for item in stopped { resume(item.id, keepPlace: true) }
     }
 
     func remove(_ id: UUID, deleteFile: Bool) {
@@ -602,6 +612,11 @@ final class DownloadManager {
         speeds[id] = nil
         meters[id] = nil
 
+        if yielding.remove(id) != nil {
+            // Set aside for its turn in the queue; it stays waiting.
+            didChange(forceActivity: false)
+            return
+        }
         if pausing.remove(id) != nil {
             items[index].state = .paused
             didChange(forceActivity: true)
@@ -1132,6 +1147,11 @@ final class DownloadManager {
                                                         connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer)
                 items[index].validator = probe.validator
             }
+        }
+        // Set aside for its turn while the link was being checked: start when the queue says so.
+        if items[index].isQueued {
+            didChange(forceActivity: false)
+            return
         }
         startTransfer(id)
         didChange(forceActivity: true)
@@ -1851,21 +1871,170 @@ struct FirstSuccessInfo: Identifiable, Equatable {
 }
 
 extension DownloadManager {
-    /// Free tier: at most `freeSimultaneousFiles` transfers run at once; Pro: no limit.
-    func canStartAnother(excluding id: UUID) -> Bool {
-        if ProAccess.isPro { return true }
-        let running = items.filter { $0.id != id && $0.state.isActive && !$0.isQueued }.count
-        return running < ProAccess.freeSimultaneousFiles
+    // MARK: Transfer queue
+
+    /// How many files may transfer at once right now.
+    var slotLimit: Int {
+        if hasTransferFirst { return 1 }
+        let chosen = AppSettings.filesAtOnce
+        let limit = chosen <= 0 ? Int.max : chosen
+        return ProAccess.isPro ? limit : min(limit, ProAccess.freeSimultaneousFiles)
     }
 
-    /// Starts queued files (oldest first) while there's a free slot.
+    private var hasTransferFirst: Bool {
+        guard let first = transferFirstID else { return false }
+        return items.contains { $0.id == first && $0.state.isActive }
+    }
+
+    /// A merge is processor work, not network: it neither takes a slot nor gets set aside.
+    private func isMerging(_ id: UUID) -> Bool { merging.contains(id) || mergeProgress[id] != nil }
+
+    /// Files that are transferring or waiting their turn, in queue order.
+    var transferOrder: [DownloadItem] {
+        items.filter { $0.state.isActive && !$0.isScheduled }.sorted(by: queueSort)
+    }
+
+    /// Everything not finished, in queue order — what the queue screen shows and reorders.
+    var queueList: [DownloadItem] {
+        items.filter { $0.state != .completed && !$0.isScheduled }.sorted(by: queueSort)
+    }
+
+    private func queueSort(_ a: DownloadItem, _ b: DownloadItem) -> Bool {
+        if a.id == transferFirstID { return true }
+        if b.id == transferFirstID { return false }
+        return a.queueRank < b.queueRank
+    }
+
+    /// Position among the files waiting their turn (1 = next).
+    func queuePosition(of id: UUID) -> Int? {
+        let waiting = transferOrder.filter(\.isQueued)
+        return waiting.firstIndex { $0.id == id }.map { $0 + 1 }
+    }
+
+    func canStartAnother(excluding id: UUID) -> Bool {
+        if hasTransferFirst && transferFirstID != id { return false }
+        let running = items.filter {
+            $0.id != id && $0.state.isActive && !$0.isQueued && !$0.isScheduled && !isMerging($0.id)
+        }.count
+        return running < slotLimit
+    }
+
+    /// The queue's single decision point: the first files in queue order transfer (as many as
+    /// the limit allows); any other running file is set aside, keeping its progress, until its
+    /// turn comes. Runs after every change (added, finished, failed, paused, reordered…).
     func pumpQueue() {
-        let waiting = items.filter { $0.isQueued && $0.state.isActive }.sorted { $0.createdAt < $1.createdAt }
-        for item in waiting {
-            guard canStartAnother(excluding: item.id), let i = index(of: item.id) else { break }
-            items[i].queued = nil
-            startTransfer(item.id)
+        if let first = transferFirstID, !(items.first { $0.id == first }?.state.isActive ?? false) {
+            transferFirstID = nil
         }
+        let limit = slotLimit
+        var used = 0
+        for item in transferOrder {
+            if isMerging(item.id) { continue }
+            guard let i = index(of: item.id) else { continue }
+            if used < limit {
+                used += 1
+                if items[i].isQueued {
+                    items[i].queued = nil
+                    startTransfer(item.id)
+                }
+            } else if !items[i].isQueued {
+                // Almost done: let it finish rather than throw away the last stretch.
+                if !hasTransferFirst && item.hasKnownSize && item.fraction >= 0.95 {
+                    used += 1
+                    continue
+                }
+                yieldSlot(item.id)
+            }
+        }
+    }
+
+    /// Sets a running file aside for its turn: tasks stop, finished parts and resume data stay.
+    private func yieldSlot(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        items[i].queued = true
+        items[i].state = .waiting
+        items[i].note = nil
+        speeds[id] = nil
+        meters[id] = nil
+        if items[i].isStream {
+            StreamRouter.pause(id: id)
+        } else if items[i].pieces != nil {
+            cancelPieceTasks(id, keepResumeData: true)
+        } else if let task = tasks[id] {
+            yielding.insert(id)
+            task.cancel(byProducingResumeData: { data in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        if let data { DownloadStore.saveResumeData(data, for: id) }
+                    }
+                }
+            })
+        }
+        DiagnosticsLog.add("queue: \(id.uuidString.prefix(8)) waits its turn")
+    }
+
+    /// Puts a file at the front with the connection to itself; the others wait until it's done.
+    func transferFirst(_ id: UUID) {
+        guard let i = index(of: id), items[i].state != .completed else { return }
+        if !items[i].state.isActive { resume(id) }
+        guard let j = index(of: id) else { return }
+        items[j].rank = (items.map(\.queueRank).min() ?? 0) - 1
+        if items[j].isQueued || !items[j].state.isActive {
+            items[j].state = .waiting
+            items[j].queued = true
+        }
+        transferFirstID = id
+        DiagnosticsLog.add("queue: \(id.uuidString.prefix(8)) goes first")
+        didChange(forceActivity: true)
+    }
+
+    /// Back to the normal queue: the others resume next to it.
+    func endTransferFirst() {
+        transferFirstID = nil
+        didChange(forceActivity: true)
+    }
+
+    /// Reorders the queue screen's list (`queueList` positions).
+    func moveInQueue(from source: IndexSet, to destination: Int) {
+        var list = queueList
+        guard let from = source.first, list.indices.contains(from) else { return }
+        let movedID = list[from].id
+        list.move(fromOffsets: source, toOffset: destination)
+        guard let moved = list.firstIndex(where: { $0.id == movedID }) else { return }
+        reRank(list, at: moved)
+    }
+
+    /// Moves a file one place up (-1) or down (+1) in the queue.
+    func moveInQueue(_ id: UUID, by step: Int) {
+        var list = queueList
+        guard let from = list.firstIndex(where: { $0.id == id }) else { return }
+        let to = min(max(0, from + step), list.count - 1)
+        guard to != from else { return }
+        list.swapAt(from, to)
+        reRank(list, at: to)
+    }
+
+    private func reRank(_ list: [DownloadItem], at position: Int) {
+        let id = list[position].id
+        // The first spot belongs to Transfer first while it's on.
+        if hasTransferFirst, transferFirstID != id, position == 0 { return }
+        if transferFirstID == id, position != 0 { transferFirstID = nil }
+        let before = position > 0 ? list[position - 1].queueRank : nil
+        let after = position + 1 < list.count ? list[position + 1].queueRank : nil
+        let rank: Double
+        switch (before, after) {
+        case let (b?, a?): rank = (b + a) / 2
+        case let (b?, nil): rank = b + 1
+        case let (nil, a?): rank = a - 1
+        default: rank = 0
+        }
+        if let i = index(of: id) { items[i].rank = rank }
+        didChange(forceActivity: false)
+    }
+
+    /// The setting changed: apply the new limit right away.
+    func queueSettingsChanged() {
+        didChange(forceActivity: true)
     }
 
     func proStatusChanged() {

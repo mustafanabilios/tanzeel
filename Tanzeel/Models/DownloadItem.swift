@@ -56,8 +56,10 @@ struct DownloadItem: Identifiable, Codable, Equatable {
 
     // MARK: Pro / free-tier scheduling
 
-    /// Waiting for a free slot (free tier runs a limited number of files at once).
+    /// Waiting for its turn in the transfer queue.
     var queued: Bool?
+    /// Place in the transfer queue (lower goes first). Older items use their creation time.
+    var rank: Double?
     /// Pro: the transfer begins at this time (background session `earliestBeginDate`).
     var scheduledAt: Date?
     /// Pro: only over Wi-Fi.
@@ -67,6 +69,7 @@ struct DownloadItem: Identifiable, Codable, Equatable {
 
     var isStream: Bool { stream != nil }
     var isQueued: Bool { queued == true }
+    var queueRank: Double { rank ?? createdAt.timeIntervalSinceReferenceDate }
     var isScheduled: Bool { (scheduledAt ?? .distantPast) > Date() }
     var isSegmented: Bool { (pieces?.count ?? 0) > 1 }
     var needsNewLink: Bool { linkExpired == true }

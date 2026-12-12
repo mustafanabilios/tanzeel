@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var refreshing: DownloadItem?
     @State private var filter: Filter = .all
     @State private var paywall: PaywallReason?
+    @State private var showQueue = false
     @State private var showingPrivate = false
     private var pro: ProStore { ProStore.shared }
     private var vault: PrivateVault { PrivateVault.shared }
@@ -64,6 +65,9 @@ struct ContentView: View {
                     .presentationDetents([.medium, .large])
             }
             .quickLookPreview($previewURL)
+            .sheet(isPresented: $showQueue) {
+                TransferQueueView()
+            }
             .fullScreenCover(item: $paywall) { reason in
                 PaywallView(reason: reason) { paywall = nil }
             }
@@ -160,6 +164,8 @@ struct ContentView: View {
                         pieceFractions: item.state == .completed ? [] : manager.pieceFractions(for: item),
                         connections: manager.activeConnections(for: item.id),
                         onUpgrade: { paywall = .speed },
+                        queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,
+                        isFirst: manager.transferFirstID == item.id,
                         onPrimaryAction: { primaryAction(for: item) }
                     )
                     .contentShape(Rectangle())
@@ -244,6 +250,11 @@ struct ContentView: View {
                 }
                 Divider()
                 Button {
+                    showQueue = true
+                } label: {
+                    Label(tr("ترتيب النقل", "Transfer order"), systemImage: "list.number")
+                }
+                Button {
                     manager.resumeAll()
                 } label: {
                     Label(tr("استئناف الكل", "Resume all"), systemImage: "play.fill")
@@ -324,6 +335,22 @@ struct ContentView: View {
             Button { manager.pause(item.id) } label: { Label(tr("إيقاف مؤقت", "Pause"), systemImage: "pause.fill") }
         } else {
             Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
+        }
+        if item.state != .completed {
+            if manager.transferFirstID == item.id && item.state.isActive {
+                Button { manager.endTransferFirst() } label: {
+                    Label(tr("رجّعه للترتيب العادي", "Back to normal order"), systemImage: "arrow.uturn.down")
+                }
+            } else {
+                Button {
+                    if pro.isPro { manager.transferFirst(item.id) } else { paywall = .queue }
+                } label: {
+                    Label(tr("انقله أولاً", "Transfer first"), systemImage: "arrow.up.to.line")
+                }
+            }
+            Button { showQueue = true } label: {
+                Label(tr("ترتيب النقل…", "Transfer order…"), systemImage: "list.number")
+            }
         }
         if item.state == .completed, item.isPrivate != true, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
             Button {

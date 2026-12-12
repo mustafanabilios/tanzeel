@@ -69,6 +69,7 @@ struct SettingsView: View {
                         }
                     }
                     .animation(.smooth, value: maxConnections)
+                    FilesAtOnceControl(paywall: $paywall)
                 } header: {
                     Text(tr("الشبكة والتسريع", "Network & acceleration"))
                 } footer: {

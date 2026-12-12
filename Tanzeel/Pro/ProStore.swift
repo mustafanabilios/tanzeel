@@ -223,7 +223,7 @@ final class ProStore {
 
 /// Why the paywall opened — sets its headline.
 enum PaywallReason: String, Identifiable {
-    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess
+    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess, queue
     var id: String { rawValue }
 
     var headline: String {
@@ -235,6 +235,7 @@ enum PaywallReason: String, Identifiable {
         case .vault: return tr("مجلد خاص بـ Face ID", "A private folder with Face ID")
         case .autoSort: return tr("ملفاتك مرتبة لحالها", "Files that sort themselves")
         case .refreshLink: return tr("الرابط انتهى؟ كمّل من مكانك", "Link expired? Keep going")
+        case .queue: return tr("ملفاتك بالترتيب اللي بدك", "Your files, in your order")
         case .onboarding, .settings: return tr("Tanzeel Pro", "Tanzeel Pro")
         }
     }
