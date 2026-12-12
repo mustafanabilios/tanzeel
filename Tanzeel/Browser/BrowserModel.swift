@@ -77,6 +77,16 @@ final class BrowserModel {
         configuration.userContentController = contentController
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
+        // Behave like Safari, so sites serve their normal player: Safari's user-agent ending
+        // (some sites give embedded browsers a cut-down or broken player), muted autoplay
+        // allowed (players that start muted stayed black), full screen, AirPlay and PiP.
+        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "26"
+        configuration.applicationNameForUserAgent = "Version/\(major).0 Mobile/15E148 Safari/604.1"
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        configuration.allowsAirPlayForMediaPlayback = true
+        configuration.allowsPictureInPictureMediaPlayback = true
+        configuration.preferences.isElementFullscreenEnabled = true
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
 
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.allowsBackForwardNavigationGestures = true
@@ -370,12 +380,18 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 
         let webSchemes: Set<String> = ["http", "https", "about", "blob", "data", "file", "javascript"]
         if !webSchemes.contains(scheme) {
-            // tel:, mailto:, itms-apps:, tg: … → let iOS open the right app.
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            // A page opened in Tanzeel stays in Tanzeel. Sites jump to their own apps
+            // (youtube://, vnd.youtube:, soundcloud://, intent:…) on their own or from an
+            // "Open app" button — never follow those. Phone, mail, messages and the App Store
+            // open only when the user taps such a link.
+            let userTapped = navigationAction.navigationType == .linkActivated
+            if userTapped && Self.systemSchemes.contains(scheme) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
             return .cancel
         }
 
-        guard LinkCatcher.isWebURL(url) else { return .allow }
+        guard LinkCatcher.isWebURL(url) else { return Self.allowHere }
 
         if navigationAction.shouldPerformDownload {
             model.catchLink(url, referer: webView.url)
@@ -388,8 +404,19 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             model.catchLink(url, referer: webView.url)
             return .cancel
         }
-        return .allow
+        return Self.allowHere
     }
+
+    /// WebKit's "allow without trying app links": the page loads here instead of iOS handing a
+    /// universal link (youtube.com, soundcloud.com…) to an installed app. Other iOS browsers
+    /// load pages the same way.
+    private static let allowHere = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
+
+    /// Links that belong to the system rather than to a site's app.
+    private static let systemSchemes: Set<String> = [
+        "tel", "telprompt", "mailto", "sms", "facetime", "facetime-audio", "maps",
+        "itms-apps", "itms-appss", "itms-services", "app-settings"
+    ]
 
     // After the server answers: catch anything that is really a file.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
