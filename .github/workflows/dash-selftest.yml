@@ -7,7 +7,7 @@ on:
         default: "macos-15"
   push:
     branches: [feature/1.3.1-dash]
-    paths: ['Tanzeel/Media/**', 'tools/dash-selftest/**', '.github/workflows/dash-selftest.yml']
+    paths: ['Tanzeel/Media/**', 'tools/dash-selftest/**', 'tools/youtube-catalog-selftest.swift', '.github/workflows/dash-selftest.yml']
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-15' }}
@@ -26,3 +26,5 @@ jobs:
         run: |
           swiftc -O -o /tmp/dashtest tools/dash-selftest/stub.swift Tanzeel/Media/HLSInspector.swift Tanzeel/Media/DASHManifest.swift Tanzeel/Media/StreamPlan.swift Tanzeel/Media/TSRemuxer.swift Tanzeel/Media/StreamAssembler.swift tools/dash-selftest/main.swift
           /tmp/dashtest
+          swiftc -DTANZEEL_INTERNAL -o /tmp/ytcat Tanzeel/Media/YouTubeCatalog.swift tools/youtube-catalog-selftest.swift
+          /tmp/ytcat

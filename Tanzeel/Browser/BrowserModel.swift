@@ -51,6 +51,8 @@ final class BrowserModel {
     private(set) var foundMedia: [CaughtMedia] = []
     /// HLS video streams playing on the current page (offered with a quality picker).
     private(set) var foundStreams: [CaughtMedia] = []
+    /// The stream promoted to the front: the video actually playing, not a side playlist.
+    var primaryStream: CaughtMedia? { foundStreams.first }
     /// A stream the user tapped "Download video" on — shows the quality sheet.
     var pendingStream: PendingStream?
     private(set) var history: [HistoryEntry] = []
@@ -68,8 +70,9 @@ final class BrowserModel {
         let coordinator = BrowserCoordinator()
 
         let contentController = WKUserContentController()
+        // Document start so fetch/XHR are wrapped before the player asks for its manifest.
         contentController.addUserScript(WKUserScript(source: MediaSniffer.script,
-                                                     injectionTime: .atDocumentEnd,
+                                                     injectionTime: .atDocumentStart,
                                                      forMainFrameOnly: false))
         contentController.add(WeakScriptHandler(coordinator), name: MediaSniffer.handlerName)
 
@@ -255,12 +258,40 @@ final class BrowserModel {
         if let userAgent { headers["User-Agent"] = userAgent }
         if let referer, LinkCatcher.isWebURL(referer) { headers["Referer"] = referer.absoluteString }
 
-        let cookies = await allCookies().filter { LinkCatcher.cookie($0, matches: url) }
+        let all = await allCookies()
+        #if TANZEEL_INTERNAL
+        // YouTube media hosts don't carry the page's session. Send both when this build may capture them.
+        let cookies = Self.cookies(all, for: url, alsoMatching: MediaPolicy.isYouTubeHost(referer) ? referer : nil)
+        if let referer, MediaPolicy.isYouTubeHost(referer), headers["Origin"] == nil,
+           let origin = Self.origin(of: referer) {
+            headers["Origin"] = origin
+        }
+        #else
+        let cookies = all.filter { LinkCatcher.cookie($0, matches: url) }
+        #endif
         if !cookies.isEmpty, let cookieHeader = HTTPCookie.requestHeaderFields(with: cookies)["Cookie"] {
             headers["Cookie"] = cookieHeader
         }
         return headers
     }
+
+    #if TANZEEL_INTERNAL
+    private static func cookies(_ all: [HTTPCookie], for url: URL, alsoMatching extra: URL?) -> [HTTPCookie] {
+        var cookies = all.filter { LinkCatcher.cookie($0, matches: url) }
+        guard let extra else { return cookies }
+        var names = Set(cookies.map(\.name))
+        for cookie in all where LinkCatcher.cookie(cookie, matches: extra) && names.insert(cookie.name).inserted {
+            cookies.append(cookie)
+        }
+        return cookies
+    }
+
+    private static func origin(of url: URL) -> String? {
+        guard let scheme = url.scheme, let host = url.host else { return nil }
+        if let port = url.port { return "\(scheme)://\(host):\(port)" }
+        return "\(scheme)://\(host)"
+    }
+    #endif
 
     private func allCookies() async -> [HTTPCookie] {
         let store = webView.configuration.websiteDataStore.httpCookieStore
@@ -302,12 +333,18 @@ final class BrowserModel {
     }
 
     func receiveMedia(_ body: Any) {
-        guard let dict = body as? [String: Any],
-              let string = dict["url"] as? String,
+        guard let dict = body as? [String: Any] else { return }
+        #if TANZEEL_INTERNAL
+        if (dict["kind"] as? String) == "catalog" {
+            receiveYouTubeCatalog(dict)
+            return
+        }
+        #endif
+        guard let string = dict["url"] as? String,
               let url = URL(string: string) else { return }
         if MediaPolicy.isBlocked(url) || MediaPolicy.isBlocked(lastCommittedURL) { return }
         if StreamInspector.kind(of: url) != nil || (dict["kind"] as? String) == "stream" {
-            guard LinkCatcher.isWebURL(url) else { return }
+            guard LinkCatcher.isWebURL(url) || Self.isStoredManifest(url) else { return }
             let isMain = (dict["main"] as? Bool) ?? false
             if let existing = foundStreams.firstIndex(where: { $0.url == url }) {
                 // The video actually playing on screen goes first.
@@ -327,6 +364,38 @@ final class BrowserModel {
                                 label: dict["label"] as? String ?? "")
         foundMedia.append(media)
     }
+
+    private static func isStoredManifest(_ url: URL) -> Bool {
+        #if TANZEEL_INTERNAL
+        return CapturedManifestStore.isManifest(url)
+        #else
+        return false
+        #endif
+    }
+
+    #if TANZEEL_INTERNAL
+    /// One offer for the video on screen: the master playlist when YouTube provides one,
+    /// otherwise a manifest built from the direct video and audio URLs in the player response.
+    private func receiveYouTubeCatalog(_ dict: [String: Any]) {
+        guard InternalFeature.youtubeCaptureEnabled else { return }
+        let page = (dict["page"] as? String).flatMap(URL.init(string:))
+        guard let page, MediaPolicy.isYouTubeHost(page) else { return }
+        guard let json = dict["json"] as? String, let offer = YouTubeCatalog.parse(json: json) else { return }
+
+        let url: URL
+        switch offer.source {
+        case .hls(let manifest), .dash(let manifest):
+            url = manifest
+        case .manifest(let xml):
+            url = CapturedManifestStore.shared.save(xml)
+        }
+        guard LinkCatcher.isWebURL(url) || CapturedManifestStore.isManifest(url) else { return }
+
+        foundStreams.removeAll { MediaPolicy.isYouTubeHost($0.url) || CapturedManifestStore.isManifest($0.url) }
+        let title = offer.title.isEmpty ? (dict["label"] as? String ?? "") : offer.title
+        foundStreams.insert(CaughtMedia(url: url, kind: "stream", label: title), at: 0)
+    }
+    #endif
 
     // MARK: - Private
 

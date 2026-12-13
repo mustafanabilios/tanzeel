@@ -33,7 +33,7 @@ struct BrowserView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
-                if let stream = browser.foundStreams.last, !addressFocused {
+                if let stream = browser.primaryStream, !addressFocused {
                     VideoCatchPill {
                         browser.prepareStream(stream.url)
                     }
