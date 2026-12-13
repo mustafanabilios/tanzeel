@@ -272,12 +272,16 @@ jobs:
           print("signing patched")
           PY
       - name: Archive
+        env:
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
         run: |
           set -o pipefail
+          case "$REVENUECAT_API_KEY" in appl_*) ;; *) echo "::warning::REVENUECAT_API_KEY is empty or not an appl_ key, so RevenueCat is off in this build" ;; esac
           xcodebuild archive -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Tanzeel.xcarchive" \
             CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=6725Y7P8X6 \
             CODE_SIGN_IDENTITY="Apple Distribution" \
+            REVENUECAT_API_KEY="$REVENUECAT_API_KEY" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tee "$RUNNER_TEMP/archive.log" | tail -60
           test -d "$RUNNER_TEMP/Tanzeel.xcarchive"
       - name: Export IPA
