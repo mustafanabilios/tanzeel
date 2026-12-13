@@ -12,14 +12,32 @@ enum MediaPolicy {
         "instagram.com", "cdninstagram.com",
     ]
 
+    /// YouTube and its media hosts. Personal builds may capture them; App Store builds keep them blocked.
+    static let youtubeDomains: [String] = [
+        "youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com"
+    ]
+
     static func isBlocked(_ url: URL?) -> Bool {
         isBlocked(host: url?.host)
     }
 
+    static func isYouTubeHost(_ url: URL?) -> Bool {
+        isYouTubeHost(host: url?.host)
+    }
+
+    static func isYouTubeHost(host: String?) -> Bool {
+        listed(host, in: youtubeDomains)
+    }
+
     static func isBlocked(host: String?) -> Bool {
+        if isYouTubeHost(host: host) { return !InternalFeature.youtubeCaptureEnabled }
+        return listed(host, in: blockedDomains)
+    }
+
+    private static func listed(_ host: String?, in domains: [String]) -> Bool {
         guard var host = host?.lowercased(), !host.isEmpty else { return false }
         if host.hasSuffix(".") { host.removeLast() }
-        return blockedDomains.contains { domain in
+        return domains.contains { domain in
             host == domain || host.hasSuffix("." + domain)
         }
     }

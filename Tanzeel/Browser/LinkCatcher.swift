@@ -86,17 +86,27 @@ enum LinkCatcher {
 
 /// JavaScript injected into every page: finds video/audio sources and file links,
 /// including media that starts playing later, and reports them to the app.
+///
+/// Installed at document start. File-extension playlists are not the only shape a
+/// player uses — many manifests are extension-less — so fetch/XHR are wrapped and
+/// matched on the URL and the response type as well as `.m3u8` / `.mpd`.
 enum MediaSniffer {
     static let handlerName = "tanzeelMedia"
 
-    static let script = #"""
+    static var script: String { core + youtubeAddon }
+
+    private static let core = #"""
     (function () {
       if (window.__tanzeelSniffer) { return; }
       window.__tanzeelSniffer = true;
       var fileRe = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|flv|3gp|mp3|m4a|aac|wav|flac|ogg|opus|zip|rar|7z|tar|gz|iso|dmg|apk|ipa|exe|msi|epub|pdf|srt|ass|torrent)(\?|#|$)/i;
-      var streamRe = /\.(m3u8|mpd)(\?|#|$)/i;
+      // Extension-less masters: YouTube's manifest host, and CDNs that hide the suffix.
+      var manifestRe = /\.(m3u8|m3u|mpd)(\?|#|$)|\/api\/manifest\/hls|\/api\/manifest\/dash|\/hls_playlist|\/hls_variant|format=m3u8|format=mpd|mpegurl|dash\+xml/i;
       var seen = {};
       function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return null; } }
+      function isMasterURL(u) {
+        return /\/hls_variant|\/api\/manifest\/dash|\.mpd(\?|#|$)|dash\+xml/i.test(u || '');
+      }
       function push(u, kind, label, main) {
         u = abs(u);
         if (!u || !/^https?:/i.test(u)) { return; }
@@ -108,13 +118,20 @@ enum MediaSniffer {
           }
           return;
         }
-        if (streamRe.test(u)) { kind = 'stream'; }
+        if (manifestRe.test(u)) { kind = 'stream'; }
         seen[u] = main ? 'main' : true;
         try {
           window.webkit.messageHandlers.tanzeelMedia.postMessage({
             url: u, kind: kind, label: String(label || '').trim().slice(0, 120), page: location.href, main: !!main
           });
         } catch (e) {}
+      }
+      function noteResponse(url, ct) {
+        var type = ct || '';
+        var typedDash = /dash\+xml|application\/mpd/i.test(type);
+        var typedHLS = /mpegurl/i.test(type);
+        if (!url || !(manifestRe.test(url) || typedDash || typedHLS)) { return; }
+        push(url, 'stream', document.title, isMasterURL(url) || typedDash);
       }
       function scan() {
         var media = document.querySelectorAll('video, audio');
@@ -135,14 +152,17 @@ enum MediaSniffer {
           }
         }
       }
-      // The manifest requested most recently before a real video starts playing is the main one.
+      // Prefer a master playlist over the single-quality playlist requested after it.
       function latestManifest() {
         try {
-          var entries = performance.getEntriesByType('resource'), best = null;
+          var entries = performance.getEntriesByType('resource'), best = null, master = null;
           for (var i = 0; i < entries.length; i++) {
-            if (streamRe.test(entries[i].name)) { best = entries[i].name; }
+            var name = entries[i].name;
+            if (!manifestRe.test(name)) { continue; }
+            best = name;
+            if (isMasterURL(name)) { master = name; }
           }
-          return best;
+          return master || best;
         } catch (e) { return null; }
       }
       document.addEventListener('play', function (e) {
@@ -150,7 +170,7 @@ enum MediaSniffer {
         if (!t) { return; }
         var big = (t.videoWidth || t.clientWidth || 0) >= 320 && !(t.loop && t.muted);
         if (t.currentSrc && /^https?:/i.test(t.currentSrc)) {
-          push(t.currentSrc, streamRe.test(t.currentSrc) ? 'stream' : t.tagName.toLowerCase(), document.title, big);
+          push(t.currentSrc, manifestRe.test(t.currentSrc) ? 'stream' : t.tagName.toLowerCase(), document.title, big);
         }
         if (big) {
           setTimeout(function () {
@@ -158,24 +178,270 @@ enum MediaSniffer {
             if (m) { push(m, 'stream', document.title, true); }
           }, 1200);
         }
+        if (window.__tzOnPlay) { try { window.__tzOnPlay(); } catch (e) {} }
       }, true);
       // Players (hls.js, video.js…) fetch the playlist with XHR: watch network entries too.
       function scanStreams() {
         try {
           var entries = performance.getEntriesByType('resource');
           for (var i = 0; i < entries.length; i++) {
-            if (streamRe.test(entries[i].name)) { push(entries[i].name, 'stream', document.title); }
+            var name = entries[i].name;
+            if (manifestRe.test(name)) { push(name, 'stream', document.title, isMasterURL(name)); }
           }
         } catch (e) {}
       }
+      function observeFetch(reqUrl, res) {
+        var url = reqUrl || '';
+        try { if (res && res.url) { url = res.url; } } catch (e) {}
+        var ct = '';
+        try { ct = (res.headers && res.headers.get && res.headers.get('content-type')) || ''; } catch (e) {}
+        noteResponse(url, ct);
+        if (window.__tzNoteResponse) { try { window.__tzNoteResponse(url, ct, res); } catch (e) {} }
+      }
+      function hookFetch() {
+        if (window.__tzFetch || !window.fetch) { return; }
+        window.__tzFetch = true;
+        var orig = window.fetch;
+        window.fetch = function (input, init) {
+          var reqUrl = '';
+          try { reqUrl = (typeof input === 'string') ? input : ((input && input.url) || ''); } catch (e) {}
+          if (window.__tzNoteRequest) { try { window.__tzNoteRequest(reqUrl); } catch (e) {} }
+          return orig.apply(this, arguments).then(function (res) {
+            try { observeFetch(reqUrl, res); } catch (e) {}
+            return res;
+          });
+        };
+      }
+      function hookXHR() {
+        if (window.__tzXHRHook || !window.XMLHttpRequest) { return; }
+        window.__tzXHRHook = true;
+        var open = XMLHttpRequest.prototype.open;
+        var send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          try { this.__tzURL = (typeof url === 'string') ? url : String(url || ''); } catch (e) {}
+          return open.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function () {
+          var xhr = this;
+          xhr.addEventListener('load', function () {
+            try {
+              var url = xhr.responseURL || xhr.__tzURL || '';
+              var ct = '';
+              try { ct = xhr.getResponseHeader('content-type') || ''; } catch (e) {}
+              noteResponse(url, ct);
+              if (window.__tzNoteXHR) { window.__tzNoteXHR(xhr); }
+            } catch (e) {}
+          });
+          return send.apply(this, arguments);
+        };
+      }
+      function boot() {
+        scan();
+        scanStreams();
+        var root = document.documentElement;
+        if (!root || root.__tzObserved) { return; }
+        root.__tzObserved = true;
+        var timer = null;
+        new MutationObserver(function () {
+          if (timer) { return; }
+          timer = setTimeout(function () { timer = null; scan(); }, 900);
+        }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
+      }
+      hookFetch();
+      hookXHR();
       setInterval(scanStreams, 2000);
-      scan();
       scanStreams();
-      var timer = null;
-      new MutationObserver(function () {
-        if (timer) { return; }
-        timer = setTimeout(function () { timer = null; scan(); }, 900);
-      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+      } else {
+        boot();
+      }
     })();
     """#
+
+    #if TANZEEL_INTERNAL
+    /// Reads the player response YouTube fetches when a video starts, and asks a client that
+    /// still returns a master playlist when the web player only has SABR URLs. Compiled out of
+    /// App Store builds.
+    private static let youtubeAddon = #"""
+    (function () {
+      if (window.__tzYouTube) { return; }
+      window.__tzYouTube = true;
+      function host() {
+        var h = (location.hostname || '').toLowerCase();
+        if (h.indexOf('www.') === 0) { h = h.slice(4); }
+        return h;
+      }
+      function onYouTube() {
+        var h = host();
+        return h === 'youtu.be' || h === 'youtube.com' || h === 'youtube-nocookie.com' ||
+          h.slice(-12) === '.youtube.com' || h.slice(-21) === '.youtube-nocookie.com';
+      }
+      function videoId() {
+        try {
+          var u = new URL(location.href);
+          var v = u.searchParams.get('v');
+          if (v) { return v; }
+          var parts = u.pathname.split('/').filter(Boolean);
+          if ((parts[0] === 'shorts' || parts[0] === 'embed' || parts[0] === 'live' || parts[0] === 'v') && parts[1]) { return parts[1]; }
+          if (host() === 'youtu.be' && parts[0]) { return parts[0]; }
+        } catch (e) {}
+        return null;
+      }
+      function countURLs(list) {
+        var n = 0;
+        if (!list) { return 0; }
+        for (var i = 0; i < list.length; i++) { if (list[i] && list[i].url) { n++; } }
+        return n;
+      }
+      function useful(sd) {
+        if (!sd) { return false; }
+        if (sd.hlsManifestUrl || sd.dashManifestUrl) { return true; }
+        return countURLs(sd.formats) + countURLs(sd.adaptiveFormats) > 0;
+      }
+      function fill(sd) {
+        var map = window.__tzPlayback || {};
+        function apply(list) {
+          if (!list) { return; }
+          for (var i = 0; i < list.length; i++) {
+            var itag = list[i] && list[i].itag;
+            if (itag != null && !list[i].url && map[String(itag)]) { list[i].url = map[String(itag)]; }
+          }
+        }
+        apply(sd.formats);
+        apply(sd.adaptiveFormats);
+      }
+      function remember(data, sd) {
+        var details = (data && data.videoDetails) || {};
+        window.__tzLastPlayer = { streamingData: sd, videoDetails: { title: details.title || '', lengthSeconds: details.lengthSeconds || '' } };
+      }
+      function postCatalog(data) {
+        if (!onYouTube() || !data || !data.streamingData) { return; }
+        var sd;
+        try { sd = JSON.parse(JSON.stringify(data.streamingData)); } catch (e) { return; }
+        fill(sd);
+        if (!useful(sd)) {
+          if (!window.__tzLastPlayer) { remember(data, sd); }
+          return;
+        }
+        remember(data, sd);
+        var key = String(sd.hlsManifestUrl || '') + '|' + String(sd.dashManifestUrl || '') + '|' + (countURLs(sd.formats) + countURLs(sd.adaptiveFormats));
+        if (window.__tzCatalogKey === key) { return; }
+        window.__tzCatalogKey = key;
+        var details = data.videoDetails || {};
+        try {
+          window.webkit.messageHandlers.tanzeelMedia.postMessage({
+            kind: 'catalog',
+            page: location.href,
+            label: String(details.title || document.title || '').slice(0, 180),
+            json: JSON.stringify(window.__tzLastPlayer)
+          });
+        } catch (e) {}
+      }
+      function notePlayback(url) {
+        if (!url || !onYouTube()) { return; }
+        try {
+          var u = new URL(url, location.href);
+          if (u.hostname.toLowerCase().indexOf('googlevideo.com') === -1) { return; }
+          if (u.pathname.indexOf('videoplayback') === -1) { return; }
+          if (u.searchParams.get('sabr') === '1' || u.searchParams.get('ump') === '1') { return; }
+          var itag = u.searchParams.get('itag');
+          if (!itag) { return; }
+          window.__tzPlayback = window.__tzPlayback || {};
+          if (window.__tzPlayback[itag] === u.href) { return; }
+          window.__tzPlayback[itag] = u.href;
+          if (window.__tzLastPlayer) { postCatalog(window.__tzLastPlayer); }
+        } catch (e) {}
+      }
+      window.__tzNoteRequest = function (url) { notePlayback(url); };
+      window.__tzNoteResponse = function (url, ct, res) {
+        notePlayback(url);
+        if (!/\/youtubei\/v1\/player/i.test(url || '')) { return; }
+        try { res.clone().json().then(function (j) { postCatalog(j); }).catch(function () {}); } catch (e) {}
+      };
+      window.__tzNoteXHR = function (xhr) {
+        var url = '';
+        try { url = xhr.responseURL || xhr.__tzURL || ''; } catch (e) {}
+        notePlayback(url);
+        if (!/\/youtubei\/v1\/player/i.test(url)) { return; }
+        try {
+          var t = xhr.responseText;
+          if (t && t.charAt(0) === '{') { postCatalog(JSON.parse(t)); }
+        } catch (e) {}
+      };
+      function cfg(name) {
+        try {
+          if (window.ytcfg && window.ytcfg.get) { return window.ytcfg.get(name); }
+          if (window.ytcfg && window.ytcfg.data_) { return window.ytcfg.data_[name]; }
+        } catch (e) {}
+        return null;
+      }
+      function requestClient(id, client) {
+        var key = cfg('INNERTUBE_API_KEY');
+        if (!key || !id) { return Promise.resolve(null); }
+        var ctx = cfg('INNERTUBE_CONTEXT') || {};
+        var base = ctx.client || {};
+        var bodyClient = { clientName: client.clientName, clientVersion: client.clientVersion, hl: base.hl || 'en', gl: base.gl || 'US' };
+        if (client.deviceModel) {
+          bodyClient.deviceMake = client.deviceMake;
+          bodyClient.deviceModel = client.deviceModel;
+          bodyClient.osName = client.osName;
+          bodyClient.osVersion = client.osVersion;
+        }
+        var visitor = cfg('VISITOR_DATA') || base.visitorData;
+        if (visitor) { bodyClient.visitorData = visitor; }
+        var headers = { 'Content-Type': 'application/json' };
+        if (visitor) { headers['X-Goog-Visitor-Id'] = visitor; }
+        return fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false&key=' + encodeURIComponent(key), {
+          method: 'POST', credentials: 'include', headers: headers,
+          body: JSON.stringify({ context: { client: bodyClient }, videoId: id, contentCheckOk: true, racyCheckOk: true })
+        }).then(function (r) { return r.json(); }).catch(function () { return null; });
+      }
+      function hasManifest() {
+        var sd = window.__tzLastPlayer && window.__tzLastPlayer.streamingData;
+        return !!(sd && (sd.hlsManifestUrl || sd.dashManifestUrl));
+      }
+      function harvest() {
+        if (!onYouTube()) { return; }
+        try { if (window.ytInitialPlayerResponse) { postCatalog(window.ytInitialPlayerResponse); } } catch (e) {}
+        try {
+          var raw = window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.raw_player_response;
+          if (raw) { postCatalog(raw); }
+        } catch (e) {}
+        var id = videoId();
+        if (!id || window.__tzAsked === id || hasManifest()) { return; }
+        window.__tzAsked = id;
+        var clients = [
+          { clientName: 'IOS', clientVersion: '20.11.3', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iOS', osVersion: '18.5.0.0' },
+          { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' }
+        ];
+        function next(i) {
+          if (i >= clients.length || hasManifest()) { return; }
+          requestClient(id, clients[i]).then(function (j) {
+            if (j) { postCatalog(j); }
+            if (!hasManifest()) { next(i + 1); }
+          });
+        }
+        next(0);
+      }
+      window.__tzOnPlay = function () { harvest(); };
+      document.addEventListener('yt-navigate-finish', function () {
+        window.__tzAsked = null;
+        window.__tzCatalogKey = null;
+        setTimeout(harvest, 400);
+      });
+      setInterval(function () {
+        if (!onYouTube()) { return; }
+        try { if (window.ytInitialPlayerResponse) { postCatalog(window.ytInitialPlayerResponse); } } catch (e) {}
+      }, 2000);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { setTimeout(harvest, 700); });
+      } else {
+        setTimeout(harvest, 700);
+      }
+    })();
+    """#
+    #else
+    private static let youtubeAddon = ""
+    #endif
 }

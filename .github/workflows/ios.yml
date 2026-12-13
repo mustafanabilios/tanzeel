@@ -23,6 +23,9 @@ on:
       runner:
         description: "macOS runner image (macos-15 = Apple silicon, macos-15-intel when arm64 runners are busy)"
         default: "macos-15"
+      internal:
+        description: "true = personal build with YouTube capture (TANZEEL_INTERNAL). Leave false for App Store."
+        default: "false"
 jobs:
   capture:
     if: ${{ inputs.capture == 'true' }}
@@ -274,11 +277,16 @@ jobs:
       - name: Archive
         run: |
           set -o pipefail
+          EXTRA=()
+          if [ "${{ inputs.internal }}" = "true" ]; then
+            EXTRA+=(SWIFT_ACTIVE_COMPILATION_CONDITIONS=TANZEEL_INTERNAL)
+          fi
           xcodebuild archive -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Tanzeel.xcarchive" \
             CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=6725Y7P8X6 \
             CODE_SIGN_IDENTITY="Apple Distribution" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tee "$RUNNER_TEMP/archive.log" | tail -60
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${EXTRA[@]}" | tee "$RUNNER_TEMP/archive.log" | tail -60
           test -d "$RUNNER_TEMP/Tanzeel.xcarchive"
       - name: Export IPA
         run: |

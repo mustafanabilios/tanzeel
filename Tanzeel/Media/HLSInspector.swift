@@ -100,11 +100,25 @@ struct StreamInfo {
 /// Picks the right reader for a stream link.
 enum StreamInspector {
     static func kind(of url: URL) -> StreamKind? {
+        #if TANZEEL_INTERNAL
+        if CapturedManifestStore.isManifest(url) { return .dash }
+        #endif
         switch url.pathExtension.lowercased() {
         case "m3u8", "m3u": return .hls
         case "mpd": return .dash
-        default: return nil
+        default: break
         }
+        // Players often omit the file extension (YouTube's manifest host, some CDNs).
+        let blob = (url.path + "?" + (url.query ?? "")).lowercased()
+        if blob.contains(".m3u8") || blob.contains("mpegurl") || blob.contains("/hls_playlist")
+            || blob.contains("/hls_variant") || blob.contains("/api/manifest/hls") || blob.contains("format=m3u8") {
+            return .hls
+        }
+        if blob.contains(".mpd") || blob.contains("dash+xml") || blob.contains("/api/manifest/dash")
+            || blob.contains("format=mpd") {
+            return .dash
+        }
+        return nil
     }
 
     static func inspect(url: URL, headers: [String: String]) async throws -> StreamInfo {
@@ -322,6 +336,9 @@ enum HLSInspector {
     // MARK: - Helpers
 
     static func fetch(_ url: URL, headers: [String: String]) async throws -> String {
+        #if TANZEEL_INTERNAL
+        if let cached = CapturedManifestStore.shared.text(for: url) { return cached }
+        #endif
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
