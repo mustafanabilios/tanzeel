@@ -98,6 +98,19 @@ struct YouTubeCatalogSelfTest {
             expect(false, "inspect failed: \(error)")
         }
 
+        let episode1 = "abcdefghijk"
+        let episode2 = "zyxwvutsrqp"
+        var slot = YouTubeSession.slot(for: episode1, replacing: nil)
+        slot = YouTubeSession.accept(videoID: episode1, pageID: episode1, rank: 10_000, slot: slot)!
+        slot = YouTubeSession.slot(for: episode2, replacing: slot)
+        expect(slot.videoID == episode2 && slot.rank == 0, "a new video drops the previous catalog even when it scored higher")
+        expect(YouTubeSession.accept(videoID: episode1, pageID: episode2, rank: 10_000, slot: slot) == nil,
+               "a late response for the previous video is ignored")
+        let shown = YouTubeSession.accept(videoID: episode2, pageID: episode2, rank: 1, slot: slot)
+        expect(shown?.rank == 1, "the new video's own catalog is shown")
+        expect(YouTubeCatalog.parse(json: "{\"videoDetails\":{\"videoId\":\"\(episode2)\",\"title\":\"Episode 2\"},\"streamingData\":{\"hlsManifestUrl\":\"https://manifest.googlevideo.com/api/manifest/hls_variant/id/b\"}}")?.videoID == episode2,
+               "catalog carries its video id")
+
         print("ok")
     }
 }

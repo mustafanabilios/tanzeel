@@ -121,6 +121,54 @@ enum StreamBytes {
         data.map { String(format: "%02x", $0) }.joined(separator: " ")
     }
 
+    struct ADTSFrame {
+        var objectType: Int
+        var frequencyIndex: Int
+        var channels: Int
+        var payload: Data
+    }
+
+    /// AAC frames in an ADTS stream. A false sync whose length runs past the buffer used to
+    /// abort the scan, which dropped the rest of a long audio track.
+    static func scanADTS(_ data: Data) -> (frames: [ADTSFrame], remainder: Data) {
+        let b = [UInt8](data)
+        var frames: [ADTSFrame] = []
+        var i = 0
+        while i + 7 <= b.count {
+            guard b[i] == 0xFF, b[i + 1] & 0xF0 == 0xF0 else { i += 1; continue }
+            let protectionAbsent = b[i + 1] & 0x1 == 1
+            let profile = Int((b[i + 2] >> 6) & 0x3)
+            let frequencyIndex = Int((b[i + 2] >> 2) & 0xF)
+            let channels = Int(((b[i + 2] & 0x1) << 2) | (b[i + 3] >> 6))
+            let frameLength = (Int(b[i + 3] & 0x3) << 11) | (Int(b[i + 4]) << 3) | Int((b[i + 5] & 0xE0) >> 5)
+            let header = protectionAbsent ? 7 : 9
+            guard frameLength > header, frameLength <= 8191, frequencyIndex < 13 else { i += 1; continue }
+            if i + frameLength > b.count {
+                // A real frame can be cut off at the end of the buffer. A header in the middle
+                // of a long buffer that claims to extend past the end is a false sync.
+                if b.count - i >= 8192 { i += 1; continue }
+                break
+            }
+            if i + frameLength < b.count, b[i + frameLength] != 0xFF {
+                i += 1
+                continue
+            }
+            let payload = Data(b[(i + header)..<(i + frameLength)])
+            frames.append(ADTSFrame(objectType: profile + 1, frequencyIndex: frequencyIndex, channels: channels, payload: payload))
+            i += frameLength
+        }
+        return (frames, i < b.count ? Data(b[i...]) : Data())
+    }
+
+    /// Presentation time for the next AAC frame. A step of a second or more backward is a
+    /// clock glitch: dropping every frame until the old time catches up silences the ending.
+    static func audioPTS(proposed: Int64, lastQueued: Int64?) -> Int64? {
+        guard let lastQueued else { return proposed }
+        if proposed > lastQueued { return proposed }
+        if lastQueued - proposed > 90_000 { return lastQueued + 1 }
+        return nil
+    }
+
     /// "bytes=START-END" or a Content-Range "bytes START-END/TOTAL" → start..<end+1.
     static func byteRange(_ header: String?) -> Range<Int>? {
         guard var text = header?.lowercased() else { return nil }

@@ -13,6 +13,8 @@ struct YouTubeOffer: Equatable {
 
     var title: String
     var source: Source
+    /// `videoDetails.videoId` when the player response included one.
+    var videoID: String? = nil
 
     /// Higher is a fuller list. An HLS master already carries every rendition, so it outranks
     /// a manifest built from whatever direct file URLs the web player happened to expose.
@@ -26,6 +28,30 @@ struct YouTubeOffer: Equatable {
             let audios = max(0, xml.components(separatedBy: "contentType=\"audio\"").count - 1)
             return audios > 0 ? 1 : 0
         }
+    }
+}
+
+/// Which catalog may be shown for the video currently on screen.
+/// A higher score only wins against another catalog for the same video id.
+struct YouTubeSlot: Equatable {
+    var videoID: String
+    var rank: Int
+}
+
+enum YouTubeSession {
+    /// Navigating to a different video drops the previous catalog, even if it scored higher.
+    static func slot(for videoID: String, replacing current: YouTubeSlot?) -> YouTubeSlot {
+        if current?.videoID == videoID, let current { return current }
+        return YouTubeSlot(videoID: videoID, rank: 0)
+    }
+
+    /// Nil means "ignore this response": it belongs to another video, or it is not richer
+    /// than the catalog already kept for this video.
+    static func accept(videoID: String?, pageID: String, rank: Int, slot: YouTubeSlot) -> YouTubeSlot? {
+        guard slot.videoID == pageID else { return nil }
+        if let videoID, videoID != pageID { return nil }
+        guard rank > slot.rank else { return nil }
+        return YouTubeSlot(videoID: pageID, rank: rank)
     }
 }
 
@@ -45,12 +71,16 @@ enum YouTubeCatalog {
         let details = root["videoDetails"] as? [String: Any]
         let title = (string(details?["title"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let duration = double(details?["lengthSeconds"])
+        let videoID = string(details?["videoId"])
+        func offer(_ source: YouTubeOffer.Source) -> YouTubeOffer {
+            YouTubeOffer(title: title, source: source, videoID: videoID)
+        }
 
         if let hls = httpsURL(streaming["hlsManifestUrl"]) {
-            return YouTubeOffer(title: title, source: .hls(hls))
+            return offer(.hls(hls))
         }
         if let dash = httpsURL(streaming["dashManifestUrl"]) {
-            return YouTubeOffer(title: title, source: .dash(dash))
+            return offer(.dash(dash))
         }
 
         let adaptive = dictionaries(streaming["adaptiveFormats"]).compactMap { track(from: $0) }
@@ -86,7 +116,7 @@ enum YouTubeCatalog {
         guard let xml = manifestXML(videos: chosenVideos, audios: chosenAudios, duration: duration) else {
             return nil
         }
-        return YouTubeOffer(title: title, source: .manifest(xml))
+        return offer(.manifest(xml))
     }
 
     // MARK: - Tracks

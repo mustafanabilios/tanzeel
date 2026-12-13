@@ -490,28 +490,16 @@ final class TSRemuxer {
     }
 
     private func drainADTS() throws {
-        let b = [UInt8](audioCarry)
-        var i = 0
-        while i + 7 <= b.count {
-            guard b[i] == 0xFF, b[i + 1] & 0xF0 == 0xF0 else { i += 1; continue }
-            let protectionAbsent = b[i + 1] & 0x1 == 1
-            let profile = Int((b[i + 2] >> 6) & 0x3)
-            let frequencyIndex = Int((b[i + 2] >> 2) & 0xF)
-            let channels = Int(((b[i + 2] & 0x1) << 2) | (b[i + 3] >> 6))
-            let frameLength = (Int(b[i + 3] & 0x3) << 11) | (Int(b[i + 4]) << 3) | Int(b[i + 5] >> 5)
-            let header = protectionAbsent ? 7 : 9
-            guard frameLength > header else { i += 1; continue }
-            guard i + frameLength <= b.count else { break }
+        let scan = StreamBytes.scanADTS(audioCarry)
+        for frame in scan.frames {
             if audioFormat == nil {
-                audioFormat = makeAudioFormat(objectType: profile + 1, frequencyIndex: frequencyIndex, channels: channels)
+                audioFormat = makeAudioFormat(objectType: frame.objectType, frequencyIndex: frame.frequencyIndex, channels: frame.channels)
             }
-            let frame = Data(b[(i + header)..<(i + frameLength)])
             let pts = audioNextPTS ?? 0
             audioNextPTS = pts + audioFrameTicks
-            try enqueueAudio(frame, pts: pts)
-            i += frameLength
+            try enqueueAudio(frame.payload, pts: pts)
         }
-        audioCarry = i < b.count ? Data(b[i...]) : Data()
+        audioCarry = scan.remainder
     }
 
     private static let sampleRates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
@@ -562,12 +550,11 @@ final class TSRemuxer {
     private func enqueueAudio(_ frame: Data, pts incoming: Int64) throws {
         guard let format = audioFormat, let block = Self.blockBuffer(frame) else { return }
         // A frame that overlaps the previous one (segment joins) is dropped, not reordered.
-        if let last = lastQueuedAudioPTS, incoming <= last {
+        guard let pts = StreamBytes.audioPTS(proposed: incoming, lastQueued: lastQueuedAudioPTS) else {
             Self.debug?("audio overlap dropped at \(incoming)")
             return
         }
-        lastQueuedAudioPTS = incoming
-        let pts = incoming
+        lastQueuedAudioPTS = pts
         if started && audioInput == nil { return } // the writer started without audio
         var packet = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(frame.count))
         var sample: CMSampleBuffer?
@@ -732,11 +719,11 @@ final class TSRemuxer {
                 let waitingForOther = (videoQueue.isEmpty && videoInput != nil) || (audioQueue.isEmpty && audioInput != nil)
                 if videoQueue.count + audioQueue.count < 600 { return }
                 if waitingForOther {
-                    // That stream stopped altogether (a long gap or an early end): close it so the
-                    // other one can go on — and so the queue can't grow without bound.
-                    if videoQueue.count + audioQueue.count > 20_000 {
-                        if videoQueue.isEmpty, let input = videoInput { input.markAsFinished(); videoInput = nil }
-                        if audioQueue.isEmpty, let input = audioInput { input.markAsFinished(); audioInput = nil }
+                    // A pause in audio used to close that input. Everything after the pause was
+                    // then discarded, so the last stretch of a long video had no sound.
+                    if videoQueue.isEmpty, audioQueue.count > 20_000, let input = videoInput {
+                        input.markAsFinished()
+                        videoInput = nil
                         continue
                     }
                     return

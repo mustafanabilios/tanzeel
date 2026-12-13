@@ -51,8 +51,49 @@ struct StreamBytesSelfTest {
         expect(flat.range(of: Data("aaaabbbb".utf8)) != nil, "sample bytes are in the mdat")
         expect(flat.range(of: Data("avc1".utf8)) != nil, "video sample entry is kept")
 
+        var junk = Data(count: 12_000)
+        junk[0] = 0xFF
+        junk[1] = 0xF1
+        junk[2] = 0x4C
+        junk[3] = 0x83
+        junk[4] = 0xFF
+        junk[5] = 0xE0 // claims a frame longer than the buffer while plenty of bytes remain
+        let real = adtsFrame(payload: Data([0x11, 0x22]))
+        junk.append(real)
+        junk.append(real)
+        let scanned = StreamBytes.scanADTS(junk)
+        expect(scanned.frames.count == 2, "a false sync does not drop the rest of a long audio track, got \(scanned.frames.count)")
+
+        let ticks = Int64(1024 * 90_000 / 44100)
+        let frameCount = 45 * 60 * 44100 / 1024
+        var lastPTS: Int64?
+        for index in 0..<frameCount {
+            let proposed = Int64(index) * ticks
+            guard let pts = StreamBytes.audioPTS(proposed: proposed, lastQueued: lastPTS) else {
+                expect(false, "dropped audio frame \(index) of a 45 minute track")
+                return
+            }
+            lastPTS = pts
+        }
+        expect(lastPTS == Int64(frameCount - 1) * ticks, "45 minutes of AAC timestamps stay continuous")
+        let rewind = (lastPTS ?? 0) - 10 * 60 * 90_000
+        expect(StreamBytes.audioPTS(proposed: rewind, lastQueued: lastPTS) == (lastPTS ?? 0) + 1,
+               "a 10 minute timestamp rewind does not discard the remaining audio")
+
         print("ok")
     }
+}
+
+private func adtsFrame(payload: Data) -> Data {
+    let length = 7 + payload.count
+    var header = Data(count: 7)
+    header[0] = 0xFF
+    header[1] = 0xF1
+    header[2] = 0x4C // 48 kHz, stereo
+    header[3] = 0x80 | UInt8((length >> 11) & 0x3)
+    header[4] = UInt8((length >> 3) & 0xFF)
+    header[5] = UInt8((length & 0x7) << 5)
+    return header + payload
 }
 
 private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

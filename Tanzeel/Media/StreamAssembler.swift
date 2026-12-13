@@ -15,6 +15,7 @@ enum StreamAssembler {
         case missingKey
         case decrypt
         case notMedia(String)
+        case shortAudio
 
         var errorDescription: String? {
             switch self {
@@ -23,6 +24,8 @@ enum StreamAssembler {
             case .decrypt: return tr("تعذّر فك ترميز أجزاء الفيديو", "Couldn't decode the video segments")
             case .notMedia(let detail):
                 return tr("الملف الذي وصل ليس فيديو (\(detail))", "The download isn't a video file (\(detail))")
+            case .shortAudio:
+                return tr("الصوت أقصر من الفيديو — أعد المحاولة", "The audio track is shorter than the video — try again")
             }
         }
     }
@@ -246,6 +249,7 @@ enum StreamAssembler {
             try? FileManager.default.removeItem(at: output)
             try FileManager.default.moveItem(at: files[0].url, to: output)
             lastMuxPath = "move"
+            try await requireFullAudio(output, audioOnly: audioOnly)
             return
         }
 
@@ -279,6 +283,7 @@ enum StreamAssembler {
             try? FileManager.default.removeItem(at: output)
             try FileManager.default.moveItem(at: temporary, to: output)
             lastMuxPath = "writer"
+            try await requireFullAudio(output, audioOnly: audioOnly)
             return
         } catch {
             TSRemuxer.debug?("writer mux failed: \(error)")
@@ -288,6 +293,19 @@ enum StreamAssembler {
 
     private static func hasTrack(_ type: AVMediaType, in url: URL) async throws -> Bool {
         !(try await open(url, as: type).loadTracks(withMediaType: type).isEmpty)
+    }
+
+    /// Refuses a movie whose audio ends early. A truncated AAC track used to be saved anyway,
+    /// so the last several minutes of a long video were silent.
+    private static func requireFullAudio(_ url: URL, audioOnly: Bool) async throws {
+        if audioOnly { return }
+        let asset = open(url, as: .video)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first,
+              let audio = try await asset.loadTracks(withMediaType: .audio).first else { return }
+        let videoDuration = try await video.load(.timeRange).duration.seconds
+        let audioDuration = try await audio.load(.timeRange).duration.seconds
+        guard videoDuration.isFinite, audioDuration.isFinite, videoDuration > 30 else { return }
+        if audioDuration + 5 < videoDuration * 0.9 { throw AssemblyError.shortAudio }
     }
 
     /// A `.mp4` extension is not enough: audio-only M4A and fragmented MP4 need an explicit MIME type
@@ -323,6 +341,7 @@ enum StreamAssembler {
                 try FileManager.default.moveItem(at: temporary, to: output)
                 withExtendedLifetime(sources) {}
                 lastMuxPath = "export"
+                try await requireFullAudio(output, audioOnly: audioOnly)
                 return
             } catch {
                 lastError = error

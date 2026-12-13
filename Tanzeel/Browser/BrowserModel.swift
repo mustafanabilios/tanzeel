@@ -350,6 +350,12 @@ final class BrowserModel {
     func receiveMedia(_ body: Any) {
         guard let dict = body as? [String: Any] else { return }
         #if TANZEEL_INTERNAL
+        if (dict["kind"] as? String) == "catalog-clear" {
+            if let page = (dict["page"] as? String).flatMap(URL.init(string:)) {
+                clearYouTubeCatalog(on: page)
+            }
+            return
+        }
         if (dict["kind"] as? String) == "catalog" {
             receiveYouTubeCatalog(dict)
             return
@@ -407,9 +413,17 @@ final class BrowserModel {
     private func noteYouTubeVideo(on page: URL) {
         guard let id = YouTubePlayer.videoID(in: page) else { return }
         guard youtubeVideoID != id else { return }
+        clearYouTubeCatalog(on: page)
+    }
+
+    /// Drops every captured stream for the previous video. The page title updates on its own;
+    /// the manifest must not keep playing the video that was on screen before.
+    private func clearYouTubeCatalog(on page: URL) {
+        guard let id = YouTubePlayer.videoID(in: page) else { return }
         youtubeVideoID = id
         youtubeOfferRank = 0
         youtubeFetchID = nil
+        foundStreams.removeAll { MediaPolicy.isYouTubeHost($0.url) || CapturedManifestStore.isManifest($0.url) }
     }
 
     private func refreshYouTube(page: URL) {
@@ -433,9 +447,10 @@ final class BrowserModel {
     }
 
     private func applyYouTubeOffer(_ offer: YouTubeOffer, titleHint: String, page: URL) {
-        guard offer.rank > youtubeOfferRank else { return }
-        if let current = YouTubePlayer.videoID(in: webView.url ?? page),
-           let incoming = YouTubePlayer.videoID(in: page), current != incoming { return }
+        guard let pageID = YouTubePlayer.videoID(in: page) else { return }
+        if let current = YouTubePlayer.videoID(in: webView.url ?? page), current != pageID { return }
+        let slot = YouTubeSession.slot(for: pageID, replacing: youtubeVideoID.map { YouTubeSlot(videoID: $0, rank: youtubeOfferRank) })
+        guard let accepted = YouTubeSession.accept(videoID: offer.videoID, pageID: pageID, rank: offer.rank, slot: slot) else { return }
         let url: URL
         switch offer.source {
         case .hls(let manifest), .dash(let manifest):
@@ -444,7 +459,8 @@ final class BrowserModel {
             url = CapturedManifestStore.shared.save(xml)
         }
         guard LinkCatcher.isWebURL(url) || CapturedManifestStore.isManifest(url) else { return }
-        youtubeOfferRank = offer.rank
+        youtubeVideoID = accepted.videoID
+        youtubeOfferRank = accepted.rank
         foundStreams.removeAll { MediaPolicy.isYouTubeHost($0.url) || CapturedManifestStore.isManifest($0.url) }
         let title = offer.title.isEmpty ? titleHint : offer.title
         foundStreams.insert(CaughtMedia(url: url, kind: "stream", label: title), at: 0)
@@ -475,6 +491,10 @@ final class BrowserModel {
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
         isLoading = webView.isLoading
+        #if TANZEEL_INTERNAL
+        // SPA navigations (history.pushState) change the URL without a new document load.
+        if let url = webView.url { noteYouTubeVideo(on: url) }
+        #endif
     }
 
     private static func loadHistory() -> [HistoryEntry] {
