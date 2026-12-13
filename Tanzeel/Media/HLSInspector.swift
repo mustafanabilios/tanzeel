@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// One downloadable quality of an HLS stream.
 struct StreamVariant: Identifiable, Hashable, Codable {

@@ -79,6 +79,7 @@ final class ProStore {
         // Store-capture mode: no StoreKit calls (they'd ask the simulator to sign in).
         if DemoDirector.isActive { isPro = true; ProAccess.set(true); return }
         #endif
+        RevenueCatBridge.configure()
         detectLegacyUser()
         updates = Task.detached { [weak self] in
             for await result in Transaction.updates {
@@ -127,6 +128,7 @@ final class ProStore {
             let result = try await product.purchase(options: [.appAccountToken(ExperimentStore.accountToken)])
             switch result {
             case .success(let verification):
+                RevenueCatBridge.record(result)
                 guard case .verified(let transaction) = verification else {
                     purchaseError = tr("تعذّر التحقق من عملية الشراء.", "The purchase couldn't be verified.")
                     return false
@@ -151,6 +153,7 @@ final class ProStore {
         do { try await AppStore.sync() } catch {
             purchaseError = tr("تعذّرت الاستعادة. حاول لاحقاً.", "Restore failed. Please try again later.")
         }
+        RevenueCatBridge.syncPurchases()
         await refreshEntitlements()
         if !isPro {
             purchaseError = tr("لم نجد مشتريات سابقة على هذا الحساب.", "No previous purchases were found for this Apple ID.")
@@ -169,6 +172,7 @@ final class ProStore {
         #if DEBUG
         if DemoDirector.isActive { unlocked = true }
         #endif
+        if unlocked { RevenueCatBridge.backfillOnce() }
         let changed = unlocked != isPro
         isPro = unlocked
         ProAccess.set(unlocked)

@@ -260,9 +260,10 @@ enum MediaSniffer {
     """#
 
     #if TANZEEL_INTERNAL
-    /// Reads the player response YouTube fetches when a video starts, and asks a client that
-    /// still returns a master playlist when the web player only has SABR URLs. Compiled out of
-    /// App Store builds.
+    /// Reads the player response YouTube fetches when a video starts, and asks clients that
+    /// still return an HLS master or direct H.264 URLs when the mobile web player only has
+    /// SABR plus a progressive 360p file. A poorer catalog never replaces a richer one.
+    /// Compiled out of App Store builds.
     private static let youtubeAddon = #"""
     (function () {
       if (window.__tzYouTube) { return; }
@@ -288,16 +289,36 @@ enum MediaSniffer {
         } catch (e) {}
         return null;
       }
-      function countURLs(list) {
-        var n = 0;
-        if (!list) { return 0; }
-        for (var i = 0; i < list.length; i++) { if (list[i] && list[i].url) { n++; } }
-        return n;
+      function directVideo(format) {
+        if (!format || !format.url) { return false; }
+        if (format.url.indexOf('sabr=1') !== -1 || format.url.indexOf('ump=1') !== -1) { return false; }
+        var mime = String(format.mimeType || '').toLowerCase();
+        if (mime.indexOf('video/mp4') !== 0) { return false; }
+        if (mime.indexOf('av01') !== -1 || mime.indexOf('vp9') !== -1 || mime.indexOf('vp09') !== -1) { return false; }
+        return true;
       }
-      function useful(sd) {
-        if (!sd) { return false; }
-        if (sd.hlsManifestUrl || sd.dashManifestUrl) { return true; }
-        return countURLs(sd.formats) + countURLs(sd.adaptiveFormats) > 0;
+      // HLS masters outrank everything. Otherwise count distinct playable H.264 heights.
+      // SABR URLs and cipher-only formats score nothing, so a lone progressive 360p cannot
+      // replace a later full ladder.
+      function score(sd) {
+        if (!sd) { return 0; }
+        if (sd.hlsManifestUrl) { return 10000; }
+        if (sd.dashManifestUrl) { return 9000; }
+        var seen = {};
+        var n = 0;
+        function walk(list) {
+          if (!list) { return; }
+          for (var i = 0; i < list.length; i++) {
+            if (!directVideo(list[i])) { continue; }
+            var key = String(list[i].height || list[i].qualityLabel || list[i].itag);
+            if (seen[key]) { continue; }
+            seen[key] = 1;
+            n++;
+          }
+        }
+        walk(sd.adaptiveFormats);
+        walk(sd.formats);
+        return n;
       }
       function fill(sd) {
         var map = window.__tzPlayback || {};
@@ -311,21 +332,33 @@ enum MediaSniffer {
         apply(sd.formats);
         apply(sd.adaptiveFormats);
       }
+      function responseId(data) {
+        var details = data && data.videoDetails;
+        return details && details.videoId ? String(details.videoId) : '';
+      }
       function remember(data, sd) {
         var details = (data && data.videoDetails) || {};
-        window.__tzLastPlayer = { streamingData: sd, videoDetails: { title: details.title || '', lengthSeconds: details.lengthSeconds || '' } };
+        window.__tzLastPlayer = { streamingData: sd, videoDetails: { title: details.title || '', lengthSeconds: details.lengthSeconds || '', videoId: responseId(data) || videoId() || '' } };
       }
       function postCatalog(data) {
         if (!onYouTube() || !data || !data.streamingData) { return; }
+        var id = videoId();
+        var rid = responseId(data);
+        // A response with no video id, or for a different video, must not be saved under this page.
+        if (!rid || (id && rid !== id)) { return; }
+        if (id && window.__tzFor && window.__tzFor !== id) { return; }
         var sd;
         try { sd = JSON.parse(JSON.stringify(data.streamingData)); } catch (e) { return; }
         fill(sd);
-        if (!useful(sd)) {
+        var s = score(sd);
+        if (s <= 0) {
           if (!window.__tzLastPlayer) { remember(data, sd); }
           return;
         }
+        if (s < (window.__tzCatalogScore || 0)) { return; }
+        window.__tzCatalogScore = s;
         remember(data, sd);
-        var key = String(sd.hlsManifestUrl || '') + '|' + String(sd.dashManifestUrl || '') + '|' + (countURLs(sd.formats) + countURLs(sd.adaptiveFormats));
+        var key = String(s) + '|' + String(sd.hlsManifestUrl || '') + '|' + String(sd.dashManifestUrl || '');
         if (window.__tzCatalogKey === key) { return; }
         window.__tzCatalogKey = key;
         var details = data.videoDetails || {};
@@ -382,57 +415,96 @@ enum MediaSniffer {
         var ctx = cfg('INNERTUBE_CONTEXT') || {};
         var base = ctx.client || {};
         var bodyClient = { clientName: client.clientName, clientVersion: client.clientVersion, hl: base.hl || 'en', gl: base.gl || 'US' };
+        if (client.userAgent) { bodyClient.userAgent = client.userAgent; }
         if (client.deviceModel) {
           bodyClient.deviceMake = client.deviceMake;
           bodyClient.deviceModel = client.deviceModel;
           bodyClient.osName = client.osName;
           bodyClient.osVersion = client.osVersion;
         }
-        var visitor = cfg('VISITOR_DATA') || base.visitorData;
-        if (visitor) { bodyClient.visitorData = visitor; }
-        var headers = { 'Content-Type': 'application/json' };
-        if (visitor) { headers['X-Goog-Visitor-Id'] = visitor; }
+        if (client.androidSdkVersion) { bodyClient.androidSdkVersion = client.androidSdkVersion; }
+        // No web visitor and no cookies: those make YouTube answer as MWEB (SABR + itag 18).
         return fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false&key=' + encodeURIComponent(key), {
-          method: 'POST', credentials: 'include', headers: headers,
+          method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ context: { client: bodyClient }, videoId: id, contentCheckOk: true, racyCheckOk: true })
         }).then(function (r) { return r.json(); }).catch(function () { return null; });
       }
-      function hasManifest() {
-        var sd = window.__tzLastPlayer && window.__tzLastPlayer.streamingData;
-        return !!(sd && (sd.hlsManifestUrl || sd.dashManifestUrl));
+      function richEnough() {
+        return (window.__tzCatalogScore || 0) >= 10000;
+      }
+      function resetFor(id) {
+        window.__tzFor = id || '';
+        window.__tzAsked = null;
+        window.__tzCatalogKey = null;
+        window.__tzCatalogScore = 0;
+        window.__tzLastPlayer = null;
+        window.__tzPlayback = {};
+        try {
+          window.webkit.messageHandlers.tanzeelMedia.postMessage({ kind: 'catalog-clear', page: location.href });
+        } catch (e) {}
+      }
+      function watchId() {
+        var id = videoId() || '';
+        if (id === (window.__tzFor || '')) { return; }
+        resetFor(id);
+      }
+      function hookHistory() {
+        if (window.__tzHistory) { return; }
+        window.__tzHistory = true;
+        function wrap(name) {
+          var original = history[name];
+          if (!original) { return; }
+          history[name] = function () {
+            var result = original.apply(this, arguments);
+            setTimeout(watchId, 0);
+            return result;
+          };
+        }
+        wrap('pushState');
+        wrap('replaceState');
+        window.addEventListener('popstate', function () { setTimeout(watchId, 0); });
       }
       function harvest() {
         if (!onYouTube()) { return; }
+        watchId();
         try { if (window.ytInitialPlayerResponse) { postCatalog(window.ytInitialPlayerResponse); } } catch (e) {}
         try {
           var raw = window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.raw_player_response;
           if (raw) { postCatalog(raw); }
         } catch (e) {}
         var id = videoId();
-        if (!id || window.__tzAsked === id || hasManifest()) { return; }
+        if (!id || window.__tzAsked === id || richEnough()) { return; }
         window.__tzAsked = id;
+        // TVHTML5_SIMPLY_EMBEDDED_PLAYER 2.0 now returns "no longer supported". These clients
+        // still answer a player request; IOS / TV often include an HLS master.
         var clients = [
-          { clientName: 'IOS', clientVersion: '20.11.3', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iOS', osVersion: '18.5.0.0' },
-          { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' }
+          { clientName: 'IOS', clientVersion: '21.26.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', userAgent: 'com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)' },
+          { clientName: 'TVHTML5', clientVersion: '7.20260707.07.00', userAgent: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)' },
+          { clientName: 'IOS_PRODUCER', clientVersion: '0.147.945', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', userAgent: 'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)' },
+          { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, userAgent: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip' }
         ];
         function next(i) {
-          if (i >= clients.length || hasManifest()) { return; }
+          if (i >= clients.length || richEnough()) { return; }
           requestClient(id, clients[i]).then(function (j) {
             if (j) { postCatalog(j); }
-            if (!hasManifest()) { next(i + 1); }
+            if (!richEnough()) { next(i + 1); }
           });
         }
         next(0);
       }
       window.__tzOnPlay = function () { harvest(); };
+      hookHistory();
       document.addEventListener('yt-navigate-finish', function () {
-        window.__tzAsked = null;
-        window.__tzCatalogKey = null;
+        watchId();
         setTimeout(harvest, 400);
       });
       setInterval(function () {
         if (!onYouTube()) { return; }
-        try { if (window.ytInitialPlayerResponse) { postCatalog(window.ytInitialPlayerResponse); } } catch (e) {}
+        watchId();
+        try {
+          var initial = window.ytInitialPlayerResponse;
+          if (initial && (!responseId(initial) || responseId(initial) === videoId())) { postCatalog(initial); }
+        } catch (e) {}
       }, 2000);
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () { setTimeout(harvest, 700); });

@@ -63,6 +63,13 @@ final class BrowserModel {
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var userAgent: String?
     @ObservationIgnored private(set) var lastCommittedURL: URL?
+    #if TANZEEL_INTERNAL
+    /// Rank of the YouTube catalog currently offered. A later, poorer response must not replace it.
+    @ObservationIgnored private var youtubeOfferRank = 0
+    /// Video the native player lookup was started for.
+    @ObservationIgnored private var youtubeFetchID: String?
+    @ObservationIgnored private var youtubeVideoID: String?
+    #endif
 
     private static let historyKey = "browser.history"
 
@@ -308,11 +315,19 @@ final class BrowserModel {
         lastCommittedURL = webView.url
         foundMedia = []
         foundStreams = []
+        #if TANZEEL_INTERNAL
+        youtubeOfferRank = 0
+        youtubeFetchID = nil
+        youtubeVideoID = nil
+        #endif
         refreshState()
     }
 
     func didFinishNavigation() {
         refreshState()
+        #if TANZEEL_INTERNAL
+        if let url = webView.url { refreshYouTube(page: url) }
+        #endif
         guard let url = webView.url, LinkCatcher.isWebURL(url) else { return }
         let entry = HistoryEntry(url: url, title: webView.title ?? url.host ?? url.absoluteString)
         history.removeAll { $0.url == url }
@@ -335,6 +350,12 @@ final class BrowserModel {
     func receiveMedia(_ body: Any) {
         guard let dict = body as? [String: Any] else { return }
         #if TANZEEL_INTERNAL
+        if (dict["kind"] as? String) == "catalog-clear" {
+            if let page = (dict["page"] as? String).flatMap(URL.init(string:)) {
+                clearYouTubeCatalog(on: page)
+            }
+            return
+        }
         if (dict["kind"] as? String) == "catalog" {
             receiveYouTubeCatalog(dict)
             return
@@ -374,14 +395,62 @@ final class BrowserModel {
     }
 
     #if TANZEEL_INTERNAL
-    /// One offer for the video on screen: the master playlist when YouTube provides one,
-    /// otherwise a manifest built from the direct video and audio URLs in the player response.
+    /// One offer for the video on screen. A master playlist wins. A synthesized manifest is
+    /// kept only until a richer one arrives — the page's own player response is often just
+    /// progressive 360p, and posting it again must not wipe an HLS master.
     private func receiveYouTubeCatalog(_ dict: [String: Any]) {
         guard InternalFeature.youtubeCaptureEnabled else { return }
         let page = (dict["page"] as? String).flatMap(URL.init(string:))
         guard let page, MediaPolicy.isYouTubeHost(page) else { return }
         guard let json = dict["json"] as? String, let offer = YouTubeCatalog.parse(json: json) else { return }
+        noteYouTubeVideo(on: page)
+        applyYouTubeOffer(offer, titleHint: dict["label"] as? String ?? "", page: page)
+        refreshYouTube(page: page)
+    }
 
+    /// A new video drops the previous catalog so a 360p page response can show immediately,
+    /// and a native lookup can still replace it with an HLS master.
+    private func noteYouTubeVideo(on page: URL) {
+        guard let id = YouTubePlayer.videoID(in: page) else { return }
+        guard youtubeVideoID != id else { return }
+        clearYouTubeCatalog(on: page)
+    }
+
+    /// Drops every captured stream for the previous video. The page title updates on its own;
+    /// the manifest must not keep playing the video that was on screen before.
+    private func clearYouTubeCatalog(on page: URL) {
+        guard let id = YouTubePlayer.videoID(in: page) else { return }
+        youtubeVideoID = id
+        youtubeOfferRank = 0
+        youtubeFetchID = nil
+        foundStreams.removeAll { MediaPolicy.isYouTubeHost($0.url) || CapturedManifestStore.isManifest($0.url) }
+    }
+
+    private func refreshYouTube(page: URL) {
+        guard InternalFeature.youtubeCaptureEnabled, MediaPolicy.isYouTubeHost(page) else { return }
+        noteYouTubeVideo(on: page)
+        guard let id = youtubeVideoID, youtubeFetchID != id else { return }
+        if youtubeOfferRank >= 10_000 {
+            youtubeFetchID = id
+            return
+        }
+        youtubeFetchID = id
+        let requested = id
+        Task { [weak self] in
+            guard let offer = await YouTubePlayer.bestOffer(videoID: requested) else { return }
+            await MainActor.run {
+                guard let self, self.youtubeVideoID == requested else { return }
+                guard YouTubePlayer.videoID(in: self.webView.url ?? page) == requested else { return }
+                self.applyYouTubeOffer(offer, titleHint: offer.title, page: page)
+            }
+        }
+    }
+
+    private func applyYouTubeOffer(_ offer: YouTubeOffer, titleHint: String, page: URL) {
+        guard let pageID = YouTubePlayer.videoID(in: page) else { return }
+        if let current = YouTubePlayer.videoID(in: webView.url ?? page), current != pageID { return }
+        let slot = YouTubeSession.slot(for: pageID, replacing: youtubeVideoID.map { YouTubeSlot(videoID: $0, rank: youtubeOfferRank) })
+        guard let accepted = YouTubeSession.accept(videoID: offer.videoID, pageID: pageID, rank: offer.rank, slot: slot) else { return }
         let url: URL
         switch offer.source {
         case .hls(let manifest), .dash(let manifest):
@@ -390,10 +459,12 @@ final class BrowserModel {
             url = CapturedManifestStore.shared.save(xml)
         }
         guard LinkCatcher.isWebURL(url) || CapturedManifestStore.isManifest(url) else { return }
-
+        youtubeVideoID = accepted.videoID
+        youtubeOfferRank = accepted.rank
         foundStreams.removeAll { MediaPolicy.isYouTubeHost($0.url) || CapturedManifestStore.isManifest($0.url) }
-        let title = offer.title.isEmpty ? (dict["label"] as? String ?? "") : offer.title
+        let title = offer.title.isEmpty ? titleHint : offer.title
         foundStreams.insert(CaughtMedia(url: url, kind: "stream", label: title), at: 0)
+        DiagnosticsLog.add("YouTube catalog rank \(offer.rank)")
     }
     #endif
 
@@ -420,6 +491,10 @@ final class BrowserModel {
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
         isLoading = webView.isLoading
+        #if TANZEEL_INTERNAL
+        // SPA navigations (history.pushState) change the URL without a new document load.
+        if let url = webView.url { noteYouTubeVideo(on: url) }
+        #endif
     }
 
     private static func loadHistory() -> [HistoryEntry] {

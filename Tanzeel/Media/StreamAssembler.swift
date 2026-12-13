@@ -14,12 +14,18 @@ enum StreamAssembler {
         case missingSegment(track: Int, index: Int)
         case missingKey
         case decrypt
+        case notMedia(String)
+        case shortAudio
 
         var errorDescription: String? {
             switch self {
             case .missingSegment: return tr("جزء من الفيديو مفقود — سيُعاد نقله", "A segment is missing — it will be transferred again")
             case .missingKey: return tr("مفتاح الفيديو مفقود — حدّث الرابط", "The video key is missing — refresh the link")
             case .decrypt: return tr("تعذّر فك ترميز أجزاء الفيديو", "Couldn't decode the video segments")
+            case .notMedia(let detail):
+                return tr("الملف الذي وصل ليس فيديو (\(detail))", "The download isn't a video file (\(detail))")
+            case .shortAudio:
+                return tr("الصوت أقصر من الفيديو — أعد المحاولة", "The audio track is shorter than the video — try again")
             }
         }
     }
@@ -50,7 +56,7 @@ enum StreamAssembler {
         let fm = FileManager.default
         func exists(_ url: URL) -> Bool { fm.fileExists(atPath: url.path) }
         func joinedFile(_ t: Int) -> URL? {
-            ["ts", "aac", "mp4"].map { work.appendingPathComponent("\(t)-joined").appendingPathExtension($0) }.first(where: exists)
+            ["ts", "aac", "m4a", "mp4"].map { work.appendingPathComponent("\(t)-joined").appendingPathExtension($0) }.first(where: exists)
         }
         func remuxedFile(_ t: Int) -> URL? {
             guard joinedFile(t) == nil else { return nil }
@@ -96,9 +102,17 @@ enum StreamAssembler {
                 file = joined
             } else {
                 let joined = try join(track: track, index: t, work: work) { report(weight, $0) }
-                let container = track.container == .unknown ? sniff(joined) : track.container
-                // AVFoundation identifies files by extension; the rename also marks the join done.
-                let ext = container == .ts ? "ts" : (container == .packedAudio ? "aac" : "mp4")
+                // The bytes win over the playlist's guess. YouTube prefixes MPEG-TS with an ID3
+                // timestamp; treating that as raw AAC made the remuxer find no audio or video.
+                guard let container = sniff(joined) else {
+                    throw AssemblyError.notMedia(StreamBytes.problem(in: header(of: joined)) ?? "unrecognized")
+                }
+                let ext: String
+                switch container {
+                case .ts: ext = "ts"
+                case .packedAudio: ext = "aac"
+                case .fmp4, .unknown: ext = track.role == .audio ? "m4a" : "mp4"
+                }
                 file = joined.appendingPathExtension(ext)
                 try? fm.removeItem(at: file)
                 try fm.moveItem(at: joined, to: file)
@@ -117,7 +131,9 @@ enum StreamAssembler {
                 try? fm.removeItem(at: file)
                 produced.append((.audio, m4a))
             default:
-                produced.append((track.role, file))
+                var media = file
+                if let flat = StreamBytes.flattenIfFragmented(file) { media = flat }
+                produced.append((track.role == .audio || file.pathExtension == "m4a" ? .audio : track.role, media))
             }
             finished += weight
         }
@@ -207,15 +223,15 @@ enum StreamAssembler {
     }
 
     /// Decides the container from the first bytes of the joined file.
-    private static func sniff(_ url: URL) -> SegmentContainer {
+    private static func sniff(_ url: URL) -> SegmentContainer? {
+        StreamBytes.container(ofFile: url)
+    }
+
+    private static func header(of url: URL) -> Data {
         guard let handle = try? FileHandle(forReadingFrom: url),
-              let head = try? handle.read(upToCount: 400) else { return .fmp4 }
+              let head = try? handle.read(upToCount: 64) else { return Data() }
         try? handle.close()
-        let b = [UInt8](head)
-        if b.count > 188, b[0] == 0x47, b[188] == 0x47 { return .ts }
-        if b.count > 3, b[0] == 0x49, b[1] == 0x44, b[2] == 0x33 { return .packedAudio }
-        if b.count > 2, b[0] == 0xFF, b[1] & 0xF0 == 0xF0 { return .packedAudio }
-        return .fmp4
+        return head
     }
 
     // MARK: Mux
@@ -233,6 +249,7 @@ enum StreamAssembler {
             try? FileManager.default.removeItem(at: output)
             try FileManager.default.moveItem(at: files[0].url, to: output)
             lastMuxPath = "move"
+            try await requireFullAudio(output, audioOnly: audioOnly)
             return
         }
 
@@ -242,7 +259,10 @@ enum StreamAssembler {
             for file in files where file.role != .audio {
                 if try await hasTrack(.video, in: file.url) { picks.append((.video, file.url)); break }
             }
-            guard !picks.isEmpty else { throw TSRemuxError.noMedia }
+            guard !picks.isEmpty else {
+                let detail = files.map { StreamBytes.problem(in: header(of: $0.url)) ?? "no playable track" }.joined(separator: "; ")
+                throw AssemblyError.notMedia(detail)
+            }
         }
         var audioSource: URL?
         for file in files where file.role == .audio && audioSource == nil {
@@ -263,6 +283,7 @@ enum StreamAssembler {
             try? FileManager.default.removeItem(at: output)
             try FileManager.default.moveItem(at: temporary, to: output)
             lastMuxPath = "writer"
+            try await requireFullAudio(output, audioOnly: audioOnly)
             return
         } catch {
             TSRemuxer.debug?("writer mux failed: \(error)")
@@ -271,7 +292,27 @@ enum StreamAssembler {
     }
 
     private static func hasTrack(_ type: AVMediaType, in url: URL) async throws -> Bool {
-        !(try await AVURLAsset(url: url).loadTracks(withMediaType: type).isEmpty)
+        !(try await open(url, as: type).loadTracks(withMediaType: type).isEmpty)
+    }
+
+    /// Refuses a movie whose audio ends early. A truncated AAC track used to be saved anyway,
+    /// so the last several minutes of a long video were silent.
+    private static func requireFullAudio(_ url: URL, audioOnly: Bool) async throws {
+        if audioOnly { return }
+        let asset = open(url, as: .video)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first,
+              let audio = try await asset.loadTracks(withMediaType: .audio).first else { return }
+        let videoDuration = try await video.load(.timeRange).duration.seconds
+        let audioDuration = try await audio.load(.timeRange).duration.seconds
+        guard videoDuration.isFinite, audioDuration.isFinite, videoDuration > 30 else { return }
+        if audioDuration + 5 < videoDuration * 0.9 { throw AssemblyError.shortAudio }
+    }
+
+    /// A `.mp4` extension is not enough: audio-only M4A and fragmented MP4 need an explicit MIME type
+    /// or AVURLAsset reports that the file has no tracks.
+    static func open(_ url: URL, as type: AVMediaType) -> AVURLAsset {
+        let mime = type == .audio || url.pathExtension.lowercased() == "m4a" ? "audio/mp4" : "video/mp4"
+        return AVURLAsset(url: url, options: [AVURLAssetOverrideMIMETypeKey: mime])
     }
 
     /// Fallback: AVAssetExportSession, passthrough only for video (audio may become AAC).
@@ -280,7 +321,7 @@ enum StreamAssembler {
         let composition = AVMutableComposition()
         var sources: [AVURLAsset] = [] // the composition only references their tracks
         for pick in picks {
-            let asset = AVURLAsset(url: pick.url)
+            let asset = StreamAssembler.open(pick.url, as: pick.type)
             sources.append(asset)
             guard let track = try await asset.loadTracks(withMediaType: pick.type).first,
                   let target = composition.addMutableTrack(withMediaType: pick.type, preferredTrackID: kCMPersistentTrackID_Invalid)
@@ -300,6 +341,7 @@ enum StreamAssembler {
                 try FileManager.default.moveItem(at: temporary, to: output)
                 withExtendedLifetime(sources) {}
                 lastMuxPath = "export"
+                try await requireFullAudio(output, audioOnly: audioOnly)
                 return
             } catch {
                 lastError = error
@@ -345,7 +387,7 @@ private final class PassthroughMux: @unchecked Sendable {
         var prepared: [(type: AVMediaType, reader: AVAssetReader, output: AVAssetReaderTrackOutput,
                         input: AVAssetWriterInput, first: CMSampleBuffer, offset: CMTime, duration: Double)] = []
         for pick in picks {
-            let asset = AVURLAsset(url: pick.url)
+            let asset = StreamAssembler.open(pick.url, as: pick.type)
             guard let track = try await asset.loadTracks(withMediaType: pick.type).first else { continue }
             let formats = try await track.load(.formatDescriptions)
             let range = try await track.load(.timeRange)

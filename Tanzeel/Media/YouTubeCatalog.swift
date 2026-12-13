@@ -13,6 +13,46 @@ struct YouTubeOffer: Equatable {
 
     var title: String
     var source: Source
+    /// `videoDetails.videoId` when the player response included one.
+    var videoID: String? = nil
+
+    /// Higher is a fuller list. An HLS master already carries every rendition, so it outranks
+    /// a manifest built from whatever direct file URLs the web player happened to expose.
+    var rank: Int {
+        switch source {
+        case .hls: return 10_000
+        case .dash: return 9_000
+        case .manifest(let xml):
+            let videos = max(0, xml.components(separatedBy: "contentType=\"video\"").count - 1)
+            if videos > 0 { return videos }
+            let audios = max(0, xml.components(separatedBy: "contentType=\"audio\"").count - 1)
+            return audios > 0 ? 1 : 0
+        }
+    }
+}
+
+/// Which catalog may be shown for the video currently on screen.
+/// A higher score only wins against another catalog for the same video id.
+struct YouTubeSlot: Equatable {
+    var videoID: String
+    var rank: Int
+}
+
+enum YouTubeSession {
+    /// Navigating to a different video drops the previous catalog, even if it scored higher.
+    static func slot(for videoID: String, replacing current: YouTubeSlot?) -> YouTubeSlot {
+        if current?.videoID == videoID, let current { return current }
+        return YouTubeSlot(videoID: videoID, rank: 0)
+    }
+
+    /// Nil means "ignore this response": it belongs to another video, or it is not richer
+    /// than the catalog already kept for this video.
+    static func accept(videoID: String?, pageID: String, rank: Int, slot: YouTubeSlot) -> YouTubeSlot? {
+        guard slot.videoID == pageID else { return nil }
+        if let videoID, videoID != pageID { return nil }
+        guard rank > slot.rank else { return nil }
+        return YouTubeSlot(videoID: pageID, rank: rank)
+    }
 }
 
 /// Reads a YouTube player response (`streamingData`) into something the quality sheet can list.
@@ -31,28 +71,52 @@ enum YouTubeCatalog {
         let details = root["videoDetails"] as? [String: Any]
         let title = (string(details?["title"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let duration = double(details?["lengthSeconds"])
+        let videoID = string(details?["videoId"])
+        func offer(_ source: YouTubeOffer.Source) -> YouTubeOffer {
+            YouTubeOffer(title: title, source: source, videoID: videoID)
+        }
 
         if let hls = httpsURL(streaming["hlsManifestUrl"]) {
-            return YouTubeOffer(title: title, source: .hls(hls))
+            return offer(.hls(hls))
         }
         if let dash = httpsURL(streaming["dashManifestUrl"]) {
-            return YouTubeOffer(title: title, source: .dash(dash))
+            return offer(.dash(dash))
         }
 
         let adaptive = dictionaries(streaming["adaptiveFormats"]).compactMap { track(from: $0) }
         let progressive = dictionaries(streaming["formats"]).compactMap { track(from: $0) }
-        let videos = adaptive.filter { $0.kind == .video }
+        // One row per height: the highest-bitrate H.264. VP9 / AV1 never become tracks.
+        let videos = bestByHeight(adaptive.filter { $0.kind == .video })
         let audios = adaptive.filter { $0.kind == .audio }
-        let muxed = (adaptive + progressive).filter { $0.kind == .muxed }
-        // Separate video + audio muxes cleanly. A muxed file already contains its audio,
-        // so it is only used when no video-only track has a direct URL.
-        let chosenVideos = videos.isEmpty ? muxed : videos
-        let chosenAudios = videos.isEmpty ? (chosenVideos.isEmpty ? audios : []) : audios
+        let muxed = bestByHeight((adaptive + progressive).filter { $0.kind == .muxed })
+        // Video-only files need a separate AAC or the saved movie is silent. When that audio
+        // exists, keep every adaptive height and any progressive height not already covered
+        // (m.youtube.com's itag 18 is often the only 360p). Without a pairable audio, a muxed
+        // file is the only offer that still has sound.
+        let chosenVideos: [Track]
+        let chosenAudios: [Track]
+        if !videos.isEmpty && !audios.isEmpty {
+            let covered = Set(videos.compactMap(\.height))
+            chosenVideos = videos + muxed.filter { !covered.contains($0.height ?? -1) }
+            chosenAudios = audios
+        } else if !muxed.isEmpty {
+            // No separate AAC to mux onto video-only files. A progressive file already has audio.
+            chosenVideos = muxed
+            chosenAudios = []
+        } else if !videos.isEmpty {
+            chosenVideos = videos
+            chosenAudios = []
+        } else if !audios.isEmpty {
+            chosenVideos = []
+            chosenAudios = audios
+        } else {
+            return nil
+        }
         guard !chosenVideos.isEmpty || !chosenAudios.isEmpty else { return nil }
         guard let xml = manifestXML(videos: chosenVideos, audios: chosenAudios, duration: duration) else {
             return nil
         }
-        return YouTubeOffer(title: title, source: .manifest(xml))
+        return offer(.manifest(xml))
     }
 
     // MARK: - Tracks
@@ -142,6 +206,18 @@ enum YouTubeCatalog {
             rest = rest[..<end]
         }
         return rest.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+    }
+
+    /// Highest bitrate wins when several H.264 streams share a height (30fps and 60fps).
+    private static func bestByHeight(_ tracks: [Track]) -> [Track] {
+        var best: [Int: Track] = [:]
+        var rest: [Track] = []
+        for track in tracks {
+            guard let height = track.height, height > 0 else { rest.append(track); continue }
+            if let current = best[height], current.bandwidth >= track.bandwidth { continue }
+            best[height] = track
+        }
+        return best.values.sorted { ($0.height ?? 0) > ($1.height ?? 0) } + rest
     }
 
     // MARK: - Manifest
