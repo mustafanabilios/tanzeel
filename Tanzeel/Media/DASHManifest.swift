@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 
 /// A byte-addressable piece of a DASH track (an init segment or a media segment).
 struct DASHSegment: Codable, Hashable {
