@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3C5E0A7B9D1F4826A0B7C1D3 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 5E7A2C9B1D3F4068B2C9D5E7 /* RevenueCat */; };
 		BAB688AEAD490F5AEF394BE7 /* TanzeelWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EDD40E9141554BC0E63870B4 /* TanzeelShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5D09A3C64DBB0513EC2C1B56 /* TanzeelSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7386A7D35873439D690AABA2 /* TanzeelSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -127,6 +128,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3C5E0A7B9D1F4826A0B7C1D3 /* RevenueCat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -218,6 +220,7 @@
 			);
 			name = Tanzeel;
 			packageProductDependencies = (
+				5E7A2C9B1D3F4068B2C9D5E7 /* RevenueCat */,
 			);
 			productName = Tanzeel;
 			productReference = 91CEFF218B4C6EB20031B447 /* Tanzeel.app */;
@@ -367,6 +370,9 @@
 			);
 			mainGroup = 7A613C0C4EC67104683CFA54;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7A1C4E6B3D5F2084C6E1A3B5 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6472D7CE9CB59045CF265160 /* Products */;
 			projectDirPath = "";
@@ -886,6 +892,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7A1C4E6B3D5F2084C6E1A3B5 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 5.109.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5E7A2C9B1D3F4068B2C9D5E7 /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A1C4E6B3D5F2084C6E1A3B5 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = FBAD49D2020AEE9D90274C4E /* Project object */;
 }
