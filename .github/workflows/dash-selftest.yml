@@ -28,3 +28,5 @@ jobs:
           /tmp/dashtest
           swiftc -DTANZEEL_INTERNAL -o /tmp/ytcat tools/dash-selftest/stub.swift Tanzeel/Media/YouTubeCatalog.swift Tanzeel/Media/YouTubePlayer.swift Tanzeel/Media/HLSInspector.swift Tanzeel/Media/DASHManifest.swift tools/youtube-catalog-selftest.swift
           /tmp/ytcat
+          swiftc -o /tmp/bytes tools/dash-selftest/stub.swift Tanzeel/Media/StreamPlan.swift Tanzeel/Media/StreamBytes.swift tools/stream-bytes-selftest.swift
+          /tmp/bytes

@@ -403,8 +403,14 @@ final class StreamEngine: NSObject {
             } else {
                 var request = URLRequest(url: segment.url)
                 request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
-                for (field, value) in job.headers { request.setValue(value, forHTTPHeaderField: field) }
-                if job.headers.keys.contains(where: { $0.caseInsensitiveCompare("Cookie") == .orderedSame }) {
+                var headers = job.headers
+                // googlevideo URLs are signed for the client that minted them. The page's
+                // YouTube cookies are not for that host and can replace the media with an error page.
+                if segment.url.host?.lowercased().contains("googlevideo.com") == true {
+                    headers = headers.filter { $0.key.caseInsensitiveCompare("Cookie") != .orderedSame }
+                }
+                for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+                if headers.keys.contains(where: { $0.caseInsensitiveCompare("Cookie") == .orderedSame }) {
                     request.httpShouldHandleCookies = false
                 }
                 if let range = segment.range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
@@ -921,7 +927,17 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
             try? FileManager.default.removeItem(at: location)
             return
         }
-        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
+        var status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
+        let rangeHeader = downloadTask.originalRequest?.value(forHTTPHeaderField: "Range")
+        let contentRange = (downloadTask.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")
+        if let rangeHeader, status == 200, let body = try? Data(contentsOf: location) {
+            if let sliced = StreamBytes.rangedBody(body, status: status, rangeHeader: rangeHeader, contentRange: contentRange) {
+                if sliced.count != body.count { try? sliced.write(to: location, options: .atomic) }
+            } else {
+                try? FileManager.default.removeItem(at: location)
+                status = 502
+            }
+        }
         let size = DownloadPaths.fileSize(location) ?? 0
         var parked: URL?
         if (200..<300).contains(status), size > 0 {
