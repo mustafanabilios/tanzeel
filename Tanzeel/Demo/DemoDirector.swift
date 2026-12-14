@@ -56,6 +56,7 @@ enum DemoDirector {
                                fileName: "Atlas-OS-4.2-arm64.iso", hasCustomName: false, state: .downloading)
         big.totalBytes = 6_442_450_944
         big.pieces = pieces(total: big.totalBytes, count: 48, done: film ? 6 : 21)
+        big.bytesWritten = big.pieces?.filter(\.done).reduce(0) { $0 + $1.length } ?? 0
         big.createdAt = now.addingTimeInterval(-300)
         items.append(big)
 
@@ -63,6 +64,7 @@ enum DemoDirector {
                                fileName: name("حقيبة-الهوية-2026.zip", "Brand-Kit-2026.zip"), hasCustomName: false, state: .downloading)
         zip.totalBytes = 1_288_490_188
         zip.pieces = pieces(total: zip.totalBytes, count: 24, done: film ? 4 : 17)
+        zip.bytesWritten = zip.pieces?.filter(\.done).reduce(0) { $0 + $1.length } ?? 0
         zip.createdAt = now.addingTimeInterval(-240)
         items.append(zip)
 
