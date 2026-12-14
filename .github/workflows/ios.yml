@@ -48,6 +48,7 @@ jobs:
       - name: Capture
         env:
           CAPTURE_SET: ${{ inputs.capture_set }}
+          CAPTURE_SLOW: ${{ contains(inputs.runner, 'intel') && '3' || '1' }}
         run: bash tools/capture.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" capture-out
       - name: Publish raw captures to the capture-raw branch
         if: always()

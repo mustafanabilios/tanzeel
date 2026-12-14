@@ -27,7 +27,7 @@ shot() { # name scene lang wait [extra...]
   local name=$1 scene=$2 lang=$3 wait=$4; shift 4
   if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
   mkdir -p "$OUT/shots/$lang"
-  launch "$scene" "$lang" "$@"; sleep "$wait"
+  launch "$scene" "$lang" "$@"; sleep "$(echo "$wait * ${CAPTURE_SLOW:-1}" | bc)"
   xcrun simctl io "$UDID" screenshot "$OUT/shots/$lang/$name.png" && echo "shot $lang/$name"
 }
 rec() { # name scene lang seconds [extra...]

@@ -8,24 +8,31 @@ HERE = pathlib.Path(__file__).parent
 
 SLIDES = [
     # raw name, accent, (ar title, ar sub), (en title, en sub)
-    ("04-downloads", "#2dd4bf",
-     ("ملفات كبيرة بتكمل للآخر", "تنتقل بالخلفية، وتكمل من آخر بايت لو انقطع النت"),
-     ("Big files that finish", "They run in the background and resume from the last byte")),
-    ("02-onboarding-2", "#8b7cff",
-     ("سكّر التطبيق، النقل بيكمل", "النسبة والسرعة والوقت المتبقي على شاشة القفل"),
-     ("Close the app. It keeps going", "Progress, speed and time left on your Lock Screen")),
+    # The first three show in search results: each answers "what does it do for me?".
+    ("13-unzip", "#2dd4bf",
+     ("فك ZIP بلمسة", "افتح الأرشيف بمجلد جنبه مباشرة، بدون أي تطبيق تاني"),
+     ("Unzip files in one tap", "Open an archive straight into a folder next to it")),
     ("05-browser", "#34d399",
-     ("تصفّح، اضغط، وانحفظ", "اضغط رابط الملف بالمتصفح المدمج ويوصل لملفاتك فوراً"),
-     ("Browse. Tap. Saved.", "Tap a file link in the built-in browser and it lands in Files")),
+     ("احفظ الملفات من الروابط", "اضغط رابط الملف بالمتصفح المدمج ويوصل لملفاتك"),
+     ("Save files from links", "Tap a file link in the built-in browser and it lands in your files")),
+    ("04-downloads", "#38bdf8",
+     ("بيكمل من وين وقف", "الملفات الكبيرة بتكمل بالخلفية، حتى لو انقطع النت"),
+     ("Picks up where it stopped", "Big files keep going in the background, even if the connection drops")),
+    ("14-queue", "#8b7cff",
+     ("ملفاتك بالترتيب اللي بدك", "ملف ملف أو كلهم مع بعض، ومع Pro أي ملف أولاً"),
+     ("Your files, your order", "One by one or all together, and with Pro any file goes first")),
     ("09-onboarding-4", "#fab333",
      ("16 طريق لنفس الملف", "مع Pro: حتى 16 اتصال للملف، وجدولة على الواي فاي"),
      ("16 lanes. One file.", "With Pro: up to 16 connections per file, plus scheduling")),
-    ("10-onboarding-5", "#f06ab2",
-     ("مرتّب ومحمي", "ترتيب تلقائي، فك ZIP، ومجلد خاص بـ Face ID"),
-     ("Sorted & sealed", "Auto-sort, one-tap unzip and a Face ID folder")),
     ("07-refresh", "#38bdf8",
-     ("انتهى الرابط؟ كمّل", "افتح الصفحة من جديد ويكمل من نفس النقطة"),
-     ("Link expired? Keep going", "Reopen the page and it continues from the same point")),
+     ("انتهى الرابط؟ كمّل", "مع Pro: افتح الصفحة من جديد ويكمل من نفس النقطة"),
+     ("Link expired? Keep going", "With Pro: reopen the page and continue from the same point")),
+    ("02-onboarding-2", "#8b7cff",
+     ("سكّر التطبيق، النقل بيكمل", "النسبة والسرعة والوقت المتبقي على شاشة القفل"),
+     ("Close the app. It keeps going", "Progress, speed and time left on your Lock Screen")),
+    ("10-onboarding-5", "#f06ab2",
+     ("مرتّب ومحمي", "مع Pro: ترتيب تلقائي ومجلد خاص بـ Face ID"),
+     ("Sorted & sealed", "With Pro: auto-sort and a Face ID private folder")),
 ]
 
 def b64(p):
@@ -42,7 +49,7 @@ FONTS = "".join(
 def page(shot, accent, title, sub, lang, index):
     rtl = lang == "ar"
     font = "Plex" if rtl else "InterX"
-    tilt = ["-2deg", "0deg", "2deg", "-1.5deg", "1.5deg", "0deg"][index]
+    tilt = ["-2deg", "0deg", "2deg", "-1.5deg", "1.5deg", "0deg", "-1deg", "1deg"][index]
     return f"""<!doctype html><html dir="{'rtl' if rtl else 'ltr'}"><head><style>{FONTS}
 *{{margin:0;box-sizing:border-box}}
 body{{width:1290px;height:2796px;overflow:hidden;font-family:{font},sans-serif;color:#fff;
