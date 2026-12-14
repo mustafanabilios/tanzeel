@@ -2014,6 +2014,9 @@ extension DownloadManager {
     /// the limit allows); any other running file is set aside, keeping its progress, until its
     /// turn comes. Runs after every change (added, finished, failed, paused, reordered…).
     func pumpQueue() {
+        #if DEBUG
+        if DemoDirector.isActive { return } // store captures: sample data, no real transfers
+        #endif
         if let first = transferFirstID, !(items.first { $0.id == first }?.state.isActive ?? false) {
             transferFirstID = nil
         }
@@ -2169,7 +2172,7 @@ extension DownloadManager {
         }
     }
 
-    /// Pro: unzip a finished archive next to it.
+    /// Unzips a finished archive into a folder next to it (everyone).
     func extract(_ id: UUID) {
         guard let i = index(of: id), let url = items[i].localURL else { return }
         let name = items[i].fileName
@@ -2254,6 +2257,10 @@ extension DownloadManager {
     }
 
     /// Lets the film end on a "completed" moment.
+    func demoNotice(_ title: String, _ message: String) {
+        post(title, message, isError: false)
+    }
+
     func demoFinishSmallest() {
         guard let i = items.indices.filter({ items[$0].state == .downloading })
             .min(by: { items[$0].totalBytes < items[$1].totalBytes }) else { return }

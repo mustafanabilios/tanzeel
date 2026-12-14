@@ -368,7 +368,7 @@ private struct AbilityReel: View {
 
     private var rowB: [Item] {
         [Item(symbol: "faceid", text: tr("مجلد Face ID", "Face ID folder")),
-         Item(symbol: "doc.zipper", text: tr("فك ZIP", "Unzip in app")),
+         Item(symbol: "arrow.up.to.line", text: tr("انقله أولاً", "Transfer first")),
          Item(symbol: "folder.fill.badge.gearshape", text: tr("ترتيب تلقائي", "Auto-sort")),
          Item(symbol: "link.badge.plus", text: tr("تجديد الرابط", "Refresh links"))]
     }

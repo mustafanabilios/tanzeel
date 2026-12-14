@@ -68,6 +68,9 @@ struct ContentView: View {
             .sheet(isPresented: $showQueue) {
                 TransferQueueView()
             }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowQueue)) { _ in showQueue = true }
+            #endif
             .fullScreenCover(item: $paywall) { reason in
                 PaywallView(reason: reason) { paywall = nil }
             }
@@ -354,7 +357,7 @@ struct ContentView: View {
         }
         if item.state == .completed, item.isPrivate != true, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
             Button {
-                if pro.isPro { manager.extract(item.id) } else { paywall = .unzip }
+                manager.extract(item.id) // everyone: the store listing promises it
             } label: {
                 Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper")
             }

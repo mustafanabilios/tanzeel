@@ -76,6 +76,11 @@ enum DemoDirector {
         expired.createdAt = now.addingTimeInterval(-3000)
         if !film { items.append(expired) }
 
+        if scene == "queue" {
+            // A queue: one file goes first, two wait their turn.
+            manager_seedQueue(&items, now: now)
+        }
+
         let done: [(String, String, Int64, Double)] = [
             ("محاضرات-الفيزيولوجيا.pdf", "Physiology-Lectures.pdf", 48_234_496, 600),
             ("بودكاست-الحلقة-112.m4a", "Podcast-Episode-112.m4a", 96_468_992, 1500),
@@ -92,6 +97,23 @@ enum DemoDirector {
             items.append(item)
         }
         return items
+    }
+
+    private static func manager_seedQueue(_ items: inout [DownloadItem], now: Date) {
+        let waiting: [(String, String, Int64, Int64)] = [
+            ("دورة-التصميم-الكاملة.zip", "Design-Course-Full.zip", 3_221_225_472, 0),
+            ("محاضرة-التشريح-07.mp4", "Anatomy-Lecture-07.mp4", 912_261_120, 210_763_776)
+        ]
+        for (i, (ar, en, size, done)) in waiting.enumerated() {
+            var item = DownloadItem(id: UUID(), url: URL(string: "https://files.example.com/\(en)")!,
+                                    fileName: name(ar, en), hasCustomName: false, state: .waiting)
+            item.totalBytes = size
+            item.bytesWritten = done
+            item.queued = true
+            item.createdAt = now.addingTimeInterval(-200 + Double(i) * 10)
+            items.append(item)
+        }
+        UserDefaults.standard.set(2, forKey: AppSettings.Keys.filesAtOnce)
     }
 
     /// Bytes per second shown for an active demo transfer (jittered so the numbers feel alive).
@@ -133,6 +155,16 @@ enum DemoDirector {
             router.tab = .downloads
             await wait(0.3)
             ProStore.shared.presentedReason = .speed
+        case "unzip":
+            router.tab = .downloads
+            await wait(1.2)
+            manager.demoNotice(name("تم فك الضغط ✓", "Unzipped ✓"),
+                               name("صور-الحفل — 24 ملف بمجلد جديد", "Event-Photos — 24 files in a new folder"))
+        case "queue":
+            router.tab = .downloads
+            manager.transferFirstID = manager.items.first?.id
+            await wait(0.8)
+            NotificationCenter.default.post(name: .tanzeelDemoShowQueue, object: nil)
         case "film-downloads":
             router.tab = .downloads
             await wait(6)
@@ -141,5 +173,8 @@ enum DemoDirector {
             router.tab = .downloads
         }
     }
+}
+extension Notification.Name {
+    static let tanzeelDemoShowQueue = Notification.Name("tanzeel.demo.showQueue")
 }
 #endif
