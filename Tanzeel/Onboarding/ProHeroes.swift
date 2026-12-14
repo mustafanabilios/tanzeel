@@ -30,7 +30,7 @@ struct SpeedDuelHero: View {
 
                 VStack(spacing: compact ? 12 : 16) {
                     fileHeader(time: time)
-                    lane(title: t("مجاني", "Free"), multiplier: "×4", segments: 4, progress: free,
+                    lane(title: t("عادي", "Standard"), multiplier: "×4", segments: 4, progress: free,
                          speed: 7.8, time: time, tint: .white.opacity(0.55), highlight: false)
                     lane(title: "Pro", multiplier: "×16", segments: 16, progress: pro,
                          speed: 31.4, time: time, tint: accent, highlight: true)
