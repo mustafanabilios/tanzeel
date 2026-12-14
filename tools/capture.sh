@@ -23,6 +23,9 @@ launch() { # scene lang [extra...]
     -AppleLanguages "($lang)" -AppleLocale "$locale" "$@" >/dev/null
 }
 ONLY="${CAPTURE_SET:-}"
+LANGS="ar en"
+# "en:<regex>" / "ar:<regex>" captures one language only.
+case "$ONLY" in en:*|ar:*) LANGS="${ONLY%%:*}"; ONLY="${ONLY#*:}";; esac
 shot() { # name scene lang wait [extra...]
   local name=$1 scene=$2 lang=$3 wait=$4; shift 4
   if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
@@ -42,7 +45,7 @@ rec() { # name scene lang seconds [extra...]
   kill -INT $pid; wait $pid 2>/dev/null; echo "video $lang/$name"
 }
 
-for L in ar en; do
+for L in $LANGS; do
   shot 01-onboarding-1 onboarding $L 4
   shot 02-onboarding-2 onboarding $L 4 -demoPage 1
   shot 03-onboarding-3 onboarding $L 4 -demoPage 2
