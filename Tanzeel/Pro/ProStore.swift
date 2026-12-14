@@ -111,7 +111,7 @@ final class ProStore {
             let list = try await Product.products(for: ProProduct.all)
             products = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
         } catch {
-            purchaseError = tr("تعذّر تحميل الأسعار. تحقق من الاتصال وحاول مرة أخرى.",
+            purchaseError = tr("تعذّر جلب الأسعار. تحقق من الاتصال وحاول مرة أخرى.",
                                "Couldn't load prices. Check your connection and try again.")
         }
     }
