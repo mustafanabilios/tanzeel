@@ -22,6 +22,9 @@ launch() { # scene lang [extra...]
   xcrun simctl launch "$UDID" "$BID" -TanzeelDemo YES -demoScene "$scene" -demoLang "$lang" \
     -AppleLanguages "($lang)" -AppleLocale "$locale" "$@" >/dev/null
 }
+# Warm up: the first launch after boot is slow on some runners.
+xcrun simctl launch "$UDID" "$BID" -TanzeelDemo YES >/dev/null 2>&1 || true
+sleep 25
 ONLY="${CAPTURE_SET:-}"
 LANGS="ar en"
 # "en:<regex>" / "ar:<regex>" captures one language only.
@@ -30,7 +33,13 @@ shot() { # name scene lang wait [extra...]
   local name=$1 scene=$2 lang=$3 wait=$4; shift 4
   if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
   mkdir -p "$OUT/shots/$lang"
-  launch "$scene" "$lang" "$@"; sleep "$(echo "$wait * ${CAPTURE_SLOW:-1}" | bc)"
+  local try
+  for try in 1 2 3; do
+    launch "$scene" "$lang" "$@"; sleep "$(echo "$wait * ${CAPTURE_SLOW:-1}" | bc)"
+    # A slow simulator can kill or never show the app: check it is running, else try again.
+    if xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BID"; then break; fi
+    echo "retry $lang/$name ($try)"; sleep 5
+  done
   xcrun simctl io "$UDID" screenshot "$OUT/shots/$lang/$name.png" && echo "shot $lang/$name"
 }
 rec() { # name scene lang seconds [extra...]
