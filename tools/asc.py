@@ -305,6 +305,12 @@ def apply(version, build):
         previews = sorted((ROOT / "previews" / short).glob("*.mp4"))
         if previews:
             replace_previews(lid, previews)
+        else:
+            # No preview for this language: search results then open on the first screenshots.
+            for ps in get_all("/v1/appStoreVersionLocalizations/%s/appPreviewSets" % lid):
+                for old in get_all("/v1/appPreviewSets/%s/appPreviews" % ps["id"]):
+                    call("DELETE", "/v1/appPreviews/" + old["id"])
+                    print("preview removed", locale)
 
     notes = meta / "review_notes.txt"
     if notes.exists():
