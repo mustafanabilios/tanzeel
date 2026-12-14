@@ -732,6 +732,44 @@ def promo():
         print("PROMO", locale, value)
 
 
+def storefacts():
+    """What a shopper sees: price, availability, ratings, subtitle/name per locale."""
+    aid = app()["id"]
+    r = call("GET", "/v1/apps/%s/appPriceSchedule?include=manualPrices,baseTerritory" % aid, ok404=True) or {}
+    print("PRICE_SCHEDULE", json.dumps(r.get("included", [])[:4], ensure_ascii=False)[:1500])
+    av = call("GET", "/v2/appAvailabilities/%s" % aid, ok404=True) or {}
+    print("AVAILABILITY", json.dumps((av.get("data") or {}).get("attributes", {}), ensure_ascii=False))
+    terr = call("GET", "/v2/appAvailabilities/%s/territoryAvailabilities?limit=200" % aid, ok404=True) or {}
+    avail = [t for t in terr.get("data", []) if t["attributes"].get("available")]
+    print("TERRITORIES_AVAILABLE", len(avail), "of", len(terr.get("data", [])))
+    rv = call("GET", "/v1/apps/%s/customerReviews?limit=20" % aid, ok404=True) or {}
+    print("REVIEWS", len(rv.get("data", [])), [ (x["attributes"].get("rating"), x["attributes"].get("territory")) for x in rv.get("data", [])])
+    for info in get_all("/v1/apps/%s/appInfos" % aid):
+        print("APPINFO", info["attributes"].get("appStoreState") or info["attributes"].get("state"), info["attributes"].get("appStoreAgeRating"))
+        for l in get_all("/v1/appInfos/%s/appInfoLocalizations" % info["id"]):
+            a = l["attributes"]
+            print("  NAME", a.get("locale"), "|", a.get("name"), "|", a.get("subtitle"))
+    for v in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=3" % aid):
+        print("VERSION", v["attributes"].get("versionString"), v["attributes"].get("appStoreState"))
+        for l in get_all("/v1/appStoreVersions/%s/appStoreVersionLocalizations" % v["id"]):
+            a = l["attributes"]
+            print("  LOC", a.get("locale"), "| kw:", a.get("keywords"), "| promo:", a.get("promotionalText"))
+            print("  DESC", a.get("locale"), (a.get("description") or "")[:600].replace("\n", " / "))
+            for s in get_all("/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % l["id"]):
+                n = len(get_all("/v1/appScreenshotSets/%s/appScreenshots" % s["id"]))
+                print("  SHOTS", a.get("locale"), s["attributes"]["screenshotDisplayType"], n)
+        break
+    subs = get_all("/v1/apps/%s/subscriptionGroups" % aid)
+    for g in subs:
+        for sub in get_all("/v1/subscriptionGroups/%s/subscriptions" % g["id"]):
+            sa = sub["attributes"]
+            print("SUB", sa.get("productId"), sa.get("state"), sa.get("subscriptionPeriod"))
+            offers = call("GET", "/v1/subscriptions/%s/introductoryOffers?limit=5" % sub["id"], ok404=True) or {}
+            print("   intro offers:", [(o["attributes"].get("offerMode"), o["attributes"].get("duration")) for o in offers.get("data", [])])
+    for iap in get_all("/v1/apps/%s/inAppPurchasesV2" % aid):
+        print("IAP", iap["attributes"].get("productId"), iap["attributes"].get("state"), iap["attributes"].get("inAppPurchaseType"))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds, "storefacts": storefacts, "promo": promo}[cmd](*sys.argv[2:])

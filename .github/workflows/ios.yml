@@ -68,6 +68,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pyjwt cryptography
+      - name: Promotional text (live version)
+        if: ${{ inputs.appstore_action == 'promo' }}
+        run: python3 tools/asc.py promo
+      - name: Store facts
+        if: ${{ inputs.appstore_action == 'storefacts' }}
+        run: python3 tools/asc.py storefacts
       - name: Builds
         if: ${{ inputs.appstore_action == 'builds' }}
         run: python3 tools/asc.py builds
