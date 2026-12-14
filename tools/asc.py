@@ -716,6 +716,22 @@ def builds():
         print("VERSION %s state=%s" % (v["attributes"]["versionString"], v["attributes"].get("appStoreState")))
 
 
+def promo():
+    """Promotional text can change on the live version without review."""
+    aid = app()["id"]
+    live = next(v for v in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=10" % aid)
+                if v["attributes"].get("appStoreState") == "READY_FOR_SALE")
+    by_locale = {l["attributes"]["locale"]: l for l in get_all("/v1/appStoreVersions/%s/appStoreVersionLocalizations" % live["id"])}
+    for short, locale in LOCALES.items():
+        value = text(ROOT / "metadata" / short, "promotional_text")
+        if not value or locale not in by_locale:
+            continue
+        lid = by_locale[locale]["id"]
+        call("PATCH", "/v1/appStoreVersionLocalizations/" + lid, {"data": {
+            "type": "appStoreVersionLocalizations", "id": lid, "attributes": {"promotionalText": value}}})
+        print("PROMO", locale, value)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
     {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds}[cmd](*sys.argv[2:])

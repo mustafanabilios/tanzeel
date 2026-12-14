@@ -1,5 +1,8 @@
 Tanzeel, iPhone için bir dosya düzenleyici ve tarayıcıdır. Saklama hakkına sahip olduğunuz belgeleri, arşivleri ve medyayı cihazınızdaki tek bir klasörde tutun; büyük dosyalar siz uygulamadan çıksanız bile kendiliğinden tamamlansın.
 
+TEK DOKUNUŞLA ZIP AÇ
+ZIP arşivini doğrudan yanındaki bir klasöre açın, başka uygulamaya gerek yok.
+
 DAHA HIZLI AKTARIMLAR
 Sunucu desteklediğinde Tanzeel büyük bir dosyayı parçalara böler, aynı anda birden fazla bağlantıyla aktarır, sonra birleştirip doğrular.
 
@@ -17,7 +20,7 @@ TANZEEL PRO
 • Dosya başına 4 yerine 16'ya kadar bağlantı
 • Aynı anda sınırsız dosya
 • Planlı aktarımlar (bu gece veya yalnızca Wi-Fi)
-• ZIP arşivlerini uygulamada açma
+• Aktarım sırası: istediğiniz dosya önce, sırayı düzenleyin
 • Yalnızca Face ID ile açılan özel klasör
 • Videolar, Ses, Belgeler, Arşivler ve Görseller klasörlerine otomatik sıralama
 • Süresi dolan bağlantıyla devam etme

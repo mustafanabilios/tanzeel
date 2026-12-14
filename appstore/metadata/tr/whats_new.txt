@@ -1,1 +1,5 @@
-Tanzeel Pro'ya gösterdiğiniz ilgi için teşekkürler! Bu güncelleme küçük iyileştirmeler ve daha fazla kararlılık getiriyor.
+• Tek dokunuşla ZIP açma, artık herkes için
+• Aktarım sırası: tek tek ya da birkaçı birlikte, istediğiniz dosya önce (Pro)
+• Büyük dosyalar asla baştan başlamaz: biten parçalar korunur
+• Yerleşik tarayıcıda daha akıcı oynatma
+• Kararlılık ve hız iyileştirmeleri

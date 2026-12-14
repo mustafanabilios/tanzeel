@@ -1,1 +1,5 @@
-Terima kasih atas sambutan hangat untuk Tanzeel Pro! Pembaruan ini membawa perbaikan kecil dan stabilitas lebih baik.
+• Ekstrak ZIP sekali ketuk, kini untuk semua
+• Urutan transfer: satu per satu atau beberapa sekaligus, file mana pun duluan (Pro)
+• File besar tak pernah mulai dari nol: bagian yang selesai tetap tersimpan
+• Pemutaran lebih lancar di browser bawaan
+• Peningkatan stabilitas dan kecepatan

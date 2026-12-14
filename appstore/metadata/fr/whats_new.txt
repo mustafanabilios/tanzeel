@@ -1,1 +1,5 @@
-Merci pour le bel accueil réservé à Tanzeel Pro ! Cette mise à jour apporte de petites améliorations et plus de stabilité.
+• Décompression des ZIP d'un geste, désormais pour tous
+• Ordre des transferts : un par un ou plusieurs ensemble, et n'importe quel fichier en premier (Pro)
+• Les gros fichiers ne repartent jamais de zéro : les parties terminées sont conservées
+• Lecture plus fluide dans le navigateur intégré
+• Améliorations de stabilité et de vitesse

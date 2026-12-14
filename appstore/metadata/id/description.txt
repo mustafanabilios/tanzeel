@@ -1,5 +1,8 @@
 Tanzeel adalah pengatur file dan browser untuk iPhone. Simpan dokumen, arsip, dan media yang berhak Anda simpan dalam satu folder di perangkat — dan biarkan file besar selesai sendiri, bahkan saat Anda keluar dari app.
 
+EKSTRAK SEKALI KETUK
+Buka arsip ZIP langsung ke folder di sebelahnya, tanpa app lain.
+
 TRANSFER LEBIH CEPAT
 Jika server mendukung, Tanzeel membagi file besar menjadi beberapa bagian, mentransfernya lewat beberapa koneksi sekaligus, lalu menggabung dan memverifikasinya.
 
@@ -17,7 +20,7 @@ Versi gratis mencakup hal penting. Pro menambahkan:
 • Hingga 16 koneksi per file, bukan 4
 • File tanpa batas sekaligus
 • Transfer terjadwal (malam ini atau Wi-Fi saja)
-• Ekstrak arsip ZIP di app
+• Urutan transfer: file mana pun duluan, atur antrean
 • Folder pribadi yang hanya dibuka Face ID
 • Urut otomatis ke Video, Audio, Dokumen, Arsip, dan Gambar
 • Melanjutkan tautan kedaluwarsa

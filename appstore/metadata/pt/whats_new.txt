@@ -1,1 +1,5 @@
-Obrigado pela ótima recepção do Tanzeel Pro! Esta atualização traz pequenos ajustes e mais estabilidade.
+• Descompacte ZIP com um toque, agora para todos
+• Ordem de transferência: um por um ou vários juntos, e qualquer arquivo primeiro (Pro)
+• Arquivos grandes nunca recomeçam do zero: as partes concluídas ficam guardadas
+• Reprodução mais suave no navegador integrado
+• Melhorias de estabilidade e velocidade

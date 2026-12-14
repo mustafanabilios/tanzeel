@@ -1,1 +1,5 @@
-Danke für den tollen Start von Tanzeel Pro! Dieses Update bringt kleine Verbesserungen und mehr Stabilität.
+• ZIP mit einem Tipp entpacken – jetzt für alle
+• Übertragungsreihenfolge: nacheinander oder mehrere zusammen, jede Datei zuerst (Pro)
+• Große Dateien fangen nie von vorn an: fertige Teile bleiben erhalten
+• Flüssigere Wiedergabe im integrierten Browser
+• Verbesserungen bei Stabilität und Tempo

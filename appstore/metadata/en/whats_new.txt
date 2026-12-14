@@ -1,1 +1,5 @@
-Thank you for the warm welcome to Tanzeel Pro! This update brings small refinements and stability improvements.
+• Unzip ZIP archives in one tap — now for everyone
+• Transfer order: one file at a time or several together, and put any file first (Pro)
+• Big files never start over: finished parts are always kept
+• Smoother playback in the built-in browser
+• Reliability and speed improvements

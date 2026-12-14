@@ -1,5 +1,8 @@
 Tanzeel est un organiseur de fichiers et un navigateur pour iPhone. Gardez dans un dossier de votre appareil les documents, archives et médias que vous avez le droit de conserver — et laissez les gros fichiers se terminer seuls, même quand vous quittez l'app.
 
+DÉCOMPRESSEZ D'UN GESTE
+Ouvrez une archive ZIP directement dans un dossier à côté, sans autre app.
+
 DES TRANSFERTS PLUS RAPIDES
 Si le serveur le permet, Tanzeel découpe un gros fichier en parties transférées par plusieurs connexions à la fois, puis les assemble et les vérifie.
 
@@ -17,7 +20,7 @@ La version gratuite couvre l'essentiel. Pro ajoute :
 • Jusqu'à 16 connexions par fichier au lieu de 4
 • Fichiers illimités en même temps
 • Transferts programmés (cette nuit ou en Wi-Fi uniquement)
-• Décompression des ZIP dans l'app
+• Ordre des transferts : n'importe quel fichier en premier, file réorganisable
 • Un dossier privé qui ne s'ouvre qu'avec Face ID
 • Tri automatique en Vidéos, Audio, Documents, Archives et Images
 • Reprise d'un lien expiré
