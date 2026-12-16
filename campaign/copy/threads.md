@@ -5,12 +5,12 @@
 
 2/ So I built the app I wanted. No Mac, no desktop: designed, coded and shipped from my phone, with cloud builds.
 
-3/ It's called Tanzeel Files. It lands in 3 days. #FinishEveryFile
+3/ It's called Tanzeel. It lands in 3 days. #FinishEveryFile
 
 [Optional: add one line of your own story here. Personal stories travel further than feature lists.]
 
 ## launch
-1/ Tanzeel Files is live on the App Store. Here's what it does, in one thread 🧵
+1/ Tanzeel is live on the App Store. Here's what it does, in one thread 🧵
 
 2/ Transfers keep going in the background, to the very last byte. Progress shows on your Lock Screen and in the Dynamic Island.
 
@@ -24,7 +24,7 @@
 https://apps.apple.com/app/tanzeel-files/id6840929992
 
 ## week1
-1/ One week of Tanzeel Files. Thank you. A few things I learned from your messages 👇
+1/ One week of Tanzeel. Thank you. A few things I learned from your messages 👇
 2/ [Most requested feature]
 3/ [A bug you fixed this week]
 4/ [Most surprising use case]
@@ -32,12 +32,12 @@ https://apps.apple.com/app/tanzeel-files/id6840929992
 (Fill the brackets with real facts only.)
 
 ## pro
-1/ Tanzeel Pro is here. Six things switch on 🧵
+1/ Tanzeel Pro is here. Five things switch on 🧵
 2/ Up to 16 connections per file instead of 4.
 3/ No queue: as many files at once as you add.
 4/ Scheduling: start at 02:00, Wi-Fi only, wake up to finished files.
 5/ Auto-sort into Videos, Audio, Documents, Archives.
-6/ One-tap unzip, and a private folder only Face ID opens.
+6/ A private folder only Face ID opens. (And one-tap unzip is now in the app for everyone.)
 7/ Go Pro inside the app. https://apps.apple.com/app/tanzeel-files/id6840929992
 
 ## week3
@@ -49,6 +49,6 @@ https://apps.apple.com/app/tanzeel-files/id6840929992
 2/ … (Only real App Store reviews or posts, quoted word for word and credited. Ask permission when quoting a person's post.)
 
 ## day30
-1/ 30 days ago Tanzeel Files went live. [Real number] people now use it to finish their files. Thank you.
+1/ 30 days ago Tanzeel went live. [Real number] people now use it to finish their files. Thank you.
 2/ What's next: [real roadmap item].
 3/ If Tanzeel saved you a restart, a rating helps a solo-built app reach more people. https://apps.apple.com/app/tanzeel-files/id6840929992

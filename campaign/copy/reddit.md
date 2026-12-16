@@ -9,7 +9,7 @@ Where it usually fits: r/iOSapps, r/SideProject, r/indiehackers, r/apple (only i
 **Body:**
 Hi all, solo dev here. My problem: big files on iPhone would fail when Wi-Fi dropped, when a signed link expired, or when I switched apps, and they always restarted from zero.
 
-So I built Tanzeel Files:
+So I built Tanzeel:
 - transfers keep going in the background, with a Live Activity
 - resumes from the last byte after a drop
 - with Pro, paste a fresh link to the same file when the old one expires, and it carries on
