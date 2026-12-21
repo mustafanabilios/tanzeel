@@ -60,7 +60,8 @@ private struct StreamJob: Codable {
 final class StreamEngine: NSObject {
     static let shared = StreamEngine()
 
-    var onProgress: ((UUID, Double) -> Void)?
+    /// Fraction done, and the bytes really received so far (for the speed).
+    var onProgress: ((UUID, Double, Int64?) -> Void)?
     var onStatus: ((UUID, String?) -> Void)?
     var onFinished: ((UUID) -> Void)?
     var onFailed: ((UUID, String) -> Void)?
@@ -98,6 +99,21 @@ final class StreamEngine: NSObject {
     private var completionHandlers: [String: () -> Void] = [:]
     private var saveWork: DispatchWorkItem?
     private let delegate = StreamTaskDelegate()
+    nonisolated static let meterForDelegate = SegmentMeter()
+    private var meter: SegmentMeter { Self.meterForDelegate }
+    /// Last sign of life of each job: bytes, a finished segment, or segments being queued.
+    private var beat: [UUID: TimeInterval] = [:]
+    /// Rounds of silence in a row; grows the patience and the size of the restart.
+    private var silentRounds: [UUID: Int] = [:]
+    private var queuedAt: [UUID: [String: TimeInterval]] = [:]
+    /// The bar never goes back when a connection is replaced.
+    private var shownFraction: [UUID: Double] = [:]
+    private var refusals: [UUID: [TimeInterval]] = [:]
+    private var reconnecting: Set<UUID> = []
+    /// Asking the playlist for new segment links; and how far the job was at the last time.
+    private var renewing: Set<UUID> = []
+    private var renewedAt: [UUID: Int] = [:]
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// Enough for nearly every film to be queued in full while the app is in the foreground:
     /// iOS treats tasks created later from the background as optional and may hold them back.
@@ -118,7 +134,7 @@ final class StreamEngine: NSObject {
             config.allowsExpensiveNetworkAccess = true
             config.allowsConstrainedNetworkAccess = true
             config.httpMaximumConnectionsPerHost = lane == 0 ? min(8, max(2, AppSettings.connectionsPerServer)) : lane
-            config.timeoutIntervalForRequest = 90
+            config.timeoutIntervalForRequest = TransferHealth.requestTimeout
             config.timeoutIntervalForResource = 7 * 24 * 60 * 60
             sessions[lane] = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         }
@@ -129,12 +145,24 @@ final class StreamEngine: NSObject {
     func owns(id: UUID) -> Bool { jobs[id] != nil }
 
     func hasTask(id: UUID) -> Bool {
-        !(running[id]?.isEmpty ?? true) || planning.contains(id) || assembling.contains(id)
+        !(running[id]?.isEmpty ?? true) || planning.contains(id) || assembling.contains(id) || renewing.contains(id)
     }
 
     func progress(id: UUID) -> Double? {
         guard let job = jobs[id], job.totalSegments > 0 else { return nil }
-        return Double(job.finishedSegments) / Double(job.totalSegments)
+        // Segments still arriving count too — a stream can be a handful of long segments.
+        let finished = job.finishedSegments
+        let average = finished > 0 ? Double(job.bytes) / Double(finished) : 1_000_000
+        var units = Double(finished)
+        for live in meter.snapshot(id).values {
+            let size = live.expected > 0 ? Double(live.expected) : max(average, 1)
+            units += min(0.97, Double(live.written) / size)
+        }
+        return min(1, units / Double(job.totalSegments))
+    }
+
+    private func receivedBytes(_ id: UUID) -> Int64 {
+        (jobs[id]?.bytes ?? 0) + meter.snapshot(id).values.reduce(0) { $0 + $1.written }
     }
 
     /// Starts (or continues) a transfer. A job that already exists keeps its finished segments.
@@ -157,6 +185,15 @@ final class StreamEngine: NSObject {
     func appDidBecomeActive() {
         for id in interruptedAssembly where jobs[id] != nil && !paused.contains(id) { assemble(id) }
         interruptedAssembly.removeAll()
+        meter.restartClocks()
+        for id in running.keys { beat[id] = Self.now }
+        startWaitingSegments()
+    }
+
+    /// Segments waiting out a back-off, or queued while iOS had the app in the background:
+    /// queue them again so they start now (the app is open, or the network just came back).
+    func startWaitingSegments() {
+        segmentFailures.removeAll()
         let held = heldBack
         heldBack = [:]
         for (id, keys) in held where jobs[id] != nil && !paused.contains(id) {
@@ -169,6 +206,107 @@ final class StreamEngine: NSObject {
             }
             if replaced { enqueue(id) }
         }
+    }
+
+    // MARK: - Watching for silence
+
+    /// Called every few seconds while the app is open. A mobile network or a tired server can
+    /// leave a connection open without sending anything; iOS waits very long before it gives up
+    /// on one, and says nothing meanwhile. Replace such connections ourselves.
+    func checkStalls() {
+        guard NetworkWatch.shared.isOnline else {
+            for id in running.keys where !paused.contains(id) && !(running[id]?.isEmpty ?? true) {
+                beat[id] = Self.now
+                showReconnecting(id, TransferHealth.offline)
+            }
+            meter.restartClocks()
+            return
+        }
+        let now = Self.now
+        for (id, tasks) in running where !tasks.isEmpty {
+            guard let job = jobs[id], let tracks = job.tracks, !paused.contains(id), !planning.contains(id),
+                  !assembling.contains(id), !steppingDown.contains(id), !renewing.contains(id) else { continue }
+            let live = meter.snapshot(id)
+            let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
+
+            // 1. Connections that were delivering and went quiet.
+            var dead = Set(live.filter { now - $0.value.movedAt > TransferHealth.quietConnection }.keys)
+
+            // 2. Accepted but never answered: segments long after it are finished already.
+            for (t, track) in tracks.enumerated() where job.done.indices.contains(t) {
+                guard let newest = job.done[t].lastIndex(of: true), newest > lanes * 2 else { continue }
+                for i in 0..<min(track.segments.count, newest - lanes * 2) where !job.done[t][i] {
+                    let key = SegmentTag.key(track: t, index: i)
+                    if tasks[key] != nil, live[key] == nil, now - (queuedAt[id]?[key] ?? now) > 20 { dead.insert(key) }
+                }
+            }
+            dead.formIntersection(tasks.keys)
+
+            // 3. The whole transfer is silent: replace what the connections are busy with; if that
+            //    doesn't help, everything.
+            let lastSign = max(beat[id] ?? now, live.values.map(\.movedAt).max() ?? 0)
+            if beat[id] == nil { beat[id] = now }
+            let round = silentRounds[id, default: 0]
+            let silent = now - lastSign
+            if silent > TransferHealth.silenceLimit(round: round) {
+                silentRounds[id] = round + 1
+                let ordered = tasks.keys.sorted { Self.order($0) < Self.order($1) }
+                dead.formUnion(round == 0 ? Array(ordered.prefix(lanes * 2)) : ordered)
+            } else if silent > 6 {
+                showReconnecting(id, TransferHealth.reconnecting)
+            }
+            guard !dead.isEmpty else { continue }
+            DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): replacing \(dead.count) silent connection(s), quiet \(Int(silent))s round=\(silentRounds[id, default: 0]) done=\(job.finishedSegments)/\(job.totalSegments)")
+            replace(id, dead)
+        }
+    }
+
+    private static func order(_ key: String) -> Int {
+        let parts = key.split(separator: ":").compactMap { Int($0) }
+        return parts.count == 2 ? parts[1] * 8 + parts[0] : .max
+    }
+
+    private func showReconnecting(_ id: UUID, _ text: String) {
+        reconnecting.insert(id)
+        onNote?(id, text)
+    }
+
+    /// Drops these connections and queues their segments again, first in line.
+    private func replace(_ id: UUID, _ keys: Set<String>) {
+        let work = Self.workFolder(for: id)
+        let group = DispatchGroup()
+        for key in keys {
+            guard let task = running[id]?.removeValue(forKey: key) else { continue }
+            meter.end(id, key)
+            hand(over: task, work: work, group: group)
+        }
+        beat[id] = Self.now
+        var continued = false
+        let resume: @MainActor () -> Void = { [weak self] in
+            guard !continued else { return }
+            continued = true
+            self?.enqueue(id)
+        }
+        group.notify(queue: .main) { MainActor.assumeIsolated { resume() } }
+        // The system normally hands partial data over within milliseconds; never wait for it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { resume() } }
+    }
+
+    /// Cancels a task, keeping what it already received when that is worth it.
+    private func hand(over task: URLSessionDownloadTask, work: URL, group: DispatchGroup) {
+        guard let tag = SegmentTag(task.taskDescription), task.countOfBytesReceived > TransferHealth.worthKeeping else {
+            task.cancel()
+            return
+        }
+        group.enter()
+        task.cancel(byProducingResumeData: { data in
+            if let data {
+                let url = StreamAssembler.segmentURL(work: work, track: tag.track, index: tag.index).appendingPathExtension("resume")
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: url, options: [.atomic])
+            }
+            group.leave()
+        })
     }
 
     func pause(id: UUID) {
@@ -185,7 +323,7 @@ final class StreamEngine: NSObject {
     @discardableResult
     func ensureRunning(id: UUID) -> Bool {
         guard let job = jobs[id] else { return false }
-        if paused.contains(id) || planning.contains(id) || assembling.contains(id) { return true }
+        if paused.contains(id) || planning.contains(id) || assembling.contains(id) || renewing.contains(id) { return true }
         if job.tracks != nil {
             recoverFilesOnDisk(id)
             if let current = jobs[id], current.finishedSegments >= current.totalSegments {
@@ -226,53 +364,31 @@ final class StreamEngine: NSObject {
         planning.remove(id)
         recentFailures[id] = nil
         segmentFailures[id] = nil
+        forget(id)
         save()
         try? FileManager.default.removeItem(at: Self.workFolder(for: id))
     }
 
+    private func forget(_ id: UUID) {
+        meter.clear(id)
+        beat[id] = nil
+        silentRounds[id] = nil
+        queuedAt[id] = nil
+        shownFraction[id] = nil
+        refusals[id] = nil
+        renewedAt[id] = nil
+        reconnecting.remove(id)
+        heldBack[id] = nil
+    }
+
     /// Swaps in a fresh link for the same video and continues with the missing segments.
     func refresh(id: UUID, manifest: URL, headers: [String: String]) async -> RefreshOutcome {
-        guard var job = jobs[id] else { return .failed(tr("الملف غير موجود في القائمة", "This file is no longer in the list")) }
         do {
-            let fresh = try await Self.planTracks(kind: job.kind, manifest: manifest, headers: headers,
-                                                  selection: job.selection, audioOnly: job.audioOnly, matching: job)
-            guard let old = job.tracks else {
-                job.manifest = manifest
-                job.headers = headers
-                jobs[id] = job
-                save()
-                run(id)
-                return .refreshed
-            }
-            guard fresh.tracks.count == old.count, zip(old, fresh.tracks).allSatisfy({ $0.matches($1) }) else {
-                return .failed(tr("الرابط الجديد لفيديو مختلف (عدد الأجزاء أو المدة غير مطابقة)",
-                                  "The new link is a different video (its length doesn't match)"))
-            }
-            // Finished segments keep their old entries (and keys); the rest move to the fresh link.
-            var merged: [SegmentTrack] = []
-            for (t, pair) in zip(old, fresh.tracks).enumerated() {
-                var track = pair.1
-                let offset = pair.0.keys.count
-                track.keys = pair.0.keys + pair.1.keys
-                for i in track.segments.indices {
-                    if job.done[t][i] {
-                        track.segments[i] = pair.0.segments[i]
-                    } else if let k = track.segments[i].keyIndex {
-                        track.segments[i].keyIndex = k + offset
-                    }
-                }
-                if job.initDone[t] { track.initSegment = pair.0.initSegment }
-                track.container = pair.0.container == .unknown ? track.container : pair.0.container
-                merged.append(track)
-            }
+            let job = try await relinked(id, manifest: manifest, headers: headers)
             cancelTasks(id)
-            job.manifest = manifest
-            job.headers = headers
-            job.tracks = merged
-            job.selection = fresh.selection
-            job.strikes = 0
-            try await Self.fetchKeys(for: merged, headers: headers, work: Self.workFolder(for: id))
             jobs[id] = job
+            refusals[id] = nil
+            renewedAt[id] = nil
             save()
             paused.remove(id)
             run(id)
@@ -280,6 +396,98 @@ final class StreamEngine: NSObject {
         } catch {
             return .failed(Self.message(for: error))
         }
+    }
+
+    private struct RelinkError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// The job with its missing segments pointing at the links `manifest` hands out now.
+    private func relinked(_ id: UUID, manifest: URL, headers: [String: String]) async throws -> StreamJob {
+        guard let start = jobs[id] else {
+            throw RelinkError(errorDescription: tr("الملف غير موجود في القائمة", "This file is no longer in the list"))
+        }
+        let fresh = try await Self.planTracks(kind: start.kind, manifest: manifest, headers: headers,
+                                              selection: start.selection, audioOnly: start.audioOnly, matching: start)
+        // Segments may have finished while the playlist was being read.
+        guard var job = jobs[id] else { throw CancellationError() }
+        job.manifest = manifest
+        job.headers = headers
+        job.strikes = 0
+        guard let old = job.tracks else { return job }
+        guard fresh.tracks.count == old.count, zip(old, fresh.tracks).allSatisfy({ $0.matches($1) }) else {
+            throw RelinkError(errorDescription: tr("الرابط الجديد لفيديو مختلف (عدد الأجزاء أو المدة غير مطابقة)",
+                                                   "The new link is a different video (its length doesn't match)"))
+        }
+        // Finished segments keep their old entries (and keys); the rest move to the fresh link.
+        var merged: [SegmentTrack] = []
+        for (t, pair) in zip(old, fresh.tracks).enumerated() {
+            var track = pair.1
+            let offset = pair.0.keys.count
+            track.keys = pair.0.keys + pair.1.keys
+            for i in track.segments.indices {
+                if job.done[t][i] {
+                    track.segments[i] = pair.0.segments[i]
+                } else if let k = track.segments[i].keyIndex {
+                    track.segments[i].keyIndex = k + offset
+                }
+            }
+            if job.initDone[t] { track.initSegment = pair.0.initSegment }
+            track.container = pair.0.container == .unknown ? track.container : pair.0.container
+            merged.append(track)
+        }
+        try await Self.fetchKeys(for: merged, headers: headers, work: Self.workFolder(for: id))
+        guard let latest = jobs[id] else { throw CancellationError() }
+        job.tracks = merged
+        job.selection = fresh.selection
+        job.done = latest.done
+        job.initDone = latest.initDone
+        job.bytes = latest.bytes
+        return job
+    }
+
+    /// Segment links often expire while the playlist that lists them still works. Read the
+    /// playlist again, as any player does, before telling anyone the link is dead.
+    private func renew(_ id: UUID, status: Int) {
+        guard let job = jobs[id], !renewing.contains(id) else { return }
+        renewing.insert(id)
+        renewedAt[id] = job.finishedSegments
+        refusals[id] = nil
+        let before = Self.nextMissing(job)
+        DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): HTTP \(status), reading the playlist again")
+        showReconnecting(id, TransferHealth.reconnecting)
+        cancelTasks(id)
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.renew") { background.end() }
+        Task { @MainActor in
+            let result: Result<StreamJob, Error>
+            do { result = .success(try await self.relinked(id, manifest: job.manifest, headers: job.headers)) }
+            catch { result = .failure(error) }
+            self.renewing.remove(id)
+            defer { background.end() }
+            guard self.jobs[id] != nil else { return }
+            if case .success(let renewed) = result, Self.nextMissing(renewed) != before {
+                DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): new segment links, continuing")
+                self.jobs[id] = renewed
+                self.save()
+                if !self.paused.contains(id) { self.run(id) }
+                return
+            }
+            guard !self.paused.contains(id) else { return }
+            // Same links again: it's the number of connections, or the link really is gone.
+            if let current = self.jobs[id], current.lane != 1 {
+                self.stepDown(id)
+            } else {
+                self.retryLater(id, after: 3)
+            }
+        }
+    }
+
+    private static func nextMissing(_ job: StreamJob) -> URL? {
+        for (t, track) in (job.tracks ?? []).enumerated() {
+            if let i = track.segments.indices.first(where: { !job.done[t][$0] }) { return track.segments[i].url }
+        }
+        return nil
     }
 
     // MARK: - Background session plumbing
@@ -312,22 +520,32 @@ final class StreamEngine: NSObject {
                 continue
             }
             running[tag.id, default: [:]][tag.key] = download
+            queuedAt[tag.id, default: [:]][tag.key] = Self.now
+            beat[tag.id] = Self.now
+            if download.countOfBytesReceived > 0 {
+                meter.move(tag, written: download.countOfBytesReceived, expected: download.countOfBytesExpectedToReceive)
+            }
         }
     }
 
     // MARK: - Run
 
     private func run(_ id: UUID) {
-        guard var job = jobs[id], !paused.contains(id), !planning.contains(id), !assembling.contains(id) else { return }
+        guard var job = jobs[id], !paused.contains(id), !planning.contains(id), !assembling.contains(id),
+              !renewing.contains(id) else { return }
         if job.tracks == nil {
             planning.insert(id)
             onStatus?(id, tr("جارٍ تجهيز الأجزاء…", "Preparing segments…"))
             Task { @MainActor in
                 defer { self.planning.remove(id) }
                 do {
-                    let planned = try await Self.planTracks(kind: job.kind, manifest: job.manifest, headers: job.headers,
-                                                            selection: job.selection, audioOnly: job.audioOnly, matching: nil)
-                    try await Self.fetchKeys(for: planned.tracks, headers: job.headers, work: Self.workFolder(for: id))
+                    // A weak network can drop the first request too: that's no reason to give up.
+                    let planned = try await Self.patiently {
+                        let planned = try await Self.planTracks(kind: job.kind, manifest: job.manifest, headers: job.headers,
+                                                                selection: job.selection, audioOnly: job.audioOnly, matching: nil)
+                        try await Self.fetchKeys(for: planned.tracks, headers: job.headers, work: Self.workFolder(for: id))
+                        return planned
+                    }
                     guard self.jobs[id] != nil else { return }
                     job.tracks = planned.tracks
                     job.selection = planned.selection
@@ -359,6 +577,16 @@ final class StreamEngine: NSObject {
         report(id, force: true)
     }
 
+    private static func patiently<T>(_ work: @MainActor () async throws -> T) async throws -> T {
+        for wait in [2.0, 5, 10, 15] {
+            do { return try await work() } catch let error as URLError where !CompletionInfo(error: error).isPermanent {
+                DiagnosticsLog.add("stream plan: network error \(error.code.rawValue), trying again")
+                try await Task.sleep(for: .seconds(wait))
+            }
+        }
+        return try await work()
+    }
+
     /// Segments that reached the disk while the app was away but weren't recorded.
     private func recoverFilesOnDisk(_ id: UUID) {
         guard var job = jobs[id], let tracks = job.tracks else { return }
@@ -384,7 +612,7 @@ final class StreamEngine: NSObject {
     /// that keeps working while iOS has the app suspended — unlike an app timer).
     private func enqueue(_ id: UUID, notBefore: Date? = nil) {
         guard let job = jobs[id], let tracks = job.tracks, let session = sessions[job.lane],
-              !steppingDown.contains(id), !paused.contains(id) else { return }
+              !steppingDown.contains(id), !paused.contains(id), !renewing.contains(id) else { return }
         var queued = running[id] ?? [:]
         guard queued.count < Self.maxQueued else { return }
         let work = Self.workFolder(for: id)
@@ -416,8 +644,9 @@ final class StreamEngine: NSObject {
             if let notBefore { task.earliestBeginDate = notBefore }
             task.priority = order < 8 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             order += 1
-            if inBackground, !resumed { heldBack[id, default: []].insert(key) }
+            if (inBackground || notBefore != nil), !resumed { heldBack[id, default: []].insert(key) }
             queued[key] = task
+            queuedAt[id, default: [:]][key] = Self.now + (notBefore.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
             task.resume()
         }
 
@@ -433,32 +662,22 @@ final class StreamEngine: NSObject {
             if queued.count >= Self.maxQueued { break }
         }
         running[id] = queued
-        onNote?(id, job.lane == 0 ? nil : laneNote(job.lane))
+        if order > 0, order == queued.count {
+            // Nothing else is running: silence only counts from when these may start.
+            beat[id] = Self.now + (notBefore.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
+        }
+        if !reconnecting.contains(id) { onNote?(id, job.lane == 0 ? nil : laneNote(job.lane)) }
     }
 
     private func cancelTasks(_ id: UUID, then: (@MainActor () -> Void)? = nil) {
+        meter.clear(id)
         guard let tasks = running.removeValue(forKey: id), !tasks.isEmpty else {
             then?()
             return
         }
         let work = Self.workFolder(for: id)
         let group = DispatchGroup()
-        for (_, task) in tasks {
-            guard let tag = SegmentTag(task.taskDescription) else { task.cancel(); continue }
-            // Long segments (whole files, big byte ranges) keep their partial data.
-            if task.countOfBytesReceived > 1_000_000 {
-                group.enter()
-                task.cancel(byProducingResumeData: { data in
-                    if let data {
-                        let url = StreamAssembler.segmentURL(work: work, track: tag.track, index: tag.index).appendingPathExtension("resume")
-                        try? data.write(to: url, options: [.atomic])
-                    }
-                    group.leave()
-                })
-            } else {
-                task.cancel()
-            }
-        }
+        for task in tasks.values { hand(over: task, work: work, group: group) }
         if let then {
             group.notify(queue: .main) { MainActor.assumeIsolated { then() } }
         }
@@ -484,9 +703,18 @@ final class StreamEngine: NSObject {
                 return
             }
         }
+        meter.end(tag.id, tag.key)
+        beat[tag.id] = Self.now
         guard (200..<300).contains(status), let file else {
             if let file { try? FileManager.default.removeItem(at: file) }
             refused(tag, status: status)
+            return
+        }
+        // A part of a file must be exactly that part (some servers answer with the whole file).
+        if let wanted = expectedLength(tag, in: job), wanted != bytes {
+            try? FileManager.default.removeItem(at: file)
+            DiagnosticsLog.add("stream \(tag.id.uuidString.prefix(8)): segment \(tag.index) has \(bytes) of \(wanted) bytes, fetching it again")
+            retry(tag)
             return
         }
         let destination = StreamAssembler.segmentURL(work: Self.workFolder(for: tag.id), track: tag.track, index: tag.index)
@@ -499,6 +727,8 @@ final class StreamEngine: NSObject {
         }
         if tag.index < 0 { job.initDone[tag.track] = true } else { job.done[tag.track][tag.index] = true }
         segmentFailures[tag.id]?[tag.key] = nil
+        queuedAt[tag.id]?[tag.key] = nil
+        silentRounds[tag.id] = nil
         job.bytes += bytes
         job.strikes = 0
         jobs[tag.id] = job
@@ -519,12 +749,25 @@ final class StreamEngine: NSObject {
         // Only react to the task we're tracking (cancelled and replaced tasks report here too).
         guard let current = running[tag.id]?[tag.key], ObjectIdentifier(current) == taskRef else { return }
         running[tag.id]?[tag.key] = nil
+        meter.end(tag.id, tag.key)
+        beat[tag.id] = Self.now
         if let data = info.resumeData {
             let url = StreamAssembler.segmentURL(work: Self.workFolder(for: tag.id), track: tag.track, index: tag.index).appendingPathExtension("resume")
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic])
         }
-        guard !paused.contains(tag.id), !info.isCancelled else { return }
+        guard !paused.contains(tag.id) else { return }
+        if info.isCancelled {
+            // Cancelled by the system, not by us (ours are no longer tracked): carry on.
+            retry(tag)
+            return
+        }
+        DiagnosticsLog.add("stream \(tag.id.uuidString.prefix(8)): segment \(tag.key) ended code=\(info.code?.rawValue ?? 0) after \(info.receivedBytes) bytes")
+        if info.isStorageProblem {
+            onFailed?(tag.id, info.message ?? tr("تعذّر حفظ جزء من الفيديو — تحقق من المساحة المتاحة",
+                                                 "Couldn't save part of the video — check available storage"))
+            return
+        }
 
         // Several connections turned away before a single byte usually means the server limits
         // connections. A weak network (timeouts, offline, drops mid-transfer) never counts.
@@ -539,36 +782,59 @@ final class StreamEngine: NSObject {
                 return
             }
         }
-        var counts = segmentFailures[tag.id] ?? [:]
-        let attempt = (counts[tag.key] ?? 0) + 1
-        counts[tag.key] = attempt
-        segmentFailures[tag.id] = counts
-        retryLater(tag.id, after: min(120, 2 * pow(2, Double(min(attempt, 7) - 1))))
+        retry(tag)
+    }
+
+    /// Queues one segment again after a short back-off that grows with its failures.
+    private func retry(_ tag: SegmentTag, atLeast: TimeInterval = 0) {
+        let attempt = (segmentFailures[tag.id]?[tag.key] ?? 0) + 1
+        segmentFailures[tag.id, default: [:]][tag.key] = attempt
+        let foreground = UIApplication.shared.applicationState == .active
+        retryLater(tag.id, after: max(atLeast, TransferHealth.retryDelay(attempt: attempt, foreground: foreground)))
+    }
+
+    private func expectedLength(_ tag: SegmentTag, in job: StreamJob) -> Int64? {
+        guard let tracks = job.tracks, tracks.indices.contains(tag.track) else { return nil }
+        let track = tracks[tag.track]
+        let segment = tag.index < 0 ? track.initSegment : (track.segments.indices.contains(tag.index) ? track.segments[tag.index] : nil)
+        guard let parts = segment?.range?.split(separator: "-"), parts.count == 2,
+              let start = Int64(parts[0]), let end = Int64(parts[1]) else { return nil }
+        return end - start + 1
     }
 
     /// The server answered with an error status for one segment.
     private func refused(_ tag: SegmentTag, status: Int) {
-        guard var job = jobs[tag.id] else { return }
-        let limiting = [401, 403, 404, 410, 420, 421, 429, 451, 503, 509].contains(status) || (500...599).contains(status)
-        if limiting, job.lane != 1 {
-            stepDown(tag.id)
+        guard var job = jobs[tag.id], !renewing.contains(tag.id), !steppingDown.contains(tag.id) else { return }
+        let id = tag.id
+        DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): HTTP \(status) on segment \(tag.key) lane=\(job.lane)")
+        let gone = [401, 403, 404, 410, 416].contains(status)
+        let limiting = gone || [420, 421, 429, 451, 509].contains(status) || (500...599).contains(status)
+        guard limiting else { retry(tag, atLeast: 3); return }
+
+        // One refusal is an accident: just ask for that segment again. Only several within a few
+        // seconds mean something, and then nothing that already arrived is thrown away.
+        let now = Self.now
+        let recent = (refusals[id] ?? []).filter { now - $0 < TransferHealth.refusalWindow } + [now]
+        refusals[id] = recent
+        let mayRenew = gone && renewedAt[id] != job.finishedSegments
+        if job.lane != 1 {
+            guard recent.count >= TransferHealth.refusalsBeforeSlowingDown else { retry(tag); return }
+            refusals[id] = nil
+            if mayRenew { renew(id, status: status) } else { stepDown(id) }
             return
         }
-        switch status {
-        case 401, 403, 404, 410, 416:
-            // Already on one connection: one more polite try, then the link is really gone.
-            job.strikes += 1
-            jobs[tag.id] = job
-            if job.strikes >= 2 {
-                cancelTasks(tag.id)
-                save()
-                onExpired?(tag.id, tr("انتهت صلاحية الرابط (\(status)) — حدّثه وكمّل من حيث توقف",
-                                      "The link expired (\(status)) — refresh it to continue where it stopped"))
-            } else {
-                retryLater(tag.id, after: 6)
-            }
-        default:
-            retryLater(tag.id, after: 15)
+        guard gone else { retry(tag, atLeast: 5); return }
+        if mayRenew { renew(id, status: status); return }
+        // One connection, fresh links, still refused: a few patient tries, then it's really gone.
+        job.strikes += 1
+        jobs[id] = job
+        if job.strikes >= 4 {
+            cancelTasks(id)
+            save()
+            onExpired?(id, tr("انتهت صلاحية الرابط (\(status)) — حدّثه وكمّل من حيث توقف",
+                              "The link expired (\(status)) — refresh it to continue where it stopped"))
+        } else {
+            retryLater(id, after: [3, 8, 20][min(job.strikes - 1, 2)])
         }
     }
 
@@ -608,6 +874,10 @@ final class StreamEngine: NSObject {
     }
 
     fileprivate func received(_ id: UUID) {
+        silentRounds[id] = nil
+        if reconnecting.remove(id) != nil, let job = jobs[id] {
+            onNote?(id, job.lane == 0 ? nil : laneNote(job.lane))
+        }
         report(id)
     }
 
@@ -615,7 +885,9 @@ final class StreamEngine: NSObject {
         let now = ProcessInfo.processInfo.systemUptime
         guard force || now - (lastReport[id] ?? 0) >= 0.3, let fraction = progress(id: id) else { return }
         lastReport[id] = now
-        onProgress?(id, min(0.99, fraction))
+        let shown = min(0.99, max(fraction, shownFraction[id] ?? 0))
+        shownFraction[id] = shown
+        onProgress?(id, shown, receivedBytes(id))
     }
 
     // MARK: - Assemble
@@ -680,8 +952,9 @@ final class StreamEngine: NSObject {
                     engine.assemblyRestarts[id] = nil
                     try? FileManager.default.removeItem(at: work)
                     engine.jobs[id] = nil
+                    engine.forget(id)
                     engine.save()
-                    engine.onProgress?(id, 1)
+                    engine.onProgress?(id, 1, nil)
                     engine.onFinished?(id)
                 case .failure(let error):
                     DiagnosticsLog.add("merge \(short) ended after \(seconds)s: \(error) app=\(UIApplication.shared.applicationState.rawValue)")
@@ -699,6 +972,7 @@ final class StreamEngine: NSObject {
                             engine.jobs[id] = job
                         }
                         engine.recoverFilesOnDisk(id)
+                        engine.shownFraction[id] = nil
                         // Fetch what's missing — never go straight back into a merge from here.
                         let missing = (engine.jobs[id]?.totalSegments ?? 0) - (engine.jobs[id]?.finishedSegments ?? 0)
                         DiagnosticsLog.add("merge \(short) missing segment(s): \(missing) to fetch again")
@@ -944,6 +1218,7 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let tag = SegmentTag(downloadTask.taskDescription) else { return }
+        StreamEngine.meterForDelegate.move(tag, written: totalBytesWritten, expected: totalBytesExpectedToWrite)
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         let forward = now - (lastForward[tag.id] ?? 0) >= 0.5
@@ -953,6 +1228,12 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
         DispatchQueue.main.async {
             MainActor.assumeIsolated { StreamEngine.shared.received(tag.id) }
         }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64,
+                    expectedTotalBytes: Int64) {
+        guard let tag = SegmentTag(downloadTask.taskDescription) else { return }
+        StreamEngine.meterForDelegate.move(tag, written: fileOffset, expected: expectedTotalBytes)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

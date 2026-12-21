@@ -141,7 +141,8 @@ struct DownloadRow: View {
         switch item.state {
         case .downloading:
             if let note = item.note { return note }
-            var parts = [sizeText, TanzeelFormat.speed(speed)]
+            var parts = [sizeText]
+            if speed > 0 { parts.append(TanzeelFormat.speed(speed)) }
             if let eta = item.secondsRemaining(speed: speed) {
                 parts.append(TanzeelFormat.remaining(eta))
             }

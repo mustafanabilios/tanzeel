@@ -19,6 +19,11 @@ struct CompletionInfo {
         return [.networkConnectionLost, .cannotConnectToHost, .badServerResponse, .cannotParseResponse].contains(code)
     }
 
+    /// No room left, or the file can't be written: trying again won't help.
+    var isStorageProblem = false
+    /// Something only the person or the site can fix. Everything else is worth trying again.
+    var isPermanent = false
+
     init(error: Error?) {
         guard let error else {
             succeeded = true
@@ -34,6 +39,11 @@ struct CompletionInfo {
         resumeData = urlError?.downloadTaskResumeData
         isCancelled = urlError?.code == .cancelled
         isTransient = CompletionInfo.transientCodes.contains(urlError?.code ?? .unknown)
+        let raw = error as NSError
+        let underlying = raw.userInfo[NSUnderlyingErrorKey] as? NSError
+        isStorageProblem = [.cannotWriteToFile, .cannotCreateFile, .cannotMoveFile].contains(urlError?.code ?? .unknown)
+            || [raw, underlying].contains { $0?.domain == NSPOSIXErrorDomain && $0?.code == Int(ENOSPC) }
+        isPermanent = isStorageProblem || CompletionInfo.permanentCodes.contains(urlError?.code ?? .unknown)
         message = CompletionInfo.arabicMessage(for: urlError) ?? error.localizedDescription
     }
 
@@ -41,6 +51,13 @@ struct CompletionInfo {
         .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost,
         .dnsLookupFailed, .cannotFindHost, .secureConnectionFailed, .internationalRoamingOff,
         .dataNotAllowed, .callIsActive, .backgroundSessionWasDisconnected, .cannotLoadFromNetwork
+    ]
+
+    private static let permanentCodes: Set<URLError.Code> = [
+        .badURL, .unsupportedURL, .userAuthenticationRequired, .userCancelledAuthentication,
+        .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
+        .serverCertificateHasUnknownRoot, .clientCertificateRejected, .clientCertificateRequired,
+        .appTransportSecurityRequiresSecureConnection
     ]
 
     static func arabicMessage(for error: URLError?) -> String? {

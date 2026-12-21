@@ -100,6 +100,15 @@ final class DownloadManager {
     /// hold them back; they are queued again, normally, as soon as the app is open.
     @ObservationIgnored private var heldBack: [UUID: Set<Int>] = [:]
     @ObservationIgnored private var didReconcile = false
+    /// Bytes last seen on each running piece, and when they last grew.
+    @ObservationIgnored private var piecePulse: [UUID: [Int: (bytes: Int64, at: TimeInterval)]] = [:]
+    @ObservationIgnored private var pieceQueuedAt: [UUID: [Int: TimeInterval]] = [:]
+    /// Last sign of life of each file, and how many rounds of silence it had in a row.
+    @ObservationIgnored private var beat: [UUID: TimeInterval] = [:]
+    @ObservationIgnored private var silentRounds: [UUID: Int] = [:]
+    @ObservationIgnored private var refusals: [UUID: [TimeInterval]] = [:]
+    @ObservationIgnored private var linkStrikes: [UUID: Int] = [:]
+    @ObservationIgnored private var bestBytes: [UUID: Int64] = [:]
     @ObservationIgnored private var mergeProgress: [UUID: Double] = [:]
     @ObservationIgnored private var tickCount = 0
 
@@ -125,7 +134,7 @@ final class DownloadManager {
         config.allowsExpensiveNetworkAccess = true
         config.allowsConstrainedNetworkAccess = true
         config.httpMaximumConnectionsPerHost = AppSettings.connectionsPerServer
-        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForRequest = TransferHealth.requestTimeout
         config.timeoutIntervalForResource = 7 * 24 * 60 * 60 // a full week per file
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         laneSessions[0] = session
@@ -137,7 +146,7 @@ final class DownloadManager {
             laneConfig.allowsExpensiveNetworkAccess = true
             laneConfig.allowsConstrainedNetworkAccess = true
             laneConfig.httpMaximumConnectionsPerHost = lane
-            laneConfig.timeoutIntervalForRequest = 120
+            laneConfig.timeoutIntervalForRequest = TransferHealth.requestTimeout
             laneConfig.timeoutIntervalForResource = 7 * 24 * 60 * 60
             laneSessions[lane] = URLSession(configuration: laneConfig, delegate: delegate, delegateQueue: nil)
         }
@@ -148,7 +157,9 @@ final class DownloadManager {
         streams.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
         streams.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
         let engine = StreamEngine.shared
-        engine.onProgress = { id, fraction in DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction) }
+        engine.onProgress = { id, fraction, received in
+            DownloadManager.shared.handleStreamProgress(id: id, fraction: fraction, received: received)
+        }
         engine.onStatus = { id, status in DownloadManager.shared.handleStreamStatus(id: id, status: status) }
         engine.onNote = { id, note in DownloadManager.shared.handleStreamNote(id: id, note: note) }
         engine.onMerge = { id, fraction in
@@ -167,6 +178,8 @@ final class DownloadManager {
         dash.onFinished = { id in DownloadManager.shared.finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil) }
         dash.onFailed = { id, message in DownloadManager.shared.handleStreamFailure(id: id, message: message) }
 
+        NetworkWatch.shared.onBack = { DownloadManager.shared.networkCameBack() }
+        NetworkWatch.shared.start()
         reconcileWithSystem()
         DispatchQueue.main.async { HLSDownloader.shared.reconcile() }
     }
@@ -524,12 +537,25 @@ final class DownloadManager {
         drainInbox()
         HLSDownloader.shared.appDidBecomeActive()
         StreamEngine.shared.appDidBecomeActive()
+        // Time spent suspended isn't silence: start every clock again.
+        let now = Self.uptime
+        for id in pieceTasks.keys { beat[id] = now }
+        for id in piecePulse.keys { for index in piecePulse[id]!.keys { piecePulse[id]![index]!.at = now } }
         requeueHeldBack()
         if didReconcile { restartOrphans() }
         // Foreground is the only moment a Live Activity / continued task can be started.
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: true)
         if hasActive { ContinuedProcessingController.shared.beginIfNeeded() }
+    }
+
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// The network returned (or moved between Wi-Fi and cellular): nobody should sit out a back-off.
+    private func networkCameBack() {
+        guard didReconcile else { return }
+        StreamEngine.shared.startWaitingSegments()
+        requeueHeldBack()
     }
 
     func appDidEnterBackground() {
@@ -590,6 +616,10 @@ final class DownloadManager {
         if upgradeToPiecesIfPossible(id, index: index, written: written, expected: expected) { return }
         items[index].state = .downloading
         items[index].bytesWritten = max(0, written)
+        if items[index].retryCount > 0, written > (bestBytes[id] ?? 0) {
+            items[index].retryCount = 0 // moving forward again
+        }
+        bestBytes[id] = max(bestBytes[id] ?? 0, written)
         if expected > 0 { items[index].totalBytes = expected }
         items[index].errorMessage = nil
         if items[index].note != nil { items[index].note = nil }
@@ -645,7 +675,7 @@ final class DownloadManager {
         if info.isCancelled {
             // Cancelled by the system (e.g. the app was force-quit). Pick up where we stopped.
             startTask(for: id)
-        } else if info.isTransient && items[index].retryCount < 40 {
+        } else if !info.isPermanent && items[index].retryCount < (info.isTransient ? 40 : 12) {
             scheduleRetry(id, message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة المحاولة…", " — retrying…"))
         } else {
             items[index].state = .failed
@@ -761,6 +791,8 @@ final class DownloadManager {
         var live = pieceProgress[id] ?? [:]
         live[pieceIndex] = min(max(0, written), piece.length)
         pieceProgress[id] = live
+        piecePulse[id, default: [:]][pieceIndex] = (written, Self.uptime)
+        silentRounds[id] = nil
         recomputePieceBytes(at: index)
         items[index].state = .downloading
         items[index].errorMessage = nil
@@ -823,6 +855,10 @@ final class DownloadManager {
                 items[index].pieces = pieces
                 items[index].retryCount = 0
                 rangeTrouble[id] = nil
+                linkStrikes[id] = nil
+                silentRounds[id] = nil
+                beat[id] = Self.uptime
+                piecePulse[id]?[pieceIndex] = nil
                 pieceFailures[id]?[pieceIndex] = nil
                 pieceProgress[id]?[pieceIndex] = nil
                 recomputePieceBytes(at: index)
@@ -864,16 +900,35 @@ final class DownloadManager {
 
         // Many servers answer extra parallel connections with 403 / 429 / 503: use fewer
         // connections before concluding anything. Finished pieces are always kept.
+        // One such answer alone is an accident: only that piece is asked for again.
         let pushback = [401, 403, 404, 410, 420, 421, 429, 451, 509].contains(statusCode) || (500...599).contains(statusCode)
+        beat[id] = Self.uptime
+        piecePulse[id]?[pieceIndex] = nil
         if pushback, Self.lane(for: items[index].connectionLimit) != 1 {
-            stepDownPieces(id, reason: statusCode)
+            let now = Self.uptime
+            let recent = (refusals[id] ?? []).filter { now - $0 < TransferHealth.refusalWindow } + [now]
+            refusals[id] = recent
+            if recent.count >= TransferHealth.refusalsBeforeSlowingDown {
+                refusals[id] = nil
+                stepDownPieces(id, reason: statusCode)
+            } else {
+                schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting)
+            }
             didChange(forceActivity: true)
             return
         }
 
         switch statusCode {
         case 401, 403, 404, 410:
-            expire(id, statusCode: statusCode)
+            // Every request asks the original link again, so a new address is picked up by itself.
+            let strikes = (linkStrikes[id] ?? 0) + 1
+            linkStrikes[id] = strikes
+            if strikes >= 4 {
+                linkStrikes[id] = nil
+                expire(id, statusCode: statusCode)
+            } else {
+                schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting, atLeast: [3, 8, 20][strikes - 1])
+            }
         case 416:
             if items[index].pieces?.contains(where: \.done) == true {
                 // Usually a stale resume offset or a CDN node that disagrees: ask again cleanly.
@@ -904,6 +959,8 @@ final class DownloadManager {
             return
         }
         pieceTasks[id]?[pieceIndex] = nil
+        piecePulse[id]?[pieceIndex] = nil
+        beat[id] = Self.uptime
 
         if info.succeeded {
             // Finished without delivering a file (very rare): fetch the piece again.
@@ -950,6 +1007,8 @@ final class DownloadManager {
                                message: (info.message ?? tr("خطأ في الشبكة", "Network error")) + tr(" — إعادة الاتصال…", " — reconnecting…"))
         } else if info.looksLikeServerRefusal {
             schedulePieceRetry(id, piece: pieceIndex, message: tr("إعادة المحاولة…", "Retrying…"), limit: 30)
+        } else if !info.isPermanent {
+            schedulePieceRetry(id, piece: pieceIndex, message: info.message ?? TransferHealth.reconnecting, limit: 20)
         } else {
             fail(id, message: info.message ?? tr("تعذّر النقل", "Transfer failed"))
         }
@@ -959,13 +1018,17 @@ final class DownloadManager {
 
     // MARK: - Streams
 
-    private func handleStreamProgress(id: UUID, fraction: Double) {
+    private func handleStreamProgress(id: UUID, fraction: Double, received: Int64? = nil) {
         guard let index = index(of: id), items[index].state.isActive else { return }
         items[index].state = .downloading
         items[index].fractionOverride = fraction
         items[index].errorMessage = nil
         if let estimate = items[index].stream?.estimatedBytes, estimate > 0 {
             items[index].bytesWritten = Int64(Double(estimate) * fraction)
+        }
+        if let received {
+            measure(id, bytes: received) // bytes that really arrived, not the estimate
+        } else if fraction < 1 {
             measure(id, bytes: items[index].bytesWritten)
         }
         recomputeSnapshot()
@@ -1274,18 +1337,110 @@ final class DownloadManager {
             // Earlier pieces first, so the file fills in roughly from the start.
             task.priority = position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             position += 1
-            if inBackground, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
+            pieceQueuedAt[id, default: [:]][piece.index] = Self.uptime + (begin.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
+            if inBackground || notBefore != nil, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
             running[piece.index] = task
             task.resume()
         }
         pieceTasks[id] = running
+        if position > 0, position == running.count {
+            // Nothing else is running: silence only counts from when these may start.
+            beat[id] = Self.uptime + (begin.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
+        }
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
         if running.isEmpty { mergeIfComplete(id) }
         ensureTicker()
     }
 
+    /// Every few seconds while the app is open: replaces connections that stay open without
+    /// sending anything (see `StreamEngine.checkStalls`).
+    private func checkPieceStalls() {
+        let now = Self.uptime
+        for (id, tasks) in pieceTasks where !tasks.isEmpty {
+            guard let index = index(of: id), items[index].state.isActive, let pieces = items[index].pieces,
+                  !merging.contains(id), !steppingDown.contains(id), !items[index].isScheduled else { continue }
+            guard NetworkWatch.shared.isOnline else {
+                beat[id] = now
+                items[index].note = TransferHealth.offline
+                continue
+            }
+            let pulse = piecePulse[id] ?? [:]
+            let lane = Self.lane(for: items[index].connectionLimit)
+            let lanes = max(1, lane == 0 ? AppSettings.connectionsPerServer : lane)
+            var dead = Set(pulse.filter { now - $0.value.at > TransferHealth.quietConnection }.keys)
+
+            // Accepted but never answered: pieces long after it are finished already.
+            let ordered = pieces.sorted { $0.start < $1.start }
+            if let newest = ordered.lastIndex(where: \.done), newest > lanes * 2 {
+                for piece in ordered[..<(newest - lanes * 2)]
+                where !piece.done && pulse[piece.index] == nil && now - (pieceQueuedAt[id]?[piece.index] ?? now) > 20 {
+                    dead.insert(piece.index)
+                }
+            }
+            dead.formIntersection(tasks.keys)
+
+            let lastSign = max(beat[id] ?? now, pulse.values.map(\.at).max() ?? 0)
+            if beat[id] == nil { beat[id] = now }
+            let round = silentRounds[id, default: 0]
+            let silent = now - lastSign
+            if silent > TransferHealth.silenceLimit(round: round) {
+                silentRounds[id] = round + 1
+                let waiting = ordered.map(\.index).filter { tasks[$0] != nil }
+                dead.formUnion(round == 0 ? Array(waiting.prefix(lanes * 2)) : waiting)
+            } else if silent > 6, items[index].note == nil {
+                items[index].note = TransferHealth.reconnecting
+            }
+            guard !dead.isEmpty else { continue }
+            DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): replacing \(dead.count) silent connection(s), quiet \(Int(silent))s round=\(silentRounds[id, default: 0]) at=\(items[index].bytesWritten)")
+            replacePieces(id, dead)
+        }
+    }
+
+    private func replacePieces(_ id: UUID, _ indices: Set<Int>) {
+        let group = DispatchGroup()
+        for pieceIndex in indices {
+            guard let task = pieceTasks[id]?[pieceIndex] else { continue }
+            pieceTasks[id]?[pieceIndex] = nil
+            piecePulse[id]?[pieceIndex] = nil
+            resumedTasks.remove(task.laneKey)
+            guard task.countOfBytesReceived > TransferHealth.worthKeeping else {
+                pieceProgress[id]?[pieceIndex] = nil
+                task.cancel()
+                continue
+            }
+            group.enter()
+            task.cancel(byProducingResumeData: { data in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        let manager = DownloadManager.shared
+                        if manager.pieceTasks[id]?[pieceIndex] == nil {
+                            if let data {
+                                try? data.write(to: DownloadPaths.pieceResumeURL(for: id, index: pieceIndex), options: [.atomic])
+                            } else {
+                                manager.pieceProgress[id]?[pieceIndex] = nil
+                            }
+                        }
+                        group.leave()
+                    }
+                }
+            })
+        }
+        beat[id] = Self.uptime
+        var continued = false
+        let resume: @MainActor () -> Void = { [weak self] in
+            guard let self, !continued else { return }
+            continued = true
+            guard let index = self.index(of: id), self.items[index].state.isActive, !self.items[index].isQueued else { return }
+            self.startPieces(id)
+            self.recomputePieceBytes(at: index)
+        }
+        group.notify(queue: .main) { MainActor.assumeIsolated { resume() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { resume() } }
+    }
+
     private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool, then: (@MainActor () -> Void)? = nil) {
+        piecePulse[id] = nil
         guard let running = pieceTasks[id], !running.isEmpty else {
             pieceTasks[id] = nil
             then?()
@@ -1587,7 +1742,8 @@ final class DownloadManager {
     /// Queues the failed piece again right away; the *system* waits out the back-off
     /// (`earliestBeginDate`), so the retry happens even while iOS keeps the app suspended.
     /// Network trouble never gives up on its own — a weak connection only slows things down.
-    private func schedulePieceRetry(_ id: UUID, piece pieceIndex: Int? = nil, message: String, limit: Int? = nil) {
+    private func schedulePieceRetry(_ id: UUID, piece pieceIndex: Int? = nil, message: String, limit: Int? = nil,
+                                    atLeast: TimeInterval = 0) {
         guard let index = index(of: id) else { return }
         var attempt = 1
         if let pieceIndex {
@@ -1605,14 +1761,16 @@ final class DownloadManager {
             attempt = max(attempt, items[index].retryCount)
         }
         items[index].note = message
-        let delay = min(120, 2 * pow(2, Double(min(attempt, 7) - 1)))
+        let foreground = UIApplication.shared.applicationState == .active
+        let delay = max(atLeast, TransferHealth.retryDelay(attempt: attempt, foreground: foreground))
         startPieces(id, notBefore: Date().addingTimeInterval(delay))
     }
 
     private func scheduleRetry(_ id: UUID, message: String) {
         guard let index = index(of: id) else { return }
         items[index].retryCount += 1
-        let delay = min(120, pow(2, Double(min(items[index].retryCount, 7))))
+        let delay = TransferHealth.retryDelay(attempt: items[index].retryCount,
+                                              foreground: UIApplication.shared.applicationState == .active)
         guard tasks[id] == nil else { return }
         // Queued now, started by the system after the back-off — works while the app is suspended.
         startTask(for: id, notBefore: Date().addingTimeInterval(delay))
@@ -1623,6 +1781,7 @@ final class DownloadManager {
     /// Pieces queued from the background that haven't started yet: queue them again now that the
     /// app is in front, so iOS runs them right away instead of whenever it sees fit.
     private func requeueHeldBack() {
+        pieceFailures.removeAll()
         let held = heldBack
         heldBack = [:]
         for (id, indices) in held {
@@ -1885,6 +2044,10 @@ final class DownloadManager {
         if tickCount % 10 == 0, UIApplication.shared.applicationState == .active {
             StreamEngine.shared.checkMerges()
         }
+        if tickCount % 3 == 0, UIApplication.shared.applicationState == .active {
+            StreamEngine.shared.checkStalls()
+            checkPieceStalls()
+        }
 
         if !hasActive {
             ticker?.invalidate()
@@ -1933,10 +2096,15 @@ final class DownloadManager {
 /// Rolling-window transfer speed (last ~5 seconds).
 final class SpeedMeter {
     private var samples: [(time: TimeInterval, bytes: Int64)] = []
+    private var lastRaw: Int64 = 0
+    private var dropped: Int64 = 0
 
-    func add(bytes: Int64) {
+    func add(bytes raw: Int64) {
         let now = ProcessInfo.processInfo.systemUptime
-        if let last = samples.last, bytes < last.bytes { samples.removeAll() } // restarted
+        // A replaced connection can hand back a little: the speed of the others stays right.
+        if raw < lastRaw { dropped += lastRaw - raw }
+        lastRaw = raw
+        let bytes = raw + dropped
         samples.append((now, bytes))
         samples.removeAll { now - $0.time > 5 }
     }

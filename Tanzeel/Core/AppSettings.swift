@@ -63,23 +63,32 @@ enum AppSettings {
     /// Builds before 1.3.1 (31) could mistake a weak network for a site limiting connections and
     /// remember that. Forget those once; a site that really limits connections is detected again.
     static let clearedOldConnectionLimits: Bool = {
-        let flag = "hostConnectionLimitsCleared31"
+        // 48: one stray error answer used to be enough to slow a site down for good.
+        let flag = "hostConnectionLimitsCleared48"
         guard !UserDefaults.standard.bool(forKey: flag) else { return false }
         UserDefaults.standard.set(true, forKey: flag)
         UserDefaults.standard.removeObject(forKey: hostLimitsKey)
         return true
     }()
 
-    /// The number of connections a site accepted last time (nil = no limit seen).
+    /// A busy evening isn't forever: full speed is tried again a day later.
+    private static let hostLimitLifetime: TimeInterval = 24 * 60 * 60
+
+    private static func hostLimits() -> [String: [Double]] {
+        let all = (UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: [Double]]) ?? [:]
+        let now = Date().timeIntervalSince1970
+        return all.filter { $0.value.count == 2 && now - $0.value[1] < hostLimitLifetime }
+    }
+
+    /// The number of connections a site accepted in the last day (nil = no limit seen).
     static func connectionLimit(for host: String) -> Int? {
-        let limits = UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: Int]
-        return limits?[host.lowercased()]
+        hostLimits()[host.lowercased()].map { Int($0[0]) }
     }
 
     static func rememberConnectionLimit(_ limit: Int, for host: String) {
-        var limits = (UserDefaults.standard.dictionary(forKey: hostLimitsKey) as? [String: Int]) ?? [:]
+        var limits = hostLimits()
         let key = host.lowercased()
-        limits[key] = min(limit, limits[key] ?? Int.max)
+        limits[key] = [min(Double(limit), limits[key]?[0] ?? .infinity), Date().timeIntervalSince1970]
         if limits.count > 300 { limits = Dictionary(uniqueKeysWithValues: limits.prefix(300).map { ($0.key, $0.value) }) }
         UserDefaults.standard.set(limits, forKey: hostLimitsKey)
     }
