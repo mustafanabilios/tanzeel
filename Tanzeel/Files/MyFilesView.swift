@@ -349,12 +349,9 @@ struct FolderView: View {
     @ViewBuilder
     private func row(_ entry: FileEntry) -> some View {
         Group {
-            if entry.isFolder {
-                NavigationLink(value: entry.url) { FileRow(entry: entry) }
-            } else {
-                Button { open(entry) } label: { FileRow(entry: entry) }
-                    .buttonStyle(.plain)
-            }
+            // A plain button keeps the glass card full width (a NavigationLink adds a chevron outside it).
+            Button { open(entry) } label: { FileRow(entry: entry) }
+                .buttonStyle(.plain)
         }
         .contextMenu { menu(for: entry) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -459,7 +456,9 @@ struct FolderView: View {
     }
 
     private func open(_ entry: FileEntry) {
-        if Unzipper.isArchive(entry.url) {
+        if entry.isFolder {
+            AppRouter.shared.filesPath.append(entry.url)
+        } else if Unzipper.isArchive(entry.url) {
             Unzipper.run(entry.url)
         } else {
             previewURL = entry.url
@@ -527,7 +526,12 @@ struct FileRow: View {
                     .monospacedDigit()
             }
             Spacer(minLength: 0)
-            if Unzipper.isArchive(entry.url) {
+            if entry.isFolder {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, 6)
+            } else if Unzipper.isArchive(entry.url) {
                 Text(tr("فك", "Unzip"))
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
