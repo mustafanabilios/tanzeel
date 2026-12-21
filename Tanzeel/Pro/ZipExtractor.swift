@@ -5,7 +5,7 @@ import Foundation
 /// framework — no third-party code. Encrypted entries are refused.
 enum ZipExtractor {
     enum Failure: LocalizedError {
-        case notZip, encrypted, unsupported(UInt16), corrupt
+        case notZip, encrypted, unsupported(UInt16), corrupt, noSpace
 
         var errorDescription: String? {
             switch self {
@@ -13,6 +13,7 @@ enum ZipExtractor {
             case .encrypted: return tr("الأرشيف محمي بكلمة سر.", "The archive is password-protected.")
             case .unsupported: return tr("نوع ضغط غير مدعوم داخل الأرشيف.", "The archive uses an unsupported compression method.")
             case .corrupt: return tr("الأرشيف تالف.", "The archive is damaged.")
+            case .noSpace: return tr("ما في مساحة كافية على الجهاز لفك هذا الأرشيف.", "There isn't enough space on this device to unzip this archive.")
             }
         }
     }
@@ -31,7 +32,9 @@ enum ZipExtractor {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         do {
-            for entry in try centralDirectory(data) {
+            let entries = try centralDirectory(data)
+            try checkSpace(entries, at: folder)
+            for entry in entries {
                 try write(entry, from: data, into: folder)
             }
         } catch {
@@ -102,14 +105,20 @@ enum ZipExtractor {
             let nameStart = d.startIndex + p + 46
             guard nameStart + nameLen <= d.endIndex else { throw Failure.corrupt }
             let nameData = d[nameStart..<nameStart + nameLen]
-            let name = String(data: nameData, encoding: (flags & 0x800) != 0 ? .utf8 : .isoLatin1)
-                ?? String(decoding: nameData, as: UTF8.self)
+            var name = decodeName(Data(nameData), utf8Flag: (flags & 0x800) != 0)
 
             // ZIP64 extra field carries the real sizes / offset.
             var e = p + 46 + nameLen
             let extraEnd = e + extraLen
             while e + 4 <= extraEnd {
                 let tag = u16(d, e), len = Int(u16(d, e + 2))
+                if tag == 0x7075, len > 5, (flags & 0x800) == 0 {
+                    // Info-ZIP Unicode Path: version (1) + CRC of the header name (4) + UTF-8 name.
+                    let s0 = d.startIndex + e + 4 + 5, s1 = d.startIndex + e + 4 + len
+                    if s1 <= d.endIndex, let unicode = String(data: d[s0..<s1], encoding: .utf8), !unicode.isEmpty {
+                        name = unicode
+                    }
+                }
                 if tag == 0x0001 {
                     var q = e + 4
                     if size == 0xFFFF_FFFF { size = Int(u64(d, q)); q += 8 }
@@ -124,6 +133,28 @@ enum ZipExtractor {
             p += 46 + nameLen + extraLen + commentLen
         }
         return entries
+    }
+
+    /// Many tools (Android, Linux, some Windows apps) store UTF-8 names without setting the
+    /// UTF-8 flag, so Arabic names used to come out garbled. Try UTF-8 first, then the
+    /// classic DOS code page the ZIP format falls back to.
+    private static func decodeName(_ data: Data, utf8Flag: Bool) -> String {
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        if !utf8Flag {
+            let dos = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue)))
+            if let name = String(data: data, encoding: dos) { return name }
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Refuses to start when the unpacked files can't fit on the device.
+    private static func checkSpace(_ entries: [Entry], at folder: URL) throws {
+        let needed = entries.reduce(Int64(0)) { $0 + Int64($1.size) }
+        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        if let free = values?.volumeAvailableCapacityForImportantUsage, free > 0, needed > free {
+            throw Failure.noSpace
+        }
     }
 
     private static func write(_ entry: Entry, from d: Data, into folder: URL) throws {
@@ -148,11 +179,25 @@ enum ZipExtractor {
 
         switch entry.method {
         case 0:
-            try Data(body).write(to: target)
+            try copyStored(body, to: target)
         case 8:
             try inflate(body, to: target)
         default:
             throw Failure.unsupported(entry.method)
+        }
+    }
+
+    /// Writes a stored (uncompressed) entry in 4 MB slices instead of copying it all into memory.
+    private static func copyStored(_ body: Data, to url: URL) throws {
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        var offset = body.startIndex
+        let slice = 4 << 20
+        while offset < body.endIndex {
+            let end = min(offset + slice, body.endIndex)
+            try handle.write(contentsOf: body[offset..<end])
+            offset = end
         }
     }
 

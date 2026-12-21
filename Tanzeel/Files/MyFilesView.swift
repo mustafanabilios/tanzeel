@@ -1,0 +1,579 @@
+import QuickLook
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - Unzip (shared by the Transfers list, My Files and "Open in Tanzeel")
+
+@MainActor
+enum Unzipper {
+    private static var running: Set<String> = []
+
+    static func isArchive(_ url: URL) -> Bool { url.pathExtension.lowercased() == "zip" }
+    static func isArchive(url: URL?) -> Bool { url.map(isArchive) ?? false }
+
+    /// Unzips next to the archive, then opens the new folder in My Files.
+    static func run(_ url: URL, reveal: Bool = true) {
+        let key = url.standardizedFileURL.path
+        guard !running.contains(key) else { return }
+        running.insert(key)
+        DownloadManager.shared.post(tr("جارٍ فك الضغط…", "Unzipping…"), url.lastPathComponent, isError: false)
+        Task.detached(priority: .userInitiated) {
+            let result = Result { try ZipExtractor.extract(url) }
+            await MainActor.run {
+                running.remove(key)
+                switch result {
+                case .success(let folder):
+                    DownloadManager.shared.post(tr("تم فك الضغط ✓", "Unzipped ✓"), folder.lastPathComponent, isError: false)
+                    if reveal { AppRouter.shared.reveal(folder) }
+                case .failure(let error):
+                    DownloadManager.shared.post(tr("تعذّر فك الضغط", "Couldn't unzip"), error.localizedDescription, isError: true)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Files from other apps ("Open in Tanzeel", Import from Files)
+
+@MainActor
+enum FileImport {
+    /// Copies files the user brought from another app into Tanzeel's folder.
+    /// A single ZIP is unzipped straight away, which is why most people open it here.
+    static func receive(_ urls: [URL], unzipArchives: Bool = true) {
+        drainInbox()
+        var landed: [URL] = []
+        for url in urls {
+            if let copy = copyIn(url) { landed.append(copy) }
+        }
+        guard !landed.isEmpty else {
+            DownloadManager.shared.post(tr("تعذّر استلام الملف", "Couldn't receive the file"),
+                                        urls.first?.lastPathComponent ?? "", isError: true)
+            return
+        }
+        AppRouter.shared.tab = .files
+        if unzipArchives, landed.count == 1, let only = landed.first, Unzipper.isArchive(only) {
+            Unzipper.run(only)
+        } else {
+            AppRouter.shared.reveal(landed[0].deletingLastPathComponent())
+            DownloadManager.shared.post(tr("انضاف لملفاتي ✓", "Added to My Files ✓"),
+                                        landed.count == 1 ? landed[0].lastPathComponent : "\(landed.count)", isError: false)
+        }
+    }
+
+    private static func copyIn(_ url: URL) -> URL? {
+        let root = DownloadPaths.documents.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        // Already in Tanzeel's folder (opened from the Files app): use it where it is.
+        if path.hasPrefix(root + "/"), !path.hasPrefix(root + "/Inbox/") { return url }
+
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let name = FileNamer.sanitize(url.lastPathComponent)
+        let target = FileNamer.uniqueURL(in: DownloadPaths.documents, for: name.isEmpty ? "File" : name)
+        do {
+            var coordinationError: NSError?
+            var copyError: Error?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { readable in
+                do { try FileManager.default.copyItem(at: readable, to: target) } catch { copyError = error }
+            }
+            if let error = coordinationError ?? copyError { throw error }
+            if path.hasPrefix(root + "/Inbox/") { try? FileManager.default.removeItem(at: url) }
+            return target
+        } catch {
+            DiagnosticsLog.add("import failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// iOS sometimes hands files over through Documents/Inbox; move them where people can see them.
+    static func drainInbox() {
+        let inbox = DownloadPaths.documents.appendingPathComponent("Inbox", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) else { return }
+        for file in files {
+            let target = FileNamer.uniqueURL(in: DownloadPaths.documents, for: file.lastPathComponent)
+            try? FileManager.default.moveItem(at: file, to: target)
+        }
+        try? FileManager.default.removeItem(at: inbox)
+    }
+}
+
+// MARK: - Model
+
+struct FileEntry: Identifiable, Hashable {
+    let url: URL
+    let name: String
+    let isFolder: Bool
+    let size: Int64
+    let modified: Date
+    let childCount: Int
+    var id: String { url.path }
+
+    var symbol: String {
+        if isFolder { return "folder.fill" }
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz": return "doc.zipper"
+        case "pdf": return "doc.richtext.fill"
+        case "epub": return "book.closed.fill"
+        case "txt", "rtf", "md", "csv", "json", "srt", "vtt": return "doc.text.fill"
+        case "ipa", "apk", "dmg", "iso", "exe", "msi": return "shippingbox.fill"
+        default: break
+        }
+        guard let type = UTType(filenameExtension: ext) else { return "doc.fill" }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return "film.fill" }
+        if type.conforms(to: .audio) { return "music.note" }
+        if type.conforms(to: .image) { return "photo.fill" }
+        if type.conforms(to: .presentation) { return "rectangle.on.rectangle.angled" }
+        if type.conforms(to: .spreadsheet) { return "tablecells.fill" }
+        return "doc.fill"
+    }
+
+    var tint: Color {
+        switch symbol {
+        case "folder.fill": return .teal
+        case "doc.zipper": return .orange
+        case "film.fill": return .purple
+        case "music.note": return .pink
+        case "photo.fill": return .green
+        case "doc.richtext.fill", "book.closed.fill": return .red
+        case "shippingbox.fill": return .brown
+        default: return .blue
+        }
+    }
+}
+
+enum FileSort: String, CaseIterable, Identifiable {
+    case name, date, size
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .name: return tr("الاسم", "Name")
+        case .date: return tr("الأحدث", "Newest")
+        case .size: return tr("الحجم", "Size")
+        }
+    }
+}
+
+enum FolderReader {
+    static func entries(in folder: URL, sort: FileSort) -> [FileEntry] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        let isRoot = folder.standardizedFileURL.path == DownloadPaths.documents.standardizedFileURL.path
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        var list: [FileEntry] = []
+        for url in urls {
+            if isRoot, url.lastPathComponent == "Inbox" { continue }
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isFolder = values?.isDirectory ?? false
+            let count = isFolder
+                ? ((try? FileManager.default.contentsOfDirectory(atPath: url.path))?.filter { !$0.hasPrefix(".") }.count ?? 0)
+                : 0
+            list.append(FileEntry(url: url, name: url.lastPathComponent, isFolder: isFolder,
+                                  size: Int64(values?.fileSize ?? 0),
+                                  modified: values?.contentModificationDate ?? .distantPast,
+                                  childCount: count))
+        }
+        list.sort { a, b in
+            if a.isFolder != b.isFolder { return a.isFolder }
+            switch sort {
+            case .name: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            case .date: return a.modified > b.modified
+            case .size: return a.size > b.size
+            }
+        }
+        return list
+    }
+
+    /// Bytes used by Tanzeel's folder and bytes left on the device.
+    static func storage() -> (used: Int64, free: Int64) {
+        let root = DownloadPaths.documents
+        var used: Int64 = 0
+        if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let url as URL in walker {
+                used += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            }
+        }
+        let free = (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+        return (used, free)
+    }
+}
+
+/// Calls back whenever something is added, renamed or removed inside a folder.
+final class FolderWatcher {
+    private var source: DispatchSourceFileSystemObject?
+
+    func start(_ url: URL, onChange: @escaping () -> Void) {
+        stop()
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
+        src.setEventHandler(handler: onChange)
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        source = src
+    }
+
+    func stop() {
+        source?.cancel()
+        source = nil
+    }
+
+    deinit { stop() }
+}
+
+// MARK: - My Files tab
+
+struct MyFilesView: View {
+    @Bindable private var router = AppRouter.shared
+
+    var body: some View {
+        NavigationStack(path: $router.filesPath) {
+            FolderView(folder: DownloadPaths.documents, isRoot: true)
+                .navigationDestination(for: URL.self) { url in
+                    FolderView(folder: url, isRoot: false)
+                }
+        }
+    }
+}
+
+struct FolderView: View {
+    let folder: URL
+    let isRoot: Bool
+
+    @Environment(DownloadManager.self) private var manager
+    @AppStorage("files.sort") private var sortRaw = FileSort.name.rawValue
+    @State private var entries: [FileEntry] = []
+    @State private var loaded = false
+    @State private var search = ""
+    @State private var previewURL: URL?
+    @State private var renaming: FileEntry?
+    @State private var renameText = ""
+    @State private var creatingFolder = false
+    @State private var newFolderName = ""
+    @State private var deleting: FileEntry?
+    @State private var importing = false
+    @State private var storage: (used: Int64, free: Int64)?
+    @State private var watcher = FolderWatcher()
+
+    private var sort: FileSort { FileSort(rawValue: sortRaw) ?? .name }
+
+    private var shown: [FileEntry] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return entries }
+        return entries.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        ZStack {
+            AmbientBackground()
+            if loaded && entries.isEmpty {
+                emptyState
+            } else {
+                list
+            }
+        }
+        .navigationTitle(isRoot ? tr("ملفاتي", "My Files") : folder.lastPathComponent)
+        .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
+        .searchable(text: $search, prompt: tr("ابحث في هذا المجلد", "Search this folder"))
+        .toolbar { toolbar }
+        .quickLookPreview($previewURL)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty {
+                FileImport.receive(urls, unzipArchives: false)
+                reload()
+            }
+        }
+        .alert(tr("إعادة تسمية", "Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(tr("الاسم", "Name"), text: $renameText)
+            Button(tr("حفظ", "Save")) { if let entry = renaming { rename(entry, to: renameText) } }
+            Button(tr("إلغاء", "Cancel"), role: .cancel) {}
+        }
+        .alert(tr("مجلد جديد", "New folder"), isPresented: $creatingFolder) {
+            TextField(tr("اسم المجلد", "Folder name"), text: $newFolderName)
+            Button(tr("إنشاء", "Create")) { createFolder(named: newFolderName) }
+            Button(tr("إلغاء", "Cancel"), role: .cancel) {}
+        }
+        .confirmationDialog(
+            deleting?.isFolder == true ? tr("حذف المجلد وكل ما فيه؟", "Delete the folder and everything in it?") : tr("حذف الملف؟", "Delete the file?"),
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { entry in
+            Button(tr("حذف", "Delete"), role: .destructive) { delete(entry) }
+            Button(tr("تراجع", "Keep"), role: .cancel) {}
+        } message: { entry in
+            Text(entry.name)
+        }
+        .onAppear {
+            reload()
+            watcher.start(folder) { reload() }
+        }
+        .onDisappear { watcher.stop() }
+        .onChange(of: manager.snapshot.lastFinishedName) { _, _ in reload() }
+        .refreshable { reload() }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        List {
+            if isRoot, let storage {
+                StorageCapsule(used: storage.used, free: storage.free)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(shown) { entry in
+                row(entry)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if !search.isEmpty && shown.isEmpty {
+                Text(tr("لا شيء يطابق البحث", "Nothing matches"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 30)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .animation(.smooth, value: entries.map(\.id))
+    }
+
+    @ViewBuilder
+    private func row(_ entry: FileEntry) -> some View {
+        Group {
+            if entry.isFolder {
+                NavigationLink(value: entry.url) { FileRow(entry: entry) }
+            } else {
+                Button { open(entry) } label: { FileRow(entry: entry) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .contextMenu { menu(for: entry) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+                .tint(.blue)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for entry: FileEntry) -> some View {
+        if !entry.isFolder {
+            Button { previewURL = entry.url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
+        }
+        if Unzipper.isArchive(entry.url) {
+            Button { Unzipper.run(entry.url) } label: { Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper") }
+        }
+        ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+        Button {
+            renameText = entry.name
+            renaming = entry
+        } label: { Label(tr("إعادة تسمية", "Rename"), systemImage: "pencil") }
+        Divider()
+        Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button { importing = true } label: {
+                    Label(tr("استيراد من تطبيق الملفات", "Import from Files"), systemImage: "square.and.arrow.down.on.square")
+                }
+                Button {
+                    newFolderName = ""
+                    creatingFolder = true
+                } label: { Label(tr("مجلد جديد", "New folder"), systemImage: "folder.badge.plus") }
+                Divider()
+                Picker(tr("الترتيب", "Sort by"), selection: $sortRaw) {
+                    ForEach(FileSort.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .onChange(of: sortRaw) { _, _ in reload() }
+                Divider()
+                Button { FilesAppOpener.openDownloadsFolder() } label: {
+                    Label(tr("فتح في تطبيق الملفات", "Open in the Files app"), systemImage: "folder")
+                }
+            } label: {
+                Image(systemName: "plus")
+            }
+            .accessibilityLabel(tr("إضافة وترتيب", "Add and sort"))
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 20) {
+            Image(systemName: isRoot ? "folder" : "folder.badge.questionmark")
+                .font(.system(size: 56, weight: .light))
+                .foregroundStyle(.teal)
+                .frame(width: 120, height: 120)
+                .glassEffect(.regular.tint(.teal.opacity(0.15)), in: .circle)
+            VStack(spacing: 8) {
+                Text(isRoot ? tr("ملفاتك بتظهر هون", "Your files show up here") : tr("المجلد فاضي", "This folder is empty"))
+                    .font(.title3.bold())
+                if isRoot {
+                    Text(tr("افتح أي ملف ZIP من واتساب أو تطبيق الملفات بـ Tanzeel، وبينفك هون مباشرة.",
+                            "Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel and it unzips right here."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                }
+            }
+            Button { importing = true } label: {
+                Label(tr("استيراد من تطبيق الملفات", "Import from Files"), systemImage: "square.and.arrow.down.on.square")
+                    .font(.headline)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .tint(.teal)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: Actions
+
+    private func reload() {
+        let folder = folder, sort = sort, isRoot = isRoot
+        Task.detached(priority: .userInitiated) {
+            let list = FolderReader.entries(in: folder, sort: sort)
+            let space = isRoot ? FolderReader.storage() : nil
+            await MainActor.run {
+                entries = list
+                if let space { storage = space }
+                loaded = true
+            }
+        }
+    }
+
+    private func open(_ entry: FileEntry) {
+        if Unzipper.isArchive(entry.url) {
+            Unzipper.run(entry.url)
+        } else {
+            previewURL = entry.url
+        }
+    }
+
+    private func rename(_ entry: FileEntry, to text: String) {
+        var name = FileNamer.sanitize(text)
+        guard !name.isEmpty, name != entry.name else { return }
+        let oldExt = entry.url.pathExtension
+        if !entry.isFolder, !oldExt.isEmpty, (name as NSString).pathExtension.isEmpty { name += "." + oldExt }
+        let target = FileNamer.uniqueURL(in: entry.url.deletingLastPathComponent(), for: name)
+        do {
+            try FileManager.default.moveItem(at: entry.url, to: target)
+            manager.fileMoved(from: entry.url, to: target)
+            reload()
+        } catch {
+            manager.post(tr("تعذّرت إعادة التسمية", "Couldn't rename"), error.localizedDescription, isError: true)
+        }
+    }
+
+    private func createFolder(named text: String) {
+        let name = FileNamer.sanitize(text)
+        let target = FileNamer.uniqueURL(in: folder, for: name.isEmpty ? tr("مجلد جديد", "New folder") : name)
+        do {
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+            reload()
+        } catch {
+            manager.post(tr("تعذّر إنشاء المجلد", "Couldn't create the folder"), error.localizedDescription, isError: true)
+        }
+    }
+
+    private func delete(_ entry: FileEntry) {
+        do {
+            try FileManager.default.removeItem(at: entry.url)
+            manager.fileDeleted(entry.url)
+            reload()
+        } catch {
+            manager.post(tr("تعذّر الحذف", "Couldn't delete"), error.localizedDescription, isError: true)
+        }
+    }
+}
+
+// MARK: - Pieces
+
+struct FileRow: View {
+    let entry: FileEntry
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: entry.symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(entry.tint)
+                .frame(width: 46, height: 46)
+                .glassEffect(.regular.tint(entry.tint.opacity(0.18)), in: .rect(cornerRadius: 13))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.body.weight(.medium))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            if Unzipper.isArchive(entry.url) {
+                Text(tr("فك", "Unzip"))
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .capsule)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .contentShape(.rect(cornerRadius: 20))
+    }
+
+    private var detail: String {
+        let date = entry.modified == .distantPast ? "" : entry.modified.formatted(date: .abbreviated, time: .omitted)
+        if entry.isFolder {
+            let count = tr("\(entry.childCount) عنصر", entry.childCount == 1 ? "1 item" : "\(entry.childCount) items")
+            return date.isEmpty ? count : "\(count) · \(date)"
+        }
+        let size = ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
+        return date.isEmpty ? size : "\(size) · \(date)"
+    }
+}
+
+struct StorageCapsule: View {
+    let used: Int64
+    let free: Int64
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "internaldrive")
+                .foregroundStyle(.teal)
+            Text(tr("ملفاتك \(format(used))", "Your files \(format(used))"))
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Text(tr("المتاح \(format(free))", "\(format(free)) free"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .monospacedDigit()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .glassEffect(.regular.tint(.teal.opacity(0.10)), in: .capsule)
+    }
+
+    private func format(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}

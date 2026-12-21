@@ -167,6 +167,17 @@ enum DemoDirector {
             manager.transferFirstID = manager.items.first?.id
             await wait(0.8)
             NotificationCenter.default.post(name: .tanzeelDemoShowQueue, object: nil)
+        case "files", "unzipped":
+            seedFiles()
+            await wait(0.4)
+            if scene == "files" {
+                router.reveal(DownloadPaths.documents)
+            } else {
+                router.reveal(DownloadPaths.documents.appendingPathComponent(name("صور-الحفل", "Event-Photos"), isDirectory: true))
+                await wait(1.0)
+                manager.demoNotice(name("تم فك الضغط ✓", "Unzipped ✓"),
+                                   name("صور-الحفل — 24 ملف", "Event-Photos — 24 files"))
+            }
         case "film-downloads":
             router.tab = .downloads
             await wait(6)
@@ -176,6 +187,34 @@ enum DemoDirector {
         }
     }
 }
+extension DemoDirector {
+    /// Sample files for the My Files shots. Sparse files: real sizes on screen, no disk used.
+    static func seedFiles() {
+        let fm = FileManager.default
+        let root = DownloadPaths.documents
+        if let old = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            for url in old { try? fm.removeItem(at: url) }
+        }
+        func file(_ path: String, _ bytes: Int64, daysAgo: Double) {
+            let url = root.appendingPathComponent(path)
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            fm.createFile(atPath: url.path, contents: nil)
+            if let h = try? FileHandle(forWritingTo: url) { try? h.truncate(atOffset: UInt64(bytes)); try? h.close() }
+            try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(-daysAgo * 86_400)], ofItemAtPath: url.path)
+        }
+        let photos = name("صور-الحفل", "Event-Photos")
+        for i in 1...24 { file("\(photos)/IMG_\(4100 + i).jpg", Int64(2_400_000 + i * 91_000), daysAgo: 0.02) }
+        file(name("صور-الحفل.zip", "Event-Photos.zip"), 61_800_000, daysAgo: 0.03)
+        file(name("محاضرات/المحاضرة-1.mp4", "Lectures/Lecture-01.mp4"), 412_000_000, daysAgo: 3)
+        file(name("محاضرات/المحاضرة-2.mp4", "Lectures/Lecture-02.mp4"), 398_000_000, daysAgo: 2)
+        file(name("محاضرات/الملخص.pdf", "Lectures/Summary.pdf"), 4_800_000, daysAgo: 2)
+        file(name("مشروع-التخرج.zip", "Graduation-Project.zip"), 148_000_000, daysAgo: 1)
+        file(name("العقد-النهائي.pdf", "Final-Contract.pdf"), 1_350_000, daysAgo: 5)
+        file("Atlas-OS-4.2-arm64.iso", 6_442_450_944, daysAgo: 0.5)
+        file(name("بودكاست-الحلقة-12.m4a", "Podcast-Episode-12.m4a"), 58_000_000, daysAgo: 4)
+    }
+}
+
 extension Notification.Name {
     static let tanzeelDemoShowQueue = Notification.Name("tanzeel.demo.showQueue")
 }

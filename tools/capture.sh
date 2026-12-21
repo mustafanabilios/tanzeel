@@ -69,6 +69,8 @@ for L in $LANGS; do
   shot 12-paywall-b paywall-b $L 4
   shot 13-unzip unzip $L 2.6
   shot 14-queue queue $L 3.2
+  shot 15-files files $L 3.2
+  shot 16-unzipped unzipped $L 3.4
   rec film-onboarding film-onboarding $L 12
   rec film-downloads film-downloads $L 10
   rec film-browser film-browser $L 8

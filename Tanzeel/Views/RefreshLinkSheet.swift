@@ -7,8 +7,26 @@ import UIKit
 final class AppRouter {
     static let shared = AppRouter()
     var tab: RootView.AppTab = .downloads
+    /// Folders open in My Files, from the top.
+    var filesPath: [URL] = []
 
     private init() {}
+
+    /// Opens My Files at `folder` (a folder inside Tanzeel's folder).
+    func reveal(_ folder: URL) {
+        let root = DownloadPaths.documents.standardizedFileURL
+        let target = folder.standardizedFileURL
+        var path: [URL] = []
+        if target.path.hasPrefix(root.path + "/") {
+            var current = root
+            for part in target.path.dropFirst(root.path.count + 1).split(separator: "/") {
+                current = current.appendingPathComponent(String(part), isDirectory: true)
+                path.append(current)
+            }
+        }
+        tab = .files
+        filesPath = path
+    }
 
     func openInBrowser(_ url: URL) {
         tab = .browser

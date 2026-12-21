@@ -23,7 +23,9 @@ struct TanzeelApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: manager.appDidBecomeActive()
+            case .active:
+                manager.appDidBecomeActive()
+                FileImport.drainInbox()
             case .background: manager.appDidEnterBackground()
             default: break
             }
@@ -34,6 +36,11 @@ struct TanzeelApp: App {
     /// tanzeel://inbox  — opened by the Safari extension after queueing links.
     /// tanzeel://pro    — opened from the App Store In-App Event; shows Tanzeel Pro.
     private func handle(_ url: URL) {
+        // "Open in Tanzeel" / "Copy to Tanzeel" from WhatsApp, Mail, the Files app…
+        if url.isFileURL {
+            FileImport.receive([url])
+            return
+        }
         guard url.scheme?.lowercased() == "tanzeel" else { return }
         switch url.host?.lowercased() {
         case "inbox":

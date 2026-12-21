@@ -1,7 +1,7 @@
 import StoreKit
 import SwiftUI
 
-/// Two tabs: downloads list and the in-app browser, plus app-wide sheets and banners.
+/// Three tabs: transfers, My Files and the in-app browser, plus app-wide sheets and banners.
 struct RootView: View {
     @Environment(DownloadManager.self) private var manager
     @Bindable private var router = AppRouter.shared
@@ -9,6 +9,7 @@ struct RootView: View {
 
     enum AppTab: Hashable {
         case downloads
+        case files
         case browser
     }
 
@@ -16,10 +17,14 @@ struct RootView: View {
         @Bindable var bindable = manager
 
         TabView(selection: $router.tab) {
-            Tab(tr("الملفات", "Files"), systemImage: "folder", value: AppTab.downloads) {
+            Tab(tr("النقل", "Transfers"), systemImage: "arrow.left.arrow.right.circle", value: AppTab.downloads) {
                 ContentView()
             }
             .badge(manager.snapshot.activeCount)
+
+            Tab(tr("ملفاتي", "My Files"), systemImage: "folder", value: AppTab.files) {
+                MyFilesView()
+            }
 
             Tab(tr("المتصفح", "Browser"), systemImage: "safari", value: AppTab.browser) {
                 BrowserView(openDownloads: { router.tab = .downloads })

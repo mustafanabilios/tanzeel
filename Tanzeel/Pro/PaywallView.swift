@@ -15,6 +15,7 @@ struct PaywallView: View {
     private var store: ProStore { ProStore.shared }
     @State private var selected: String = ProProduct.annual
     @State private var busy = false
+    @State private var redeemingCode = false
     @State private var appeared = false
 
     private var variant: PaywallVariant { store.variant }
@@ -340,11 +341,15 @@ struct PaywallView: View {
                 busy = true
                 Task { await store.restore(); busy = false }
             }
+            Button(tr("رمز عرض", "Offer code")) { redeemingCode = true }
             Link(tr("الشروط", "Terms"), destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
             Link(tr("الخصوصية", "Privacy"), destination: URL(string: "https://tanzeelapp.surge.sh/privacy.html")!)
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.white.opacity(0.6))
+        .offerCodeRedemption(isPresented: $redeemingCode) { _ in
+            Task { await store.refreshEntitlements() }
+        }
     }
 }
 

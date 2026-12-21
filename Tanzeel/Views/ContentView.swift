@@ -330,8 +330,8 @@ struct ContentView: View {
             Button { previewURL = url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
             ShareLink(item: url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
             if item.isPrivate != true {
-                Button { FilesAppOpener.openDownloadsFolder() } label: {
-                    Label(tr("إظهار في تطبيق الملفات", "Show in Files"), systemImage: "folder")
+                Button { AppRouter.shared.reveal(url.deletingLastPathComponent()) } label: {
+                    Label(tr("إظهار في ملفاتي", "Show in My Files"), systemImage: "folder")
                 }
             }
         } else if item.state.isActive {
@@ -355,7 +355,7 @@ struct ContentView: View {
                 Label(tr("ترتيب النقل…", "Transfer order…"), systemImage: "list.number")
             }
         }
-        if item.state == .completed, item.isPrivate != true, (item.fileName as NSString).pathExtension.lowercased() == "zip" {
+        if item.state == .completed, item.isPrivate != true, Unzipper.isArchive(url: item.localURL) {
             Button {
                 manager.extract(item.id) // everyone: the store listing promises it
             } label: {

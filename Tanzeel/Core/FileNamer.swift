@@ -18,7 +18,21 @@ enum FileNamer {
         let joined = name.components(separatedBy: forbidden).joined(separator: "_")
         let trimmed = joined.trimmingCharacters(in: .whitespacesAndNewlines)
         let noLeadingDot = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
-        return String(noLeadingDot.prefix(180))
+        return fitted(noLeadingDot)
+    }
+
+    /// iOS file names are limited to 255 bytes, and an Arabic letter takes 2 bytes in UTF-8.
+    /// Shortens the base name (never the extension) to fit within `maxBytes`.
+    static func fitted(_ name: String, maxBytes: Int = 230) -> String {
+        guard name.utf8.count > maxBytes else { return name }
+        let ns = name as NSString
+        var ext = ns.pathExtension
+        if ext.utf8.count > 16 { ext = "" } // not a real extension
+        var base = ext.isEmpty ? name : ns.deletingPathExtension
+        let budget = maxBytes - (ext.isEmpty ? 0 : ext.utf8.count + 1)
+        while base.utf8.count > budget, !base.isEmpty { base.removeLast() }
+        base = base.trimmingCharacters(in: .whitespaces)
+        return ext.isEmpty ? base : base + "." + ext
     }
 
     /// Decides the final name once the server response is known.

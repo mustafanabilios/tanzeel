@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var usedSpace: Int64 = 0
     @State private var diagnosticsURL: URL?
     @State private var activitiesAllowed = true
+    @State private var redeemingCode = false
 
     var body: some View {
         NavigationStack {
@@ -224,6 +225,14 @@ struct SettingsView: View {
                 Button(tr("استعادة المشتريات", "Restore purchases")) {
                     Task { await pro.restore() }
                 }
+            }
+            Button {
+                redeemingCode = true
+            } label: {
+                Label(tr("استخدام رمز عرض", "Redeem offer code"), systemImage: "ticket")
+            }
+            .offerCodeRedemption(isPresented: $redeemingCode) { _ in
+                Task { await pro.refreshEntitlements() }
             }
 
         } header: {

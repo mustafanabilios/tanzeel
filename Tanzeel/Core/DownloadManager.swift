@@ -1803,7 +1803,7 @@ final class DownloadManager {
         speeds[id] = meter.speed
     }
 
-    private func post(_ title: String, _ message: String, isError: Bool) {
+    func post(_ title: String, _ message: String, isError: Bool) {
         notice = ManagerNotice(title: title, message: message, isError: isError)
     }
 
@@ -2175,20 +2175,38 @@ extension DownloadManager {
     /// Unzips a finished archive into a folder next to it (everyone).
     func extract(_ id: UUID) {
         guard let i = index(of: id), let url = items[i].localURL else { return }
-        let name = items[i].fileName
-        post(tr("جارٍ فك الضغط…", "Unzipping…"), name, isError: false)
-        Task.detached(priority: .userInitiated) {
-            do {
-                let folder = try ZipExtractor.extract(url)
-                await MainActor.run {
-                    DownloadManager.shared.post(tr("تم فك الضغط ✓", "Unzipped ✓"), folder.lastPathComponent, isError: false)
-                }
-            } catch {
-                await MainActor.run {
-                    DownloadManager.shared.post(tr("تعذّر فك الضغط", "Couldn't unzip"), error.localizedDescription, isError: true)
-                }
-            }
+        Unzipper.run(url)
+    }
+
+    /// Keeps the list in step with renames and moves made in My Files.
+    func fileMoved(from old: URL, to new: URL) {
+        let root = DownloadPaths.documents.standardizedFileURL.path
+        let oldPath = old.standardizedFileURL.path
+        let newPath = new.standardizedFileURL.path
+        var changed = false
+        for i in items.indices where items[i].isPrivate != true {
+            guard let local = items[i].localURL?.standardizedFileURL.path else { continue }
+            let updated: String
+            if local == oldPath { updated = newPath }
+            else if local.hasPrefix(oldPath + "/") { updated = newPath + local.dropFirst(oldPath.count) }
+            else { continue }
+            guard updated.hasPrefix(root + "/") else { continue }
+            items[i].localFileName = String(updated.dropFirst(root.count + 1))
+            items[i].fileName = (updated as NSString).lastPathComponent
+            changed = true
         }
+        if changed { scheduleSave() }
+    }
+
+    /// A file or folder was deleted in My Files: drop the rows that pointed at it.
+    func fileDeleted(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        let gone = items.filter { item in
+            guard item.isPrivate != true, item.state == .completed,
+                  let local = item.localURL?.standardizedFileURL.path else { return false }
+            return local == path || local.hasPrefix(path + "/")
+        }
+        for item in gone { remove(item.id, deleteFile: false) }
     }
 }
 
