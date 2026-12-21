@@ -9,12 +9,9 @@ HERE = pathlib.Path(__file__).parent
 SLIDES = [
     # raw name, accent, (ar title, ar sub), (en title, en sub)
     # The first three show in search results: each answers "what does it do for me?".
-    ("13-unzip", "#2dd4bf",
-     ("فك ZIP بلمسة", "افتح ZIP من واتساب أو تطبيق الملفات بـ Tanzeel وبينفك فوراً"),
-     ("Unzip files in one tap", "Open a ZIP from WhatsApp or Files with Tanzeel — it unzips instantly")),
-    ("15-files", "#fb923c",
-     ("كل ملفاتك بمكان واحد", "ابحث ورتّب وسمّي وشارك من تبويب ملفاتي"),
-     ("All your files in one place", "Search, sort, rename and share in My Files")),
+    ("15-files", "#2dd4bf",
+     ("فك ZIP بلمسة", "افتح ZIP من واتساب أو تطبيق الملفات بـ Tanzeel وبينفك فوراً بملفاتي"),
+     ("Unzip files in one tap", "Open a ZIP from WhatsApp or Files with Tanzeel — it unzips into My Files")),
     ("05-browser", "#34d399",
      ("احفظ الملفات من الروابط", "اضغط رابط الملف بالمتصفح المدمج ويوصل لملفاتك"),
      ("Save files from links", "Tap a file link in the built-in browser and it lands in your files")),
