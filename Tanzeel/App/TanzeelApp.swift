@@ -151,6 +151,7 @@ struct AppShell: View {
         .environment(\.locale, L10n.locale(for: lang))
         #if DEBUG
         .task { await DemoDirector.run(router: AppRouter.shared) }
+        .task { await ReliabilityProbe.runIfAsked() }
         #endif
         .onChange(of: languageChoice) { _, _ in
             DownloadManager.shared.appDidBecomeActive() // re-render the Live Activity in the new language

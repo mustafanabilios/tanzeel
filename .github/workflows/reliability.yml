@@ -1,0 +1,46 @@
+name: Transfer reliability
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: "macOS runner image", default: "macos-15" }
+      scenarios: { description: "scenario/target list", default: "clean/master.m3u8 hang/master.m3u8 silent/master.m3u8 drop/master.m3u8 hiccup/master.m3u8 expire/master.m3u8 clean/file.bin hang/file.bin silent/file.bin drop/file.bin hiccup/file.bin" }
+      limit: { description: "seconds per scenario", default: "240" }
+      background: { description: "1 = send the app to the background for 45 s mid-transfer", default: "" }
+  push:
+    branches: ['1.4.*']
+    paths: ['tools/reliability/baseline.txt']
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir media && cd media
+          ffmpeg -v error -f lavfi -i "testsrc2=size=854x480:rate=25:duration=96" -f lavfi -i "sine=440:duration=96" \
+            -c:v libx264 -preset veryfast -b:v 1100k -minrate 1100k -maxrate 1100k -bufsize 1100k -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k \
+            -hls_time 6 -hls_playlist_type vod -hls_segment_filename "seg%d.ts" media.m3u8
+          printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1300000,RESOLUTION=854x480\nmedia.m3u8\n' > master.m3u8
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: media, path: media }
+  test:
+    needs: media
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: media, path: media }
+      - name: Build for simulator (Debug)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          set -o pipefail
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
+      - name: Run
+        env: { BACKGROUND: "${{ inputs.background }}" }
+        run: bash tools/reliability/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" media "${{ inputs.scenarios || 'clean/master.m3u8 hang/master.m3u8 silent/master.m3u8 hiccup/master.m3u8 expire/master.m3u8 hang/file.bin hiccup/file.bin' }}" "${{ inputs.limit || '200' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: reliability-logs, path: "*.log" }
