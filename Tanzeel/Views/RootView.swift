@@ -5,7 +5,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(DownloadManager.self) private var manager
     @Bindable private var router = AppRouter.shared
-    @Environment(\.requestReview) private var requestReview
+    @Bindable private var review = ReviewPrompter.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     enum AppTab: Hashable {
         case downloads
@@ -53,13 +54,14 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: manager.notice)
-        .onChange(of: manager.wantsReview) { _, wants in
-            guard wants else { return }
-            manager.wantsReview = false
-            Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                requestReview()
-            }
+        // Thank-you and rating card: first file, day 10, day 30.
+        .sheet(item: $review.card) { moment in
+            ReviewCard(moment: moment)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { review.appBecameActive() }
         }
         .sensoryFeedback(trigger: manager.notice) { _, new in
             guard let new else { return nil }

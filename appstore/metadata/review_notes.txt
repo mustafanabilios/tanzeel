@@ -1,8 +1,9 @@
 Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. Files live in the app's folder in the Files app. No login or account.
 
 WHAT'S NEW IN 1.4.0
-- New "My Files" tab: browse Tanzeel's own folder (Documents) — search, sort, rename, new folder, delete, preview, share, unzip.
-- Tanzeel now declares document types (ZIP and other files, handler rank Alternate), so "Open in Tanzeel" / "Copy to Tanzeel" appears in the share sheet of other apps. The file is copied into Tanzeel's folder; a ZIP is unzipped straight away and the folder opens in My Files.
+- New "My Files" tab: browse Tanzeel's own folder — search, sort, rename, new folder, delete, preview, share, unzip.
+- Document types (ZIP and other files, rank Alternate): "Open in Tanzeel" in other apps' share sheet copies the file into Tanzeel's folder; a ZIP unzips straight away and opens in My Files.
+- Rating: a thank-you card after the first finished file, on day 10 and on day 30 (once each). Its button calls Apple's requestReview; Settings links to the App Store review page. Nothing is unlocked or withheld.
 - Offer codes: "Redeem offer code" in Settings and "Offer code" on the Pro screen (StoreKit offer code redemption sheet).
 - Fixes: Arabic names inside ZIP files, very long file names, large uncompressed archives, a free-space check before unzipping.
 
@@ -12,7 +13,7 @@ Pro: up to 16 connections per file, more files at once, reordering and Transfer 
 Products (StoreKit 2): Pro Yearly (7-day free trial), Pro Monthly, Pro Lifetime, Pro Lifetime B. Each new install is randomly placed in group A (yearly / monthly / lifetime) or group B (one lifetime purchase, shown after the welcome tour). Both screens show the price, renewal terms, Restore Purchases, Terms of Use (Apple standard EULA) and the privacy policy. In group B any sandbox purchase unlocks the app.
 
 FEATURES
-1. Faster transfers: when a server supports byte ranges, a large file is fetched in parts over several connections inside the standard background URLSession, then joined and verified.
+1. Faster transfers: with byte-range support, a large file is fetched in parts over several connections in the background URLSession, then joined and verified.
 2. Continue an expired link: paste a fresh link (or reopen the page) to the same file; matched by size.
 3. Safari Web Extension and a share-sheet action ("Save with Tanzeel").
 4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
@@ -26,11 +27,11 @@ Content comes only from a URL or page the user opens, pastes or shares. The app 
 HOW TO TEST
 1. Open the app (welcome tour: Skip or Continue).
 2. Tap + and paste this public test file: https://proof.ovh.net/files/100Mb.dat — the row shows parts fetched in parallel.
-3. Lock the device: the transfer continues in a background URLSession; progress shows in the Live Activity and a notification appears when it finishes.
+3. Lock the device: the transfer continues in the background with a Live Activity and a notification at the end.
 4. ZIP: paste https://github.com/mustafanabilios/tanzeel/archive/refs/heads/main.zip, then long-press the finished file › Unzip (no purchase needed); the new folder opens in My Files.
 5. My Files tab › + › Import from Files, or share any ZIP from another app to Tanzeel.
 
 TECHNICAL
-- Background mode "processing" is used only for the iOS 26 BGContinuedProcessingTask to keep progress updated while a user-started transfer runs. No audio/location/VoIP modes.
+- Background mode "processing" is only for the iOS 26 BGContinuedProcessingTask during a user-started transfer. No audio/location/VoIP modes.
 - NSAllowsArbitraryLoads is enabled because users fetch files from arbitrary links they choose.
 - No data is collected (App Privacy: Data Not Collected).

@@ -422,6 +422,28 @@ def _submit_version(version):
 
 
 
+def unsubmit(version):
+    """Pulls a version back from App Review so a new build can be attached."""
+    import time
+    a = app()
+    aid = a["id"]
+    v = next(x for x in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=20" % aid)
+             if x["attributes"]["versionString"] == version)
+    print("version state:", v["attributes"]["appStoreState"])
+    for state in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES"):
+        for sub in get_all("/v1/reviewSubmissions?filter[app]=%s&filter[platform]=IOS&filter[state]=%s" % (aid, state)):
+            r = call("PATCH", "/v1/reviewSubmissions/" + sub["id"], {"data": {"type": "reviewSubmissions",
+                     "id": sub["id"], "attributes": {"canceled": True}}})
+            print("canceled submission", sub["id"], "->", r["data"]["attributes"].get("state") if r else "?")
+    for _ in range(40):
+        st = call("GET", "/v1/appStoreVersions/" + v["id"])["data"]["attributes"]["appStoreState"]
+        print("version state:", st)
+        if st in ("DEVELOPER_REJECTED", "PREPARE_FOR_SUBMISSION", "REJECTED", "METADATA_REJECTED"):
+            return
+        time.sleep(15)
+    raise SystemExit("version did not leave review in time")
+
+
 # ---------------------------------------------------------------- in-app event (Pro launch)
 EVENT = {
     "ref": "Tanzeel Pro launch",
@@ -778,4 +800,4 @@ def storefacts():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds, "storefacts": storefacts, "promo": promo}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds, "storefacts": storefacts, "promo": promo, "unsubmit": unsubmit}[cmd](*sys.argv[2:])

@@ -156,6 +156,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Link(destination: ReviewPrompter.writeReviewURL) {
+                        Label(tr("قيّم Tanzeel في المتجر", "Rate Tanzeel on the App Store"), systemImage: "star.bubble")
+                    }
+                } footer: {
+                    Text(tr("تقييمك بيساعد Tanzeel يظهر لناس عندهم نفس المشكلة. شكراً إلك 💙",
+                            "Your rating helps Tanzeel reach people with the same problem. Thank you 💙"))
+                }
+
+                Section {
                     if let diagnosticsURL {
                         ShareLink(item: diagnosticsURL) {
                             Label(tr("مشاركة سجل التشخيص", "Share diagnostics log"), systemImage: "stethoscope")

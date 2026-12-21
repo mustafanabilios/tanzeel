@@ -9,7 +9,7 @@ on:
         description: "true = only compile without signing/upload"
         default: "false"
       appstore_action:
-        description: "App Store Connect only: dump | apply | submit | apply+submit (empty = normal build)"
+        description: "App Store Connect only: dump | apply | submit | apply+submit | unsubmit | replace = unsubmit+apply+submit (empty = normal build)"
         default: ""
       appstore_version:
         description: "App Store version for appstore_action"
@@ -81,8 +81,11 @@ jobs:
       - name: Dump
         if: ${{ inputs.appstore_action == 'dump' }}
         run: python3 tools/asc.py dump
+      - name: Pull back from review
+        if: ${{ inputs.appstore_action == 'unsubmit' || inputs.appstore_action == 'replace' }}
+        run: python3 tools/asc.py unsubmit "${{ inputs.appstore_version }}"
       - name: Apply metadata and media
-        if: ${{ startsWith(inputs.appstore_action, 'apply') }}
+        if: ${{ startsWith(inputs.appstore_action, 'apply') || inputs.appstore_action == 'replace' }}
         run: python3 tools/asc.py apply "${{ inputs.appstore_version }}" "${{ inputs.build_number }}"
       - name: In-app purchases
         if: ${{ inputs.appstore_action == 'iap' }}
@@ -91,7 +94,7 @@ jobs:
         if: ${{ inputs.appstore_action == 'event' }}
         run: python3 tools/asc.py event
       - name: Submit for review
-        if: ${{ endsWith(inputs.appstore_action, 'submit') }}
+        if: ${{ (endsWith(inputs.appstore_action, 'submit') && inputs.appstore_action != 'unsubmit') || inputs.appstore_action == 'replace' }}
         run: python3 tools/asc.py submit "${{ inputs.appstore_version }}"
       - uses: actions/upload-artifact@v4
         if: always()

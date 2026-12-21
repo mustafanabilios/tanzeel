@@ -61,8 +61,6 @@ final class DownloadManager {
     var refreshTargetID: UUID?
     /// Free tier: shown once after the first sizeable file finishes ("with Pro it could be faster").
     var firstSuccess: FirstSuccessInfo?
-    /// Set after the 3rd successful file — RootView asks for an App Store rating.
-    var wantsReview = false
 
     private let delegate = DownloadSessionDelegate()
     @ObservationIgnored private var session: URLSession!
@@ -2145,7 +2143,8 @@ extension DownloadManager {
         let defaults = UserDefaults.standard
         let count = defaults.integer(forKey: AppSettings.Keys.successfulTransfers) + 1
         defaults.set(count, forKey: AppSettings.Keys.successfulTransfers)
-        if count == 3 { wantsReview = true }
+        // The thank-you / rating card goes first; the Pro offer waits for a later file.
+        if ReviewPrompter.shared.fileArrived(successCount: count) { return }
 
         guard !ProAccess.isPro, !defaults.bool(forKey: AppSettings.Keys.firstSuccessShown),
               item.totalBytes > 5_000_000, !item.isStream else { return }
