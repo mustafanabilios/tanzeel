@@ -544,7 +544,8 @@ struct FileRow: View {
     private var detail: String {
         let date = entry.modified == .distantPast ? "" : entry.modified.formatted(date: .abbreviated, time: .omitted)
         if entry.isFolder {
-            let count = tr("\(entry.childCount) عنصر", entry.childCount == 1 ? "1 item" : "\(entry.childCount) items")
+            let n = entry.childCount.formatted()
+            let count = tr("\(n) عنصر", entry.childCount == 1 ? "1 item" : "\(n) items")
             return date.isEmpty ? count : "\(count) · \(date)"
         }
         let size = ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
