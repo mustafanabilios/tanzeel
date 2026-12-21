@@ -1,5 +1,5 @@
-• Tek dokunuşla ZIP açma, artık herkes için
-• Aktarım sırası: tek tek ya da birkaçı birlikte, istediğiniz dosya önce (Pro)
-• Büyük dosyalar asla baştan başlamaz: biten parçalar korunur
-• Yerleşik tarayıcıda daha akıcı oynatma
-• Kararlılık ve hız iyileştirmeleri
+• Dosyalarım: her şeye göz atmak, aramak, yeniden adlandırmak ve düzenlemek için yeni sekme
+• WhatsApp, Mail veya Dosyalar'daki herhangi bir ZIP'i Tanzeel ile açın, hemen açılsın
+• Teklif kodlarını Ayarlar'da veya Pro ekranında kullanın
+• ZIP arşivlerindeki Arapça dosya adları artık doğru görünüyor
+• Çok uzun dosya adları ve büyük arşivler için düzeltmeler

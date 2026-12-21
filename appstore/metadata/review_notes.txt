@@ -1,9 +1,10 @@
 Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. Files live in the app's folder in the Files app. No login or account.
 
-WHAT'S NEW IN 1.3.2
-- ZIP extraction is now free for every user (long-press a finished .zip › Unzip), so the subtitle leads with it: "Unzip files & save from links".
-- Transfer order screen (… menu › Transfer order): files at once (one by one or 2; more with Pro), drag to reorder and "Transfer first" (Pro).
-- New screenshots of the current app; reliability fixes.
+WHAT'S NEW IN 1.4.0
+- New "My Files" tab: browse Tanzeel's own folder (Documents) — search, sort, rename, new folder, delete, preview, share, unzip.
+- Tanzeel now declares document types (ZIP and other files, handler rank Alternate), so "Open in Tanzeel" / "Copy to Tanzeel" appears in the share sheet of other apps. The file is copied into Tanzeel's folder; a ZIP is unzipped straight away and the folder opens in My Files.
+- Offer codes: "Redeem offer code" in Settings and "Offer code" on the Pro screen (StoreKit offer code redemption sheet).
+- Fixes: Arabic names inside ZIP files, very long file names, large uncompressed archives, a free-space check before unzipping.
 
 TANZEEL PRO (in-app purchases, since 1.2)
 Free: background transfers, resume, Live Activity, the browser, Safari extension, share action, ZIP extraction, up to 4 connections per file, 2 files at once.
@@ -26,7 +27,8 @@ HOW TO TEST
 1. Open the app (welcome tour: Skip or Continue).
 2. Tap + and paste this public test file: https://proof.ovh.net/files/100Mb.dat — the row shows parts fetched in parallel.
 3. Lock the device: the transfer continues in a background URLSession; progress shows in the Live Activity and a notification appears when it finishes.
-4. ZIP: paste https://github.com/mustafanabilios/tanzeel/archive/refs/heads/main.zip, then long-press the finished file › Unzip (no purchase needed).
+4. ZIP: paste https://github.com/mustafanabilios/tanzeel/archive/refs/heads/main.zip, then long-press the finished file › Unzip (no purchase needed); the new folder opens in My Files.
+5. My Files tab › + › Import from Files, or share any ZIP from another app to Tanzeel.
 
 TECHNICAL
 - Background mode "processing" is used only for the iOS 26 BGContinuedProcessingTask to keep progress updated while a user-started transfer runs. No audio/location/VoIP modes.

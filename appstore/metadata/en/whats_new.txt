@@ -1,5 +1,5 @@
-• Unzip ZIP archives in one tap — now for everyone
-• Transfer order: one file at a time or several together, and put any file first (Pro)
-• Big files never start over: finished parts are always kept
-• Smoother playback in the built-in browser
-• Reliability and speed improvements
+• My Files: a new tab to browse, search, rename and organize everything in Tanzeel's folder
+• Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel — it unzips right away
+• Redeem offer codes in Settings or on the Pro screen
+• Arabic file names inside ZIP archives now show correctly
+• Fixes for very long file names and big uncompressed archives

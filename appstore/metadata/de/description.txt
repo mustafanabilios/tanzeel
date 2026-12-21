@@ -1,7 +1,10 @@
 Tanzeel ist ein Datei-Organizer und Browser fürs iPhone. Bewahre Dokumente, Archive und Medien, die du behalten darfst, in einem Ordner auf deinem Gerät auf – und lass große Dateien von selbst fertig werden, auch wenn du die App verlässt.
 
 ENTPACKEN MIT EINEM TIPP
-Öffne ein ZIP-Archiv direkt in einen Ordner daneben – ohne extra App.
+Öffne ein ZIP-Archiv direkt in einen Ordner daneben – ohne extra App. Ein ZIP in WhatsApp, Mail oder Dateien bekommen? Wähle Tanzeel im Teilen-Menü und es wird sofort entpackt.
+
+MEINE DATEIEN
+Alles im Tanzeel-Ordner durchsuchen: suchen, sortieren, umbenennen, Ordner anlegen, Vorschau und Teilen – ohne die App zu verlassen.
 
 SCHNELLERE ÜBERTRAGUNGEN
 Wenn der Server es unterstützt, teilt Tanzeel eine große Datei in Teile, überträgt sie über mehrere Verbindungen gleichzeitig und fügt sie danach geprüft zusammen.

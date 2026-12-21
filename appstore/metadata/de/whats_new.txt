@@ -1,5 +1,5 @@
-• ZIP mit einem Tipp entpacken – jetzt für alle
-• Übertragungsreihenfolge: nacheinander oder mehrere zusammen, jede Datei zuerst (Pro)
-• Große Dateien fangen nie von vorn an: fertige Teile bleiben erhalten
-• Flüssigere Wiedergabe im integrierten Browser
-• Verbesserungen bei Stabilität und Tempo
+• Meine Dateien: neuer Tab zum Durchsuchen, Umbenennen und Ordnen
+• Öffne jedes ZIP aus WhatsApp, Mail oder Dateien mit Tanzeel – es wird sofort entpackt
+• Angebotscodes in den Einstellungen oder auf dem Pro-Bildschirm einlösen
+• Arabische Dateinamen in ZIP-Archiven werden jetzt richtig angezeigt
+• Korrekturen für sehr lange Dateinamen und große Archive

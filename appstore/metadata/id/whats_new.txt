@@ -1,5 +1,5 @@
-• Ekstrak ZIP sekali ketuk, kini untuk semua
-• Urutan transfer: satu per satu atau beberapa sekaligus, file mana pun duluan (Pro)
-• File besar tak pernah mulai dari nol: bagian yang selesai tetap tersimpan
-• Pemutaran lebih lancar di browser bawaan
-• Peningkatan stabilitas dan kecepatan
+• File Saya: tab baru untuk menjelajah, mencari, mengganti nama, dan merapikan semua file
+• Buka ZIP apa pun dari WhatsApp, Mail, atau File dengan Tanzeel — langsung diekstrak
+• Tukarkan kode penawaran di Pengaturan atau di layar Pro
+• Nama file Arab di dalam arsip ZIP kini tampil dengan benar
+• Perbaikan untuk nama file sangat panjang dan arsip besar

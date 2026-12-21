@@ -1,7 +1,10 @@
 Tanzeel is a file organizer and browser for iPhone. Keep the documents, archives and media you have the right to save in one folder on your device — and let big files finish on their own, even when you leave the app.
 
 UNZIP IN ONE TAP
-Open a ZIP archive straight into a folder next to it — no extra app needed.
+Open a ZIP archive straight into a folder next to it — no extra app needed. Got a ZIP in WhatsApp, Mail or the Files app? Choose Tanzeel in the share sheet and it unzips right away.
+
+MY FILES
+Browse everything in Tanzeel's folder: search, sort, rename, create folders, preview and share — without leaving the app.
 
 FASTER TRANSFERS
 When a server supports it, Tanzeel splits a large file into parts and fetches them over several connections at once, then joins and verifies them. Servers that limit each connection get noticeably faster.

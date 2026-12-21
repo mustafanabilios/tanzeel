@@ -1,5 +1,5 @@
-• Descomprime ZIP con un toque, ahora para todos
-• Orden de transferencia: uno a uno o varios a la vez, y cualquier archivo primero (Pro)
-• Los archivos grandes nunca empiezan de cero: las partes terminadas se conservan
-• Reproducción más fluida en el navegador integrado
-• Mejoras de estabilidad y velocidad
+• Mis archivos: una nueva pestaña para explorar, buscar, renombrar y organizar todo
+• Abre cualquier ZIP de WhatsApp, Mail o Archivos con Tanzeel y se descomprime al instante
+• Canjea códigos de oferta en Ajustes o en la pantalla Pro
+• Los nombres en árabe dentro de los ZIP ahora se ven bien
+• Correcciones para nombres muy largos y archivos grandes
