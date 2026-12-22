@@ -114,6 +114,15 @@ final class StreamEngine: NSObject {
     private var renewing: Set<UUID> = []
     private var renewedAt: [UUID: Int] = [:]
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    /// Extra copies of segments running on the fast lane (see `FastPool`).
+    private var fast: [UUID: [String: URLSessionDownloadTask]] = [:]
+    private var manners: [UUID: FastLaneManners] = [:]
+    private var usedFast: Set<UUID> = []
+    private lazy var fastPool = FastPool(delegate: delegate)
+    /// Where someone is watching: segments from here on come first.
+    private var playFrom: [UUID: Int] = [:]
+    private var movedForward: [UUID: TimeInterval] = [:]
+    private var rate: [UUID: (bytes: Int64, at: TimeInterval, speed: Double)] = [:]
 
     /// Enough for nearly every film to be queued in full while the app is in the foreground:
     /// iOS treats tasks created later from the background as optional and may hold them back.
@@ -158,7 +167,10 @@ final class StreamEngine: NSObject {
         let finished = job.finishedSegments
         let average = finished > 0 ? Double(job.bytes) / Double(finished) : 1_000_000
         var units = Double(finished)
-        for live in meter.snapshot(id).values {
+        // A segment can be arriving twice (background queue and fast lane): count it once.
+        let arriving = Dictionary(meter.snapshot(id).map { ($0.key.replacingOccurrences(of: "F", with: ""), $0.value) },
+                                  uniquingKeysWith: { $0.written > $1.written ? $0 : $1 })
+        for live in arriving.values {
             let size = live.expected > 0 ? Double(live.expected) : max(average, 1)
             units += min(0.97, Double(live.written) / size)
         }
@@ -230,14 +242,21 @@ final class StreamEngine: NSObject {
         for (id, tasks) in running where !tasks.isEmpty {
             guard let job = jobs[id], let tracks = job.tracks, !paused.contains(id), !planning.contains(id),
                   !assembling.contains(id), !steppingDown.contains(id), !renewing.contains(id) else { continue }
-            let live = meter.snapshot(id)
+            let live = meter.snapshot(id).filter { !$0.key.hasSuffix("F") }
+            let bytes = receivedBytes(id)
+            if let last = rate[id], now - last.at >= 2 {
+                rate[id] = (bytes, now, Double(max(0, bytes - last.bytes)) / (now - last.at))
+            } else if rate[id] == nil { rate[id] = (bytes, now, 0) }
             let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
 
             // 1. Connections that were delivering and went quiet.
-            var dead = Set(live.filter { now - $0.value.movedAt > TransferHealth.quietConnection }.keys)
+            let othersMove = live.values.contains { now - $0.movedAt < 5 }
+            let limit = TransferHealth.quietLimit(speed: rate[id]?.speed ?? 0)
+            var dead = othersMove ? Set(live.filter { now - $0.value.movedAt > limit }.keys) : []
 
             // 2. Accepted but never answered: segments long after it are finished already.
-            for (t, track) in tracks.enumerated() where job.done.indices.contains(t) {
+            //    (The fast lane finishes segments out of order, and covers these by itself.)
+            for (t, track) in tracks.enumerated() where job.done.indices.contains(t) && !usedFast.contains(id) {
                 guard let newest = job.done[t].lastIndex(of: true), newest > lanes * 2 else { continue }
                 for i in 0..<min(track.segments.count, newest - lanes * 2) where !job.done[t][i] {
                     let key = SegmentTag.key(track: t, index: i)
@@ -383,6 +402,109 @@ final class StreamEngine: NSObject {
         renewedAt[id] = nil
         reconnecting.remove(id)
         heldBack[id] = nil
+        manners[id] = nil
+        usedFast.remove(id)
+        playFrom[id] = nil
+        movedForward[id] = nil
+        rate[id] = nil
+    }
+
+    // MARK: - Fast lane and watching
+
+    /// Tops the extra connections of this job up to `count`; returns how many are running.
+    func fillFastLane(_ id: UUID, count: Int) -> Int {
+        guard let job = jobs[id], let tracks = job.tracks, job.lane == 0, !paused.contains(id), !assembling.contains(id),
+              !renewing.contains(id), !steppingDown.contains(id), manners[id]?.isWelcome ?? true else {
+            return fast[id]?.count ?? 0
+        }
+        var busy = fast[id] ?? [:]
+        guard busy.count < count else { return busy.count }
+        let live = meter.snapshot(id)
+        let from = playFrom[id]
+        let longest = tracks.map(\.segments.count).max() ?? 0
+        let order = from.map { Array($0..<max($0, longest)) + Array(0..<min($0, longest)) } ?? Array(0..<longest)
+        var open: [SegmentTag] = []
+        for i in order {
+            for (t, track) in tracks.enumerated() where i < track.segments.count && !job.done[t][i] {
+                let tag = SegmentTag(id: id, track: t, index: i, fast: true)
+                if busy[tag.key] == nil, live[tag.key] == nil { open.append(tag) }
+            }
+            if open.count > count * 3 { break }
+        }
+        // The background queue is about to start the first few itself — unless someone is
+        // waiting for them, or nothing else is left.
+        let soon = from == nil ? AppSettings.connectionsPerServer : 0
+        if open.count > soon { open.removeFirst(soon) }
+        for tag in open.prefix(count - busy.count) {
+            var request = makeRequest(tracks[tag.track].segments[tag.index], job: job)
+            request.timeoutInterval = 20
+            let task = fastPool.next().session.downloadTask(with: request)
+            task.taskDescription = tag.description
+            busy[tag.key] = task
+            task.resume()
+        }
+        if !busy.isEmpty { usedFast.insert(id) }
+        fast[id] = busy
+        return busy.count
+    }
+
+    func stopFastLane(_ id: UUID? = nil) {
+        for key in id.map({ [$0] }) ?? Array(fast.keys) {
+            fast.removeValue(forKey: key)?.values.forEach { task in
+                if let tag = SegmentTag(task.taskDescription) { meter.end(key, tag.meterKey) }
+                task.cancel()
+            }
+        }
+    }
+
+    /// The player needs this segment and it isn't here: it and the ones after it go first.
+    func watching(_ id: UUID, segment: Int?) {
+        guard let segment else { playFrom[id] = nil; return }
+        guard playFrom[id] != segment else { return }
+        let jumped = abs((playFrom[id] ?? 0) - segment) > 3
+        playFrom[id] = segment
+        guard let job = jobs[id], job.lane != 0, jumped, Self.now - (movedForward[id] ?? 0) > 8 else { return }
+        // A site that takes only one or two connections: reorder the queue itself.
+        movedForward[id] = Self.now
+        let waiting = (running[id] ?? [:]).filter { $0.value.countOfBytesReceived == 0 }.keys
+        replace(id, Set(waiting))
+    }
+
+    /// What the player may read right now.
+    struct Watchable {
+        var tracks: [SegmentTrack]
+        var done: [[Bool]]
+        var initDone: [Bool]
+    }
+
+    /// 64 even slices of the stream, each 0…1 full.
+    func arrivalMap(_ id: UUID) -> [Double] {
+        guard let done = jobs[id]?.done.max(by: { $0.count < $1.count }), !done.isEmpty else { return [] }
+        let slices = min(64, done.count)
+        var have = [Double](repeating: 0, count: slices), size = have
+        for (i, here) in done.enumerated() {
+            let slot = min(slices - 1, i * slices / done.count)
+            size[slot] += 1
+            if here { have[slot] += 1 }
+        }
+        return zip(have, size).map { $1 > 0 ? $0 / $1 : 0 }
+    }
+
+    func watchable(_ id: UUID) -> Watchable? {
+        guard let job = jobs[id], let tracks = job.tracks, !assembling.contains(id) else { return nil }
+        return Watchable(tracks: tracks, done: job.done, initDone: job.initDone)
+    }
+
+    private func makeRequest(_ segment: StreamSegment, job: StreamJob) -> URLRequest {
+        var request = URLRequest(url: segment.url)
+        request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
+        for (field, value) in job.headers { request.setValue(value, forHTTPHeaderField: field) }
+        if job.headers.keys.contains(where: { $0.caseInsensitiveCompare("Cookie") == .orderedSame }) {
+            request.httpShouldHandleCookies = false
+        }
+        if let range = segment.range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        return request
     }
 
     /// Swaps in a fresh link for the same video and continues with the missing segments.
@@ -634,14 +756,7 @@ final class StreamEngine: NSObject {
                 task = session.downloadTask(withResumeData: data)
                 resumed = true
             } else {
-                var request = URLRequest(url: segment.url)
-                request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
-                for (field, value) in job.headers { request.setValue(value, forHTTPHeaderField: field) }
-                if job.headers.keys.contains(where: { $0.caseInsensitiveCompare("Cookie") == .orderedSame }) {
-                    request.httpShouldHandleCookies = false
-                }
-                if let range = segment.range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
-                request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                var request = makeRequest(segment, job: job)
                 request.timeoutInterval = TransferHealth.timeout(position: queued.count, connections: lanes)
                 task = session.downloadTask(with: request)
             }
@@ -661,7 +776,8 @@ final class StreamEngine: NSObject {
             if let initSegment = track.initSegment { add(initSegment, track: t, index: -1) }
         }
         let longest = tracks.map(\.segments.count).max() ?? 0
-        for i in 0..<longest {
+        let from = min(playFrom[id] ?? 0, longest)
+        for i in Array(from..<longest) + Array(0..<from) {
             for (t, track) in tracks.enumerated() where i < track.segments.count && !job.done[t][i] {
                 add(track.segments[i], track: t, index: i)
             }
@@ -676,6 +792,7 @@ final class StreamEngine: NSObject {
     }
 
     private func cancelTasks(_ id: UUID, then: (@MainActor () -> Void)? = nil) {
+        stopFastLane(id)
         meter.clear(id)
         guard let tasks = running.removeValue(forKey: id), !tasks.isEmpty else {
             then?()
@@ -696,7 +813,26 @@ final class StreamEngine: NSObject {
             if let file { try? FileManager.default.removeItem(at: file) }
             return
         }
-        if let current = running[tag.id]?[tag.key] {
+        let already = tag.index < 0 ? job.initDone[tag.track] : job.done[tag.track][tag.index]
+        if tag.fast {
+            if let mine = fast[tag.id]?[tag.key], ObjectIdentifier(mine) == taskRef { fast[tag.id]?[tag.key] = nil }
+            meter.end(tag.id, tag.meterKey)
+            // An extra copy never decides anything about the transfer: good bytes or nothing.
+            guard !already, (200..<300).contains(status), let file,
+                  expectedLength(tag, in: job).map({ $0 == bytes }) ?? true else {
+                if let file { try? FileManager.default.removeItem(at: file) }
+                if !already { manners[tag.id, default: FastLaneManners()].refused() }
+                return
+            }
+            manners[tag.id, default: FastLaneManners()].accepted()
+            running[tag.id]?.removeValue(forKey: tag.key)?.cancel()
+            try? FileManager.default.removeItem(at: StreamAssembler.segmentURL(work: Self.workFolder(for: tag.id), track: tag.track, index: tag.index).appendingPathExtension("resume"))
+        } else if already {
+            if let current = running[tag.id]?[tag.key], ObjectIdentifier(current) == taskRef { running[tag.id]?[tag.key] = nil }
+            meter.end(tag.id, tag.key)
+            if let file { try? FileManager.default.removeItem(at: file) }
+            return
+        } else if let current = running[tag.id]?[tag.key] {
             // A replaced task can still deliver: take its bytes, but drop the replacement only if
             // this delivery is usable (otherwise the replacement keeps going).
             if ObjectIdentifier(current) == taskRef {
@@ -732,6 +868,10 @@ final class StreamEngine: NSObject {
             return
         }
         if tag.index < 0 { job.initDone[tag.track] = true } else { job.done[tag.track][tag.index] = true }
+        if !tag.fast, let twin = fast[tag.id]?.removeValue(forKey: tag.key) {
+            twin.cancel()
+            meter.end(tag.id, tag.key + "F")
+        }
         segmentFailures[tag.id]?[tag.key] = nil
         queuedAt[tag.id]?[tag.key] = nil
         silentRounds[tag.id] = nil
@@ -748,10 +888,19 @@ final class StreamEngine: NSObject {
         } else if (running[tag.id]?.count ?? 0) < Self.maxQueued / 2, !paused.contains(tag.id) {
             enqueue(tag.id)
         }
+        DownloadManager.shared.fastLaneMoved()
     }
 
     fileprivate func segmentFailed(_ tag: SegmentTag, task taskRef: ObjectIdentifier, info: CompletionInfo) {
         guard jobs[tag.id] != nil else { return }
+        if tag.fast {
+            if let mine = fast[tag.id]?[tag.key], ObjectIdentifier(mine) == taskRef {
+                fast[tag.id]?[tag.key] = nil
+                meter.end(tag.id, tag.meterKey)
+                if info.looksLikeServerRefusal { manners[tag.id, default: FastLaneManners()].refused() }
+            }
+            return
+        }
         // Only react to the task we're tracking (cancelled and replaced tasks report here too).
         guard let current = running[tag.id]?[tag.key], ObjectIdentifier(current) == taskRef else { return }
         running[tag.id]?[tag.key] = nil
@@ -900,6 +1049,11 @@ final class StreamEngine: NSObject {
 
     private func assemble(_ id: UUID) {
         guard let job = jobs[id], let tracks = job.tracks, !assembling.contains(id) else { return }
+        // Someone is watching these very segments: put the file together when they're done.
+        guard !PlaybackCenter.shared.isPlaying(id) else {
+            onStatus?(id, tr("وصل كامل — بيتجمّع لما تسكّر المشغّل", "All here — it's put together when you close the player"))
+            return
+        }
         assembling.insert(id)
         interruptedAssembly.remove(id)
         let short = String(id.uuidString.prefix(8))
@@ -1170,21 +1324,25 @@ struct SegmentTag {
     let id: UUID
     let track: Int
     let index: Int
+    /// An extra copy on the fast lane ("|F" at the end).
+    var fast = false
 
-    init(id: UUID, track: Int, index: Int) {
+    init(id: UUID, track: Int, index: Int, fast: Bool = false) {
         self.id = id
         self.track = track
         self.index = index
+        self.fast = fast
     }
 
     init?(_ description: String?) {
-        guard let parts = description?.split(separator: "|"), parts.count == 4, parts[0] == "S",
+        guard let parts = description?.split(separator: "|"), parts.count == 4 || parts.count == 5, parts[0] == "S",
               let id = UUID(uuidString: String(parts[1])), let track = Int(parts[2]), let index = Int(parts[3]) else { return nil }
-        self.init(id: id, track: track, index: index)
+        self.init(id: id, track: track, index: index, fast: parts.count == 5)
     }
 
-    var description: String { "S|\(id.uuidString)|\(track)|\(index)" }
+    var description: String { "S|\(id.uuidString)|\(track)|\(index)" + (fast ? "|F" : "") }
     var key: String { Self.key(track: track, index: index) }
+    var meterKey: String { fast ? key + "F" : key }
     static func key(track: Int, index: Int) -> String { "\(track):\(index)" }
 }
 

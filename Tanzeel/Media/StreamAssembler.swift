@@ -168,6 +168,17 @@ enum StreamAssembler {
         return out
     }
 
+    /// One segment ready to be played: decrypted when the playlist gave a key.
+    static func playableSegment(work: URL, track: SegmentTrack, trackIndex: Int, index: Int) throws -> Data {
+        let url = segmentURL(work: work, track: trackIndex, index: index)
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            throw AssemblyError.missingSegment(track: trackIndex, index: index)
+        }
+        guard index >= 0, let k = track.segments[index].keyIndex, track.keys.indices.contains(k) else { return data }
+        guard let key = try? Data(contentsOf: keyURL(work: work, key: track.keys[k])), key.count == 16 else { throw AssemblyError.missingKey }
+        return try decrypt(data, key: key, iv: iv(for: track.segments[index], key: track.keys[k]))
+    }
+
     private static func iv(for segment: StreamSegment, key: SegmentKey) -> Data {
         if var hex = key.iv?.lowercased() {
             if hex.hasPrefix("0x") { hex.removeFirst(2) }

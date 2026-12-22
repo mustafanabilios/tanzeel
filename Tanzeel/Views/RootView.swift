@@ -54,6 +54,14 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: manager.notice)
+        .fullScreenCover(item: Binding(get: { PlaybackCenter.shared.session },
+                                       set: { if $0 == nil { PlaybackCenter.shared.close() } })) { session in
+            PlayerScreen(session: session)
+        }
+        .sheet(isPresented: Bindable(WhatsNew.shared).isShowing) {
+            WhatsNewSheet()
+                .presentationDetents([.large])
+        }
         // Thank-you and rating card: first file, day 10, day 30.
         .sheet(item: $review.card) { moment in
             ReviewCard(moment: moment)
@@ -61,7 +69,9 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { review.appBecameActive() }
+            guard phase == .active else { return }
+            WhatsNew.shared.showIfDue()
+            if !WhatsNew.shared.isDue { review.appBecameActive() }
         }
         .sensoryFeedback(trigger: manager.notice) { _, new in
             guard let new else { return nil }

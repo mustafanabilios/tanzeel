@@ -12,6 +12,8 @@ struct DownloadRow: View {
     var queuePosition: Int? = nil
     /// This file goes first and has the connection to itself.
     var isFirst: Bool = false
+    /// Set when the film can be watched while it arrives.
+    var onPlay: (() -> Void)? = nil
     var onPrimaryAction: () -> Void
 
     private var tint: Color {
@@ -70,6 +72,17 @@ struct DownloadRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            if let onPlay {
+                Button(action: onPlay) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .tint(.teal)
+                .accessibilityLabel(tr("احضر وهو بيوصل", "Watch while it arrives"))
+            }
             actionButton
         }
         .padding(14)
@@ -175,7 +188,7 @@ struct DownloadRow: View {
         let symbol: String = {
             switch item.state {
             case .waiting, .downloading: return "pause.fill"
-            case .paused: return "play.fill"
+            case .paused: return "arrow.down"
             case .failed: return item.needsNewLink ? "link.badge.plus" : "arrow.clockwise"
             case .completed: return "eye.fill"
             }

@@ -87,6 +87,8 @@ struct PieceArrival {
     var statusCode: Int
     var contentRange: ContentRange?
     var fileSize: Int64
+    /// Where the bytes were parked until they are checked.
+    var incoming: URL
 }
 
 /// URLSession delegate. Runs on URLSession's private serial queue;
@@ -159,10 +161,13 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
 
         if let index = tag.piece {
             // The temp file is deleted when this method returns: park it now, verify on main.
-            let incoming = DownloadPaths.incomingPieceURL(for: id, index: index)
+            // The fast lane parks its copy elsewhere: both copies can finish at the same moment.
+            let parked = DownloadPaths.incomingPieceURL(for: id, index: index)
+            let incoming = tag.lane >= FastPool.firstLane ? parked.appendingPathExtension("fast") : parked
             let arrival = PieceArrival(statusCode: status,
                                        contentRange: ContentRange(response?.value(forHTTPHeaderField: "Content-Range")),
-                                       fileSize: DownloadPaths.fileSize(location) ?? -1)
+                                       fileSize: DownloadPaths.fileSize(location) ?? -1,
+                                       incoming: incoming)
             guard (200..<300).contains(status) else {
                 try? FileManager.default.removeItem(at: location)
                 onMain {

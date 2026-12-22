@@ -169,6 +169,7 @@ struct ContentView: View {
                         onUpgrade: { paywall = .speed },
                         queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,
                         isFirst: manager.transferFirstID == item.id,
+                        onPlay: PlaybackCenter.shared.canPlay(item) ? { PlaybackCenter.shared.open(item) } : nil,
                         onPrimaryAction: { primaryAction(for: item) }
                     )
                     .contentShape(Rectangle())

@@ -24,6 +24,7 @@ struct SettingsView: View {
     @State private var diagnosticsURL: URL?
     @State private var activitiesAllowed = true
     @State private var redeemingCode = false
+    @AppStorage(AppSettings.turboKey) private var turbo = false
 
     var body: some View {
         NavigationStack {
@@ -70,6 +71,24 @@ struct SettingsView: View {
                         }
                     }
                     .animation(.smooth, value: maxConnections)
+                    Toggle(isOn: Binding(get: { turbo && pro.isPro }, set: { on in
+                        if pro.isPro { turbo = on } else { paywall = .speed }
+                    })) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text("Turbo")
+                                    if !pro.isPro { ProBadge() }
+                                }
+                                Text(tr("بياخد كل سرعة بيقدر عليها طول ما التطبيق مفتوح. التصفح وباقي التطبيقات ممكن يبطؤوا كثير، والشاشة بتضل مضوية.",
+                                        "Takes all the speed it can while the app is open. Browsing and other apps can get very slow, and the screen stays on."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "flame.fill").foregroundStyle(.orange)
+                        }
+                    }
                     FilesAtOnceControl(paywall: $paywall)
                 } header: {
                     Text(tr("الشبكة والتسريع", "Network & acceleration"))

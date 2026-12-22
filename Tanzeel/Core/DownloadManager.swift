@@ -109,6 +109,15 @@ final class DownloadManager {
     @ObservationIgnored private var refusals: [UUID: [TimeInterval]] = [:]
     @ObservationIgnored private var linkStrikes: [UUID: Int] = [:]
     @ObservationIgnored private var bestBytes: [UUID: Int64] = [:]
+    /// Extra copies of pieces running on the fast lane (see `FastPool`).
+    @ObservationIgnored private var fastTasks: [UUID: [Int: URLSessionDownloadTask]] = [:]
+    @ObservationIgnored private var manners: [UUID: FastLaneManners] = [:]
+    @ObservationIgnored private var usedFast: Set<UUID> = []
+    @ObservationIgnored private lazy var fastPool = FastPool(delegate: delegate)
+    @ObservationIgnored private var fillPlanned = false
+    /// Where someone is watching (a byte position): pieces from there on come first.
+    @ObservationIgnored private var playFrom: [UUID: Int64] = [:]
+    @ObservationIgnored private var movedForward: [UUID: TimeInterval] = [:]
     @ObservationIgnored private var mergeProgress: [UUID: Double] = [:]
     @ObservationIgnored private var tickCount = 0
 
@@ -443,8 +452,9 @@ final class DownloadManager {
 
     /// Connections currently receiving data for this item.
     func activeConnections(for id: UUID) -> Int {
+        let extra = fastTasks[id]?.count ?? 0
         let limit = items.first(where: { $0.id == id })?.connectionLimit ?? AppSettings.connectionsPerServer
-        return min(pieceProgress[id]?.count ?? 0, limit, AppSettings.connectionsPerServer)
+        return min(max(0, (pieceProgress[id]?.count ?? 0) - extra), limit, AppSettings.connectionsPerServer) + extra
     }
 
     // MARK: - Refreshing an expired link
@@ -574,6 +584,13 @@ final class DownloadManager {
         saveNow()
         recomputeSnapshot()
         LiveActivityController.shared.sync(snapshot, force: true)
+        // Let the extra copies that are nearly done finish; the background queue holds every
+        // missing part anyway.
+        if !usedFast.isEmpty || AppSettings.turboEnabled {
+            let grace = BackgroundTaskBox()
+            grace.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.fastLane") { grace.end() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { grace.end() }
+        }
     }
 
     // MARK: - Background session plumbing
@@ -775,6 +792,21 @@ final class DownloadManager {
     // MARK: - Pieces: progress & arrival
 
     private func handlePieceProgress(id: UUID, pieceIndex: Int, taskIdentifier: Int, written: Int64, expected: Int64) {
+        if Self.isFast(taskIdentifier) {
+            guard let task = fastTasks[id]?[pieceIndex], task.laneKey == taskIdentifier, let index = index(of: id),
+                  let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done else { return }
+            guard (task.response as? HTTPURLResponse)?.statusCode == 206, expected <= 0 || expected == piece.length else {
+                task.cancel() // an error page, or the whole file
+                fastTasks[id]?[pieceIndex] = nil
+                manners[id, default: FastLaneManners()].refused()
+                return
+            }
+            pieceProgress[id, default: [:]][pieceIndex] = min(piece.length, max(written, pieceProgress[id]?[pieceIndex] ?? 0))
+            recomputePieceBytes(at: index)
+            if items[index].state.isActive { items[index].state = .downloading }
+            measure(id, bytes: items[index].bytesWritten)
+            return
+        }
         guard let index = index(of: id),
               let task = pieceTasks[id]?[pieceIndex], task.laneKey == taskIdentifier,
               items[index].state.isActive,
@@ -800,7 +832,8 @@ final class DownloadManager {
         }
 
         var live = pieceProgress[id] ?? [:]
-        live[pieceIndex] = min(max(0, written), piece.length)
+        live[pieceIndex] = fastTasks[id]?[pieceIndex] == nil
+            ? min(max(0, written), piece.length) : min(piece.length, max(written, live[pieceIndex] ?? 0))
         pieceProgress[id] = live
         piecePulse[id, default: [:]][pieceIndex] = (written, Self.uptime)
         silentRounds[id] = nil
@@ -814,8 +847,27 @@ final class DownloadManager {
     }
 
     func handlePieceArrival(id: UUID, index pieceIndex: Int, taskIdentifier: Int, arrival: PieceArrival) {
-        let incoming = DownloadPaths.incomingPieceURL(for: id, index: pieceIndex)
+        let incoming = arrival.incoming
         let fm = FileManager.default
+        if Self.isFast(taskIdentifier) {
+            // An extra copy never decides anything about the transfer: good bytes or nothing.
+            if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
+            guard let index = index(of: id), !merging.contains(id),
+                  let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done,
+                  arrival.statusCode == 206, arrival.fileSize == piece.length,
+                  arrival.contentRange?.start == piece.start, arrival.contentRange?.end == piece.end else {
+                try? fm.removeItem(at: incoming)
+                if arrival.statusCode != 206 { manners[id, default: FastLaneManners()].refused() }
+                return
+            }
+            manners[id, default: FastLaneManners()].accepted()
+            if let twin = pieceTasks[id]?[pieceIndex] {
+                pieceTasks[id]?[pieceIndex] = nil
+                resumedTasks.remove(twin.laneKey)
+                twin.cancel()
+            }
+            try? fm.removeItem(at: DownloadPaths.pieceResumeURL(for: id, index: pieceIndex))
+        }
         guard let index = index(of: id),
               var pieces = items[index].pieces,
               let position = pieces.firstIndex(where: { $0.index == pieceIndex }) else {
@@ -872,9 +924,11 @@ final class DownloadManager {
                 piecePulse[id]?[pieceIndex] = nil
                 pieceFailures[id]?[pieceIndex] = nil
                 pieceProgress[id]?[pieceIndex] = nil
+                if let twin = fastTasks[id]?.removeValue(forKey: pieceIndex) { twin.cancel() }
                 recomputePieceBytes(at: index)
                 scheduleSave()
                 mergeIfComplete(id)
+                fastLaneMoved()
             } catch {
                 try? fm.removeItem(at: incoming)
                 fail(id, message: tr("تعذّر حفظ جزء من الملف — تحقق من المساحة المتاحة", "Couldn't save part of the file — check available storage"))
@@ -900,6 +954,11 @@ final class DownloadManager {
     }
 
     func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int) {
+        if Self.isFast(taskIdentifier) {
+            if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
+            manners[id, default: FastLaneManners()].refused()
+            return
+        }
         resumedTasks.remove(taskIdentifier)
         guard let index = index(of: id) else { return }
         if pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier {
@@ -957,6 +1016,14 @@ final class DownloadManager {
     }
 
     private func handlePieceCompletion(id: UUID, pieceIndex: Int, taskIdentifier: Int, info: CompletionInfo) {
+        if Self.isFast(taskIdentifier) {
+            guard fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier else { return }
+            fastTasks[id]?[pieceIndex] = nil
+            if piecePulse[id]?[pieceIndex] == nil { pieceProgress[id]?[pieceIndex] = nil }
+            if info.looksLikeServerRefusal { manners[id, default: FastLaneManners()].refused() }
+            if let index = index(of: id) { recomputePieceBytes(at: index) }
+            return
+        }
         let isCurrentTask = pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier
         let wasResumed = resumedTasks.remove(taskIdentifier) != nil
         guard let index = index(of: id) else { return }
@@ -1316,7 +1383,7 @@ final class DownloadManager {
             items[index].pieces = refined
             scheduleSave()
         }
-        guard let pieces = items[index].pieces?.sorted(by: { $0.start < $1.start }) else { return }
+        guard let pieces = items[index].pieces.map({ inTransferOrder($0, of: items[index]) }) else { return }
         let lane = Self.lane(for: items[index].connectionLimit)
         let session = laneSessions[lane] ?? self.session!
         items[index].note = lane == 0 ? items[index].note : Self.laneNote(lane)
@@ -1380,12 +1447,16 @@ final class DownloadManager {
             let pulse = piecePulse[id] ?? [:]
             let lane = Self.lane(for: items[index].connectionLimit)
             let lanes = max(1, lane == 0 ? AppSettings.connectionsPerServer : lane)
-            var dead = Set(pulse.filter { now - $0.value.at > TransferHealth.quietConnection }.keys)
+            let othersMove = pulse.values.contains { now - $0.at < 5 }
+            let limit = TransferHealth.quietLimit(speed: speeds[id] ?? 0)
+            var dead = othersMove ? Set(pulse.filter { now - $0.value.at > limit }.keys) : []
 
             // Accepted but never answered: pieces long after it are finished already.
             let ordered = pieces.sorted { $0.start < $1.start }
-            if let newest = ordered.lastIndex(where: \.done), newest > lanes * 2 {
-                for piece in ordered[..<(newest - lanes * 2)]
+            // (The fast lane finishes pieces out of order, and covers these by itself.)
+            let body = PlaybackCenter.isFilm(items[index].fileName) ? Array(ordered.dropLast()) : ordered
+            if !usedFast.contains(id), playFrom[id] == nil, let newest = body.lastIndex(where: \.done), newest > lanes * 2 {
+                for piece in body[..<(newest - lanes * 2)]
                 where !piece.done && pulse[piece.index] == nil && now - (pieceQueuedAt[id]?[piece.index] ?? now) > 20 {
                     dead.insert(piece.index)
                 }
@@ -1451,7 +1522,128 @@ final class DownloadManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { resume() } }
     }
 
+    /// From the start of the file — or from where someone is watching. Films keep their index at
+    /// either end, so a video's last piece comes early: then it can be played while it arrives.
+    private func inTransferOrder(_ pieces: [DownloadPiece], of item: DownloadItem) -> [DownloadPiece] {
+        var ordered = pieces.sorted { $0.start < $1.start }
+        if let from = playFrom[item.id], let first = ordered.firstIndex(where: { $0.end >= from }), first > 0 {
+            ordered = Array(ordered[first...]) + Array(ordered[..<first])
+        }
+        if ordered.count > 3, PlaybackCenter.isFilm(item.fileName), playFrom[item.id] == nil {
+            ordered.insert(ordered.removeLast(), at: 1)
+        }
+        return ordered
+    }
+
+    // MARK: - Fast lane
+
+    private static func isFast(_ taskIdentifier: Int) -> Bool { taskIdentifier >= FastPool.firstLane * 100_000_000 }
+
+    /// A part arrived: give its connection the next one right away.
+    func fastLaneMoved() {
+        guard !fillPlanned else { return }
+        fillPlanned = true
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                DownloadManager.shared.fillPlanned = false
+                DownloadManager.shared.fillFastLane()
+            }
+        }
+    }
+
+    /// Hands the extra connections out: first what someone is watching, then (Turbo) the files
+    /// in queue order, the first one taking all it can use.
+    func fillFastLane() {
+        #if DEBUG
+        if DemoDirector.isActive { return }
+        #endif
+        let turbo = AppSettings.turboEnabled
+        let watched = PlaybackCenter.shared.playing
+        guard turbo || watched != nil else {
+            if !fastTasks.isEmpty || !usedFast.isEmpty { stopFastLane() }
+            return
+        }
+        guard NetworkWatch.shared.isOnline,
+              TransferHealth.inFront || ContinuedProcessingController.shared.isRunning else { return }
+        var left = turbo ? AppSettings.turboConnections : AppSettings.playbackConnections
+        var order = transferOrder.filter { !$0.isQueued }
+        if let watched, let i = order.firstIndex(where: { $0.id == watched }) { order.insert(order.remove(at: i), at: 0) }
+        for item in order where left > 0 {
+            guard turbo || item.id == watched else { continue }
+            left -= item.isStream ? StreamEngine.shared.fillFastLane(item.id, count: left) : fillPieces(item.id, count: left)
+        }
+    }
+
+    private func stopFastLane() {
+        StreamEngine.shared.stopFastLane()
+        for id in fastTasks.keys { stopFastPieces(id) }
+        usedFast.removeAll()
+    }
+
+    private func stopFastPieces(_ id: UUID) {
+        guard let tasks = fastTasks.removeValue(forKey: id) else { return }
+        for (pieceIndex, task) in tasks {
+            task.cancel()
+            if piecePulse[id]?[pieceIndex] == nil { pieceProgress[id]?[pieceIndex] = nil }
+        }
+    }
+
+    private func fillPieces(_ id: UUID, count: Int) -> Int {
+        guard let index = index(of: id), items[index].state.isActive, let pieces = items[index].pieces,
+              !merging.contains(id), !steppingDown.contains(id), Self.lane(for: items[index].connectionLimit) == 0,
+              items[index].wifiOnly != true, manners[id]?.isWelcome ?? true else { return fastTasks[id]?.count ?? 0 }
+        var busy = fastTasks[id] ?? [:]
+        guard busy.count < count else { return busy.count }
+        var open = inTransferOrder(pieces, of: items[index]).filter {
+            !$0.done && busy[$0.index] == nil && (pieceProgress[id]?[$0.index] ?? 0) == 0
+        }
+        // The background queue is about to start the first few itself — unless someone is
+        // waiting for them, or nothing else is left.
+        let soon = playFrom[id] == nil ? AppSettings.connectionsPerServer : 0
+        if open.count > soon { open.removeFirst(soon) }
+        for piece in open.prefix(count - busy.count) {
+            let (session, lane) = fastPool.next()
+            var request = makeRequest(for: items[index])
+            request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            if let validator = items[index].validator { request.setValue(validator, forHTTPHeaderField: "If-Range") }
+            request.timeoutInterval = 20
+            let task = session.downloadTask(with: request)
+            task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
+            busy[piece.index] = task
+            task.resume()
+        }
+        if !busy.isEmpty { usedFast.insert(id) }
+        fastTasks[id] = busy
+        return busy.count
+    }
+
+    /// The player needs these bytes and they aren't here: this part and the ones after go first.
+    func watching(_ id: UUID, from position: Int64?) {
+        guard let position else { playFrom[id] = nil; return }
+        guard let index = index(of: id), let pieces = items[index].pieces,
+              let wanted = pieces.first(where: { $0.start <= position && position <= $0.end }) else { return }
+        guard playFrom[id] != wanted.start else { return }
+        playFrom[id] = wanted.start
+        fastLaneMoved()
+        guard Self.lane(for: items[index].connectionLimit) != 0, !wanted.done, items[index].state.isActive,
+              (pieceProgress[id]?[wanted.index] ?? 0) == 0, Self.uptime - (movedForward[id] ?? 0) > 8 else { return }
+        // A site that takes only one or two connections: reorder the queue itself.
+        movedForward[id] = Self.uptime
+        replacePieces(id, Set((pieceTasks[id] ?? [:]).filter { $0.value.countOfBytesReceived == 0 }.keys))
+    }
+
+    /// The player closed: put a file together that finished meanwhile.
+    func watchingEnded(_ id: UUID) {
+        playFrom[id] = nil
+        StreamEngine.shared.watching(id, segment: nil)
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        if items[index].isStream { StreamEngine.shared.ensureRunning(id: id) } else { mergeIfComplete(id) }
+        fastLaneMoved()
+    }
+
     private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool, then: (@MainActor () -> Void)? = nil) {
+        stopFastPieces(id)
         piecePulse[id] = nil
         guard let running = pieceTasks[id], !running.isEmpty else {
             pieceTasks[id] = nil
@@ -1521,6 +1713,11 @@ final class DownloadManager {
     private func mergeIfComplete(_ id: UUID) {
         guard let index = index(of: id), let pieces = items[index].pieces, !pieces.isEmpty,
               pieces.allSatisfy(\.done), !merging.contains(id) else { return }
+        // Someone is watching these very pieces: join them when they're done.
+        guard !PlaybackCenter.shared.isPlaying(id) else {
+            items[index].note = tr("وصل كامل — بيتجمّع لما تسكّر المشغّل", "All here — it's put together when you close the player")
+            return
+        }
         merging.insert(id)
         cancelPieceTasks(id, keepResumeData: false)
         items[index].state = .downloading
@@ -2045,6 +2242,10 @@ final class DownloadManager {
 
     /// Once per second: decay stale speeds, refresh the Live Activity and the system progress.
     private func tick() {
+        fillFastLane()
+        // Turbo keeps the screen on: a locked phone gives every app less of the line.
+        let awake = AppSettings.turboEnabled && hasActive
+        if UIApplication.shared.isIdleTimerDisabled != awake { UIApplication.shared.isIdleTimerDisabled = awake }
         for (id, meter) in meters {
             let speed = meter.speed
             if speeds[id] != speed { speeds[id] = speed }
@@ -2062,6 +2263,7 @@ final class DownloadManager {
         }
 
         if !hasActive {
+            UIApplication.shared.isIdleTimerDisabled = false
             ticker?.invalidate()
             ticker = nil
         }

@@ -125,6 +125,7 @@ struct AppShell: View {
             if !onboardingCompleted {
                 OnboardingView(lang: lang) {
                     NotificationService.shared.requestAuthorizationIfNeeded()
+                    WhatsNew.shared.markSeen()
                     withAnimation(.smooth(duration: 0.7)) { onboardingCompleted = true }
                     // Group A: a soft offer right after the tour (most trials start on day one).
                     if !pro.isPro && !pro.needsHardPaywall { onboardingPaywall = true }

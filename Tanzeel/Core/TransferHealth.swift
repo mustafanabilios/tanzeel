@@ -6,16 +6,25 @@ import UIKit
 enum TransferHealth {
     /// A connection that was delivering bytes and has been silent this long is dead: replace it.
     static let quietConnection: TimeInterval = 15
+    /// On a slow line a connection can legitimately pause much longer while the others move.
+    static let quietConnectionOnSlowLine: TimeInterval = 45
+    static let slowLine: Double = 300_000
     /// iOS itself retries a silent request after this long, also while the app is suspended.
     static let requestTimeout: TimeInterval = 45
     /// One odd answer is an accident; this many inside `refusalWindow` is the server pushing back.
     static let refusalsBeforeSlowingDown = 3
     static let refusalWindow: TimeInterval = 12
     /// Partial data smaller than this is cheaper to fetch again than to hand over.
-    static let worthKeeping: Int64 = 200_000
+    static let worthKeeping: Int64 = 32_000
 
     /// Whole transfer silent: 20 s, then a little more patience after each round.
     static func silenceLimit(round: Int) -> TimeInterval { min(60, 20 + Double(round) * 10) }
+
+    /// How long one connection may be quiet. Only judged while others are moving: when all are
+    /// quiet it's the network, and the whole-transfer rule above decides.
+    static func quietLimit(speed: Double) -> TimeInterval {
+        speed > slowLine ? quietConnection : quietConnectionOnSlowLine
+    }
 
     /// Back-off before trying one failed part again. Someone looking at the screen never waits
     /// more than 15 seconds; in the background the system waits longer to save battery.
@@ -85,7 +94,7 @@ final class SegmentMeter: @unchecked Sendable {
 
     func move(_ tag: SegmentTag, written: Int64, expected: Int64) {
         lock.lock(); defer { lock.unlock() }
-        live[tag.id, default: [:]][tag.key] = Live(written: written, expected: expected, movedAt: Self.now)
+        live[tag.id, default: [:]][tag.meterKey] = Live(written: written, expected: expected, movedAt: Self.now)
     }
 
     func end(_ id: UUID, _ key: String) {

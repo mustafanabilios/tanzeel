@@ -86,6 +86,8 @@ final class ReviewPrompter {
             && pro.presentedReason == nil
             && DownloadManager.shared.firstSuccess == nil
             && DownloadManager.shared.pendingStream == nil
+            && PlaybackCenter.shared.playing == nil
+            && !WhatsNew.shared.isShowing
     }
 }
 
