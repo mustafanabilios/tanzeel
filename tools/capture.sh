@@ -71,6 +71,10 @@ for L in $LANGS; do
   shot 14-queue queue $L 3.2
   shot 15-files files $L 3.2
   shot 16-unzipped unzipped $L 3.4
+  cp "$(dirname "$0")/store-compose/demo-film.mp4" "$(xcrun simctl get_app_container "$UDID" "$BID" data)/Documents/" 2>/dev/null
+  shot 17-player player $L 5
+  shot 18-whatsnew whatsnew $L 4
+  shot 19-turbo settings $L 4 -settings.turbo YES
   rec film-onboarding film-onboarding $L 12
   rec film-downloads film-downloads $L 10
   rec film-browser film-browser $L 8

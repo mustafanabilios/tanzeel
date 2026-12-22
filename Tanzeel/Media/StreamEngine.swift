@@ -122,6 +122,7 @@ final class StreamEngine: NSObject {
     /// Where someone is watching: segments from here on come first.
     private var playFrom: [UUID: Int] = [:]
     private var movedForward: [UUID: TimeInterval] = [:]
+    private var wantedSince: [UUID: TimeInterval] = [:]
     private var rate: [UUID: (bytes: Int64, at: TimeInterval, speed: Double)] = [:]
 
     /// Enough for nearly every film to be queued in full while the app is in the foreground:
@@ -406,6 +407,7 @@ final class StreamEngine: NSObject {
         usedFast.remove(id)
         playFrom[id] = nil
         movedForward[id] = nil
+        wantedSince[id] = nil
         rate[id] = nil
     }
 
@@ -431,9 +433,10 @@ final class StreamEngine: NSObject {
             }
             if open.count > count * 3 { break }
         }
-        // The background queue is about to start the first few itself — unless someone is
-        // waiting for them, or nothing else is left.
-        let soon = from == nil ? AppSettings.connectionsPerServer : 0
+        // The background queue is about to start the first few itself — unless someone has
+        // been waiting for them, or nothing else is left.
+        let waited = from != nil && Self.now - (wantedSince[id] ?? 0) > 3
+        let soon = waited ? 0 : AppSettings.connectionsPerServer
         if open.count > soon { open.removeFirst(soon) }
         for tag in open.prefix(count - busy.count) {
             var request = makeRequest(tracks[tag.track].segments[tag.index], job: job)
@@ -463,6 +466,7 @@ final class StreamEngine: NSObject {
         guard playFrom[id] != segment else { return }
         let jumped = abs((playFrom[id] ?? 0) - segment) > 3
         playFrom[id] = segment
+        wantedSince[id] = Self.now
         guard let job = jobs[id], job.lane != 0, jumped, Self.now - (movedForward[id] ?? 0) > 8 else { return }
         // A site that takes only one or two connections: reorder the queue itself.
         movedForward[id] = Self.now

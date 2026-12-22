@@ -118,6 +118,7 @@ final class DownloadManager {
     /// Where someone is watching (a byte position): pieces from there on come first.
     @ObservationIgnored private var playFrom: [UUID: Int64] = [:]
     @ObservationIgnored private var movedForward: [UUID: TimeInterval] = [:]
+    @ObservationIgnored private var wantedSince: [UUID: TimeInterval] = [:]
     @ObservationIgnored private var mergeProgress: [UUID: Double] = [:]
     @ObservationIgnored private var tickCount = 0
 
@@ -1294,7 +1295,8 @@ final class DownloadManager {
                     items[index].connectionLimit = limit
                 }
                 items[index].pieces = PiecePlanner.plan(total: probe.totalBytes,
-                                                        connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer)
+                                                        connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer,
+                                                        film: PlaybackCenter.isFilm(items[index].fileName))
                 items[index].validator = probe.validator
             }
         }
@@ -1597,9 +1599,10 @@ final class DownloadManager {
         var open = inTransferOrder(pieces, of: items[index]).filter {
             !$0.done && busy[$0.index] == nil && (pieceProgress[id]?[$0.index] ?? 0) == 0
         }
-        // The background queue is about to start the first few itself — unless someone is
-        // waiting for them, or nothing else is left.
-        let soon = playFrom[id] == nil ? AppSettings.connectionsPerServer : 0
+        // The background queue is about to start the first few itself — unless someone has
+        // been waiting for them, or nothing else is left.
+        let waited = playFrom[id] != nil && Self.uptime - (wantedSince[id] ?? 0) > 3
+        let soon = waited ? 0 : AppSettings.connectionsPerServer
         if open.count > soon { open.removeFirst(soon) }
         for piece in open.prefix(count - busy.count) {
             let (session, lane) = fastPool.next()
@@ -1625,6 +1628,7 @@ final class DownloadManager {
               let wanted = pieces.first(where: { $0.start <= position && position <= $0.end }) else { return }
         guard playFrom[id] != wanted.start else { return }
         playFrom[id] = wanted.start
+        wantedSince[id] = Self.uptime
         fastLaneMoved()
         guard Self.lane(for: items[index].connectionLimit) != 0, !wanted.done, items[index].state.isActive,
               (pieceProgress[id]?[wanted.index] ?? 0) == 0, Self.uptime - (movedForward[id] ?? 0) > 8 else { return }
@@ -1834,7 +1838,8 @@ final class DownloadManager {
         let probe = RangeProbe.analyse(http)
         items[index].validator = probe.validator
         items[index].pieces = PiecePlanner.plan(total: expected,
-                                                connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer)
+                                                connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer,
+                                                film: PlaybackCenter.isFilm(items[index].fileName))
         scheduleSave()
         startPieces(id)
         didChange(forceActivity: false)

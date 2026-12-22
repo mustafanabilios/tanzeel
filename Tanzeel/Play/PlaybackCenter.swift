@@ -32,6 +32,9 @@ final class PlaybackCenter {
 
     /// Whether this unfinished transfer can be watched (formats Apple's player knows, in parts).
     func canPlay(_ item: DownloadItem) -> Bool {
+        #if DEBUG
+        if DemoDirector.isActive { return item.state == .downloading && (item.isStream || Self.isFilm(item.fileName)) }
+        #endif
         guard item.state != .completed, !item.isQueued || item.bytesWritten > 0 else { return false }
         if item.isStream {
             guard let stream = StreamEngine.shared.watchable(item.id) else { return false }
@@ -68,6 +71,9 @@ final class PlaybackCenter {
     // MARK: What the player opens
 
     func playerURL(_ id: UUID) -> URL? {
+        #if DEBUG
+        if DemoDirector.isActive { return DownloadPaths.documents.appendingPathComponent("demo-film.mp4") }
+        #endif
         guard let item = DownloadManager.shared.items.first(where: { $0.id == id }) else { return nil }
         if item.state == .completed { return item.localURL }
         guard let base = PlayServer.shared.baseURL else { return nil }
@@ -87,6 +93,9 @@ final class PlaybackCenter {
 
     /// Seconds that can be played from `time` without waiting. `duration` is needed for files.
     func secondsReady(_ id: UUID, from time: Double, duration: Double) -> Double {
+        #if DEBUG
+        if DemoDirector.isActive { return .infinity }
+        #endif
         guard let item = DownloadManager.shared.items.first(where: { $0.id == id }) else { return 0 }
         if item.state == .completed { return .infinity }
         if item.isStream {
@@ -121,6 +130,9 @@ final class PlaybackCenter {
 
     /// Enough of the beginning (and the film's index, wherever it is) to start?
     func start(_ id: UUID) -> Start {
+        #if DEBUG
+        if DemoDirector.isActive { return .ready }
+        #endif
         guard let item = DownloadManager.shared.items.first(where: { $0.id == id }) else { return .impossible }
         if item.state == .completed { return .ready }
         if item.isStream {

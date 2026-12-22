@@ -31,6 +31,7 @@ final class LivePlayer {
     func start() {
         #if DEBUG
         Self.current = self
+        if DemoDirector.isActive { resumeAt = 1_260 }
         #endif
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)

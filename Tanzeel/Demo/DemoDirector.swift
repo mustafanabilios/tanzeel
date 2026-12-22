@@ -83,6 +83,16 @@ enum DemoDirector {
             manager_seedQueue(&items, now: now)
         }
 
+        if scene == "player" {
+            var movie = DownloadItem(id: UUID(), url: URL(string: "https://files.example.com/The-Lantern-Road.mp4")!,
+                                     fileName: name("طريق-الفوانيس.mp4", "The-Lantern-Road.mp4"), hasCustomName: false, state: .downloading)
+            movie.totalBytes = 1_460_000_000
+            movie.pieces = pieces(total: movie.totalBytes, count: 48, done: 25)
+            movie.bytesWritten = movie.pieces?.filter(\.done).reduce(0) { $0 + $1.length } ?? 0
+            movie.createdAt = now
+            items.insert(movie, at: 0)
+        }
+
         let done: [(String, String, Int64, Double)] = [
             ("محاضرات-الفيزيولوجيا.pdf", "Physiology-Lectures.pdf", 48_234_496, 600),
             ("بودكاست-الحلقة-112.m4a", "Podcast-Episode-112.m4a", 96_468_992, 1500),
@@ -167,6 +177,11 @@ enum DemoDirector {
             manager.transferFirstID = manager.items.first?.id
             await wait(0.8)
             NotificationCenter.default.post(name: .tanzeelDemoShowQueue, object: nil)
+        case "player":
+            await wait(0.6)
+            if let movie = manager.items.first(where: { manager.items.first?.id == $0.id }) { PlaybackCenter.shared.open(movie) }
+        case "whatsnew":
+            break // the sheet shows itself
         case "files", "unzipped":
             seedFiles()
             await wait(0.4)
