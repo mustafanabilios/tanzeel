@@ -127,7 +127,11 @@ final class DownloadManager {
             DownloadStore.save(items)
         }
 
+        #if DEBUG
+        let config = ReliabilityProbe.configuration(Self.sessionIdentifier)
+        #else
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+        #endif
         config.sessionSendsLaunchEvents = true      // relaunch the app when transfers finish
         config.isDiscretionary = false              // start now, don't wait for Wi-Fi/charging
         config.allowsCellularAccess = true          // per-request setting narrows this
@@ -139,7 +143,11 @@ final class DownloadManager {
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         laneSessions[0] = session
         for lane in [2, 1] {
+            #if DEBUG
+            let laneConfig = ReliabilityProbe.configuration(Self.sessionIdentifier + ".l\(lane)")
+            #else
             let laneConfig = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier + ".l\(lane)")
+            #endif
             laneConfig.sessionSendsLaunchEvents = true
             laneConfig.isDiscretionary = false
             laneConfig.allowsCellularAccess = true

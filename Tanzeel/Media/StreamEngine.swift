@@ -127,7 +127,11 @@ final class StreamEngine: NSObject {
             save()
         }
         for lane in Self.lanes {
+            #if DEBUG
+            let config = ReliabilityProbe.configuration(Self.identifier(lane: lane))
+            #else
             let config = URLSessionConfiguration.background(withIdentifier: Self.identifier(lane: lane))
+            #endif
             config.sessionSendsLaunchEvents = true
             config.isDiscretionary = false
             config.allowsCellularAccess = true
