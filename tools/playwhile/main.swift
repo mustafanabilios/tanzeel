@@ -3,7 +3,7 @@ import Foundation
 // Plays media whose second half is still "arriving" and reports what AVPlayer really does.
 func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 for (name, path) in [("HLS segments", "hls/media.m3u8"), ("MP4 index at start", "fast/fast.mp4"),
-                     ("MP4 index at end, tail fetched first", "tail/slow.mp4"), ("MP4 index at end, no tail", "notail/slow.mp4")] {
+                     ("MP4 index at end, tail fetched first", "tail/slow.mp4"), ("MP4 index at end, no tail", "cold/slow.mp4")] {
     let item = AVPlayerItem(url: URL(string: "http://127.0.0.1:8077/\(path)")!)
     let out = AVPlayerItemVideoOutput(pixelBufferAttributes: nil); item.add(out)
     let player = AVPlayer(playerItem: item); player.isMuted = true
