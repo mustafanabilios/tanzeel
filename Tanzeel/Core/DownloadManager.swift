@@ -780,6 +780,9 @@ final class DownloadManager {
               items[index].state.isActive,
               let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }) else { return }
 
+        // The body of an error page: `handlePieceHTTPError` deals with it when it's complete.
+        if let status = (task.response as? HTTPURLResponse)?.statusCode, status >= 400 { return }
+
         // The server is sending something other than this piece — stop it right away
         // instead of finding out after downloading the wrong bytes.
         if expected > 0 && expected != piece.length {

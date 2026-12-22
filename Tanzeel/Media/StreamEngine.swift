@@ -1224,6 +1224,8 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let tag = SegmentTag(downloadTask.taskDescription) else { return }
+        // An error page isn't progress.
+        if let status = (downloadTask.response as? HTTPURLResponse)?.statusCode, status >= 300 { return }
         StreamEngine.meterForDelegate.move(tag, written: totalBytesWritten, expected: totalBytesExpectedToWrite)
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
