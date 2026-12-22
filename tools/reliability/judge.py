@@ -1,27 +1,41 @@
-import hashlib, os, re, subprocess, sys
-log, scenario, media = sys.argv[1:4]
-rows = []
+import hashlib, os, re, sys
+log, scenario, media, mode = sys.argv[1:5]
+rows, marks, plays = [], {}, []
 for line in open(log, errors="ignore"):
+    if line.strip() in ("AWAY", "BACK"): marks[line.strip()] = len(rows); continue
+    m = re.match(r"(\d+) PLAY phase=(\w+) at=(-?[\d.]+|nan)", line)
+    if m: plays.append((int(m[1]), m[2], float(m[3]), len(rows))); continue
     m = re.match(r"(\d+) state=(\w+)(?: percent=([\d.]+) bytes=(-?\d+) speed=(\d+))?(.*)", line)
     if m: rows.append((int(m[1]), m[2], float(m[3] or 0), int(m[5] or 0), m[6]))
-if not rows: print("RESULT", scenario, "NO DATA"); sys.exit(1)
-# Longest time the bar did not move, and seconds shown at 0 KB/s while transferring.
+if not rows: print("RESULT", scenario, mode, "NO DATA"); sys.exit(1)
 stall = since = 0; last = -1.0; zero = back = 0
-for t, state, pct, speed, _ in rows:
-    if "Merging" in _: since = t
+for n, (t, state, pct, speed, rest) in enumerate(rows):
+    if "Merging" in rest or "put together" in rest or n in marks.values() or t < since: since = t
     if pct > last: stall = max(stall, t - since if last >= 0 else 0); since = t
     if pct < last - 0.5: back += 1
     last = max(last, pct)
-    if state == "downloading" and speed == 0 and pct > 0 and "Merging" not in _: zero += 1
-stall = max(stall, rows[-1][0] - since)
+    if state == "downloading" and speed == 0 and pct > 0 and "note=-" in rest: zero += 1
 t, state, pct, _, rest = rows[-1]
 ok = state == "completed"; check = "-"
 if ok:
-    path = rest.split(" file=", 1)[1].strip()
-    if scenario.endswith("file.bin"):
-        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, "file.sha256")).read()
+    path = rest.split(" file=", 1)[1].strip(); name = scenario.split("/")[1]
+    if not name.endswith("m3u8"):
+        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, name.split(".")[0] + ".sha256")).read()
         check = "bytes identical" if ok else "BYTES DIFFER"
     else: check = f"{os.path.getsize(path)} bytes"
-print(f"RESULT {scenario} {'PASS' if ok else 'FAIL'} state={state} at={pct}% time={t}s longest_freeze={stall}s zero_speed={zero}s went_back={back} {check}")
+extra = ""
+if "AWAY" in marks:
+    before = rows[marks["AWAY"] - 1][2]; after = rows[min(marks["BACK"], len(rows) - 1)][2]
+    settled = max(r[2] for r in rows[marks["BACK"]:marks["BACK"] + 6]) if rows[marks["BACK"]:] else after
+    extra = f" left_at={before}% first_seen_back={after}% after_5s={settled}%"
+    if settled < before - 1: ok = False; extra += " LOST PROGRESS"
+if mode == "play":
+    moving = [p for p in plays if p[2] > 1]
+    first = moving[0][3] if moving else None
+    early = first is not None and rows[max(0, first - 1)][2] < 90
+    top = max((p[2] for p in plays), default=0)
+    extra = f" played_to={top:.0f}s first_picture_at={rows[max(0, first-1)][2] if first else '-'}%_arrived unplayable={any(p[1]=='unplayable' for p in plays)}"
+    if not early or top < 15: ok = False
+print(f"RESULT {scenario}{'#' + mode if mode else ''} {'PASS' if ok else 'FAIL'} state={state} at={pct}% time={t}s longest_freeze={stall}s zero_speed={zero}s went_back={back} {check}{extra}")
 if not ok: print("   last:", rest.strip()[:300])
 sys.exit(0 if ok else 1)

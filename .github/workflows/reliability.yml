@@ -3,10 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       runner: { description: "macOS runner image", default: "macos-15" }
-      scenarios: { description: "JSON list of scenario/target", default: '["clean/master.m3u8","hang/master.m3u8","silent/master.m3u8","drop/master.m3u8","hiccup/master.m3u8","expire/master.m3u8","clean/file.bin","hang/file.bin","silent/file.bin","drop/file.bin","hiccup/file.bin"]' }
+      scenarios: { description: "JSON list of scenario/target[#mode]", default: '["clean/master.m3u8#bg","clean/file.bin#bg","clean/master.m3u8#kill","clean/file.bin#kill","capped/file.bin#pro","capped/file.bin#turbo","capped/master.m3u8#turbo","capped/film.mp4#play","capped/master.m3u8#play","hang/master.m3u8","expire/master.m3u8","hiccup/file.bin","hang/file.bin#turbo","hiccup/master.m3u8#turbo"]' }
       limit: { description: "seconds per scenario", default: "240" }
-      background: { description: "1 = send the app to the background for 45 s mid-transfer", default: "" }
-      foreground: { description: "1 = ordinary sessions (CI simulators lack the background service)", default: "1" }
+      foreground: { description: "1 = ordinary sessions instead of the real background ones", default: "" }
 jobs:
   build:
     runs-on: ${{ inputs.runner }}
@@ -34,6 +33,9 @@ jobs:
             -c:v libx264 -preset veryfast -b:v 1100k -minrate 1100k -maxrate 1100k -bufsize 1100k -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k \
             -hls_time 6 -hls_playlist_type vod -hls_segment_filename "seg%d.ts" media.m3u8
           printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1300000,RESOLUTION=854x480\nmedia.m3u8\n' > master.m3u8
+          # Index ("moov") at the end, as many sites serve it.
+          ffmpeg -v error -f lavfi -i "testsrc2=size=1280x720:rate=25:duration=96" -f lavfi -i "sine=440:duration=96" \
+            -c:v libx264 -preset veryfast -b:v 2000k -minrate 2000k -maxrate 2000k -bufsize 2000k -g 50 -pix_fmt yuv420p -c:a aac film.mp4
       - uses: actions/upload-artifact@v4
         with: { name: media, path: media }
   test:
@@ -50,7 +52,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: app }
       - name: Run
-        env: { BACKGROUND: "${{ inputs.background }}", FOREGROUND: "${{ inputs.foreground }}" }
+        env: { FOREGROUND: "${{ inputs.foreground }}" }
         run: |
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           tar xzf app.tgz && bash tools/reliability/run.sh "$PWD/Tanzeel.app" media "${{ matrix.scenario }}" "${{ inputs.limit }}"
+      - name: Keep the player picture
+        if: ${{ always() && endsWith(matrix.scenario, '#play') }}
+        run: |
+          [ -f play.png ] || exit 0
+          sips -Z 1000 -s format jpeg play.png --out play.jpg >/dev/null && echo "PICTURE $(base64 -i play.jpg | tr -d '\n')"

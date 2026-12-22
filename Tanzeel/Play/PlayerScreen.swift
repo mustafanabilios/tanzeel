@@ -18,12 +18,20 @@ final class LivePlayer {
     @ObservationIgnored private var resumeAt = 0.0
     @ObservationIgnored private var failures = 0
 
+    #if DEBUG
+    /// The open player, for `ReliabilityProbe`.
+    @ObservationIgnored static weak var current: LivePlayer?
+    #endif
+
     init(id: UUID) {
         self.id = id
         player.automaticallyWaitsToMinimizeStalling = true
     }
 
     func start() {
+        #if DEBUG
+        Self.current = self
+        #endif
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         loop = Task { [weak self] in

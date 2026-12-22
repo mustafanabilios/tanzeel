@@ -6,14 +6,18 @@ hang       some requests send half the bytes, then go silent (socket stays open)
 silent     some requests are accepted and never answered
 drop       some requests are cut halfway
 hiccup     isolated 503 / 403 answers, each fixed on the next try
+capped     every connection is slow (what Turbo is for)
 expire     segment links stop working after a while; the playlist hands out new ones
 Each fault happens once per segment/range, so a healthy client always finishes."""
 import http.server, hashlib, os, re, sys, threading, time
 MEDIA, PORT = sys.argv[1], int(sys.argv[2])
 RATE = 350_000  # bytes/s per connection
+RATES = {"capped": 90_000}  # a site that limits each connection
 SIZE = 24 << 20
 BLOB = b"".join(hashlib.sha256(str(i).encode()).digest() for i in range(SIZE // 32))
 open(os.path.join(MEDIA, "file.sha256"), "w").write(hashlib.sha256(BLOB).hexdigest())
+FILM = os.path.join(MEDIA, "film.mp4")
+if os.path.exists(FILM): open(os.path.join(MEDIA, "film.sha256"), "w").write(hashlib.sha256(open(FILM, "rb").read()).hexdigest())
 seen, lock, token = {}, threading.Lock(), {}
 T0 = time.time()
 
@@ -49,11 +53,11 @@ class H(http.server.BaseHTTPRequestHandler):
         a, b, status = 0, len(blob) - 1, 200
         r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         if r: a = int(r[1]); b = min(b, int(r[2]) if r[2] else b); status = 206
-        probe = self.command == "HEAD" or b - a < 4096 or (name == "file.bin" and not r)
-        n = int(re.search(r"(\d+)", name)[1]) if name != "file.bin" else a // (1 << 20)
+        probe = self.command == "HEAD" or b - a < 4096 or (not name.endswith(".ts") and not r)
+        n = int(re.search(r"(\d+)", name)[1]) if name.endswith(".ts") else a // (1 << 20)
         fault = None
         if not probe:
-            if sc == "expire" and name != "file.bin":
+            if sc == "expire" and name.endswith(".ts"):
                 cur, born = token[sc]
                 if int(tok or 0) != cur or time.time() - born > 9: return self.error(403)
             if sc in ("hang", "silent", "drop", "hiccup") and n % 4 == 2 and first((sc, name, n)): fault = sc
@@ -68,7 +72,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.command == "HEAD": return
         stop = len(data) // 2 if fault else len(data); step = 32768
         for i in range(0, stop, step):
-            self.wfile.write(data[i:min(i + step, stop)]); self.wfile.flush(); time.sleep(step / RATE)
+            self.wfile.write(data[i:min(i + step, stop)]); self.wfile.flush(); time.sleep(step / RATES.get(sc, RATE))
         if fault == "hang": self.note("HANG"); time.sleep(900); return
         if fault == "drop": self.note("DROP"); self.connection.close(); self.close_connection = True; return
         self.note(f"ok {len(data)}")

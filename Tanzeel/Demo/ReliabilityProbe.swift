@@ -14,8 +14,13 @@ enum ReliabilityProbe {
     static func runIfAsked() async {
         guard let text = UserDefaults.standard.string(forKey: "ReliabilityURL"), let url = URL(string: text) else { return }
         let log = DownloadPaths.support.appendingPathComponent("reliability.log")
-        try? FileManager.default.removeItem(at: log)
-        FileManager.default.createFile(atPath: log.path, contents: nil)
+        // -ReliabilityContinue YES: the app was closed mid-transfer; just watch what it does.
+        let continuing = UserDefaults.standard.bool(forKey: "ReliabilityContinue")
+        let playing = UserDefaults.standard.bool(forKey: "ReliabilityPlay")
+        if !continuing {
+            try? FileManager.default.removeItem(at: log)
+            FileManager.default.createFile(atPath: log.path, contents: nil)
+        }
         let started = Date()
         func write(_ line: String) {
             guard let handle = try? FileHandle(forWritingTo: log) else { return }
@@ -24,8 +29,11 @@ enum ReliabilityProbe {
             try? handle.write(contentsOf: Data((String(format: "%.0f ", Date().timeIntervalSince(started)) + line + "\n").utf8))
         }
         let manager = DownloadManager.shared
-        for item in manager.items { manager.remove(item.id, deleteFile: true) }
-        if url.pathExtension == "m3u8" {
+        if continuing { write("RELAUNCHED") } else {
+            for item in manager.items { manager.remove(item.id, deleteFile: true) }
+        }
+        if continuing {
+        } else if url.pathExtension == "m3u8" {
             do {
                 let info = try await StreamInspector.inspect(url: url, headers: [:])
                 guard let best = info.variants.first else { write("state=failed no variants"); return }
@@ -33,10 +41,22 @@ enum ReliabilityProbe {
                                                audioOnly: false, title: "reliability", estimatedBytes: 6_500_000))
             } catch { write("state=failed inspect \(error)"); return }
         } else {
-            _ = manager.add(urls: [url], customName: "reliability.bin")
+            _ = manager.add(urls: [url], customName: "reliability." + url.pathExtension)
         }
+        var full = 0
         while !Task.isCancelled {
             if let item = manager.items.first {
+                if playing, item.state != .completed {
+                    let center = PlaybackCenter.shared
+                    if center.playing == nil, full == 0, center.canPlay(item) { center.open(item); write("OPENED") }
+                    if center.playing != nil {
+                        let live = LivePlayer.current
+                        write("PLAY phase=\(live.map { "\($0.phase)" } ?? "-") at=\(String(format: "%.1f", live?.player.currentTime().seconds ?? -1)) rate=\(live?.player.rate ?? 0) error=\(live?.player.currentItem?.error?.localizedDescription ?? "-")")
+                        // Everything arrived while watching: keep watching a little, then close.
+                        if center.secondsReady(item.id, from: 0, duration: 96) == .infinity { full += 1 }
+                        if full > 6 { center.close(); write("CLOSED") }
+                    }
+                }
                 write("state=\(item.state) percent=\(String(format: "%.1f", item.fraction * 100)) bytes=\(item.bytesWritten) speed=\(Int(manager.speeds[item.id] ?? 0)) lane=\(item.connectionLimit ?? 0) expired=\(item.linkExpired == true) note=\(item.note ?? "-") error=\(item.errorMessage ?? "-") file=\(item.localURL?.path ?? "-")")
                 if item.state == .completed { return }
             }
