@@ -54,6 +54,8 @@ python3 "$HERE/judge.py" "$SUP/reliability.log" "$S" "$MEDIA" "$MODE"; CODE=$?
 [ "$MODE" = play ] && grep -E "PLAY|OPENED|CLOSED" "$SUP/reliability.log" | awk 'NR%4==1' | head -40
 if [ "$MODE" = kill ]; then cat kill.log; grep -n -A3 "AWAY\|BACK\|RELAUNCHED" "$SUP/reliability.log" | cut -c1-140 | head -20
   for f in $(ls -t ~/Library/Logs/DiagnosticReports/Tanzeel*.ips 2>/dev/null | head -2); do echo "CRASH $f"; python3 "$HERE/crash.py" "$f"; done; fi
+echo "--- progress"; grep -E "percent=" "$SUP/reliability.log" | awk 'NR%4==1' | sed 's/ lane=.*note=/ note=/; s/ error=.*//' | cut -c1-110 | head -60
+echo "load: $(uptime)"
 echo "--- engine log"; tail -45 "$SUP/diagnostics.log" 2>/dev/null
 echo "===== server"; head -90 server.log
 kill $SRV; exit $CODE
