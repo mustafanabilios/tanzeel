@@ -154,14 +154,16 @@ enum PiecePlanner {
         min(largestChunk, max(smallestChunk, (total + 511) / 512))
     }
 
-    /// `film`: the beginning is cut into small pieces, so it can be watched within seconds.
+    /// `film`: the beginning and the end (where many films keep their index) are cut into small
+    /// pieces, so it can be watched within seconds.
     static func plan(total: Int64, connections: Int, film: Bool = false) -> [DownloadPiece] {
         guard total > 0 else { return [] }
         let opening: Int64 = 4 << 20
         if film, total > opening * 4 {
             let first = split(start: 0, end: opening - 1, size: 512 << 10, firstIndex: 0)
-            let size = max(chunkSize(total: total), (total + maximumPieces - 20) / (maximumPieces - 20))
-            return first + split(start: opening, end: total - 1, size: size, firstIndex: first.count)
+            let size = max(chunkSize(total: total), (total + maximumPieces - 40) / (maximumPieces - 40))
+            let middle = split(start: opening, end: total - opening - 1, size: size, firstIndex: first.count)
+            return first + middle + split(start: total - opening, end: total - 1, size: 512 << 10, firstIndex: first.count + middle.count)
         }
         var size = chunkSize(total: total)
         // Small files still spread over every connection.

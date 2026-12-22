@@ -1,11 +1,15 @@
 import hashlib, os, re, sys
 log, scenario, media, mode = sys.argv[1:5]
 rows, marks, plays = [], {}, []
+relaunched = False
 for line in open(log, errors="ignore"):
     if line.strip() in ("AWAY", "BACK"): marks[line.strip()] = len(rows); continue
     m = re.match(r"(\d+) PLAY phase=(\w+) at=(-?[\d.]+|nan)", line)
-    if m: plays.append((int(m[1]), m[2], float(m[3]), len(rows))); continue
+    if m:
+        if m[3] != "nan": plays.append((int(m[1]), m[2], float(m[3]), len(rows)))
+        continue
     m = re.match(r"(\d+) state=(\w+)(?: percent=([\d.]+) bytes=(-?\d+) speed=(\d+))?(.*)", line)
+    if line.startswith("0 RELAUNCHED") or "RELAUNCHED" in line: relaunched = True
     if m: rows.append((int(m[1]), m[2], float(m[3] or 0), int(m[5] or 0), m[6]))
 if not rows: print("RESULT", scenario, mode, "NO DATA"); sys.exit(1)
 stall = since = 0; last = -1.0; zero = back = 0
@@ -28,6 +32,9 @@ if "AWAY" in marks:
     before = rows[marks["AWAY"] - 1][2]; after = rows[min(marks["BACK"], len(rows) - 1)][2]
     settled = max(r[2] for r in rows[marks["BACK"]:marks["BACK"] + 6]) if rows[marks["BACK"]:] else after
     extra = f" left_at={before}% first_seen_back={after}% after_5s={settled}%"
+    if mode == "kill":
+        extra += f" reopened={relaunched}"
+        ok = ok and relaunched and marks["BACK"] < len(rows)
     if settled < before - 1: ok = False; extra += " LOST PROGRESS"
 if mode == "play":
     moving = [p for p in plays if p[2] > 1]

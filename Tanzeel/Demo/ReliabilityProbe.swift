@@ -12,10 +12,15 @@ enum ReliabilityProbe {
     }
 
     static func runIfAsked() async {
-        guard let text = UserDefaults.standard.string(forKey: "ReliabilityURL"), let url = URL(string: text) else { return }
+        // iOS can bring the app back by itself, without the launch arguments: `ReliabilityWatch`
+        // is remembered from the first run and means "just watch what it does".
+        let defaults = UserDefaults.standard
+        let asked = defaults.string(forKey: "ReliabilityURL").flatMap(URL.init(string:))
+        guard asked != nil || defaults.bool(forKey: "ReliabilityWatch") else { return }
+        let continuing = asked == nil || defaults.bool(forKey: "ReliabilityContinue")
+        let url = asked ?? URL(string: "about:blank")!
+        defaults.set(true, forKey: "ReliabilityWatch")
         let log = DownloadPaths.support.appendingPathComponent("reliability.log")
-        // -ReliabilityContinue YES: the app was closed mid-transfer; just watch what it does.
-        let continuing = UserDefaults.standard.bool(forKey: "ReliabilityContinue")
         let playing = UserDefaults.standard.bool(forKey: "ReliabilityPlay")
         if !continuing {
             try? FileManager.default.removeItem(at: log)
@@ -58,7 +63,7 @@ enum ReliabilityProbe {
                     }
                 }
                 write("state=\(item.state) percent=\(String(format: "%.1f", item.fraction * 100)) bytes=\(item.bytesWritten) speed=\(Int(manager.speeds[item.id] ?? 0)) lane=\(item.connectionLimit ?? 0) expired=\(item.linkExpired == true) note=\(item.note ?? "-") error=\(item.errorMessage ?? "-") file=\(item.localURL?.path ?? "-")")
-                if item.state == .completed { return }
+                if item.state == .completed { defaults.set(false, forKey: "ReliabilityWatch"); return }
             }
             try? await Task.sleep(for: .seconds(1))
         }
