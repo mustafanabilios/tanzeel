@@ -34,7 +34,16 @@ if [ "$MODE" = bg ] || [ "$MODE" = kill ]; then
   for i in $(seq 1 120); do reached 25 && break; sleep 1; done
   echo "AWAY" >> "$SUP/reliability.log"; echo "=== AWAY ($MODE)" >> server.log
   if [ "$MODE" = bg ]; then xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 40; echo "=== BACK" >> server.log; echo "BACK" >> "$SUP/reliability.log"; xcrun simctl launch "$UDID" "$BID" >/dev/null
-  else xcrun simctl terminate "$UDID" "$BID"; sleep 25; echo "=== BACK" >> server.log; echo "BACK" >> "$SUP/reliability.log"; xcrun simctl launch "$UDID" "$BID" "${ARGS[@]}" -ReliabilityContinue YES >/dev/null; fi
+  else
+    pid() { pgrep -f "Tanzeel.app/Tanzeel" | tr '\n' ' '; }
+    echo "pid before: $(pid)" | tee -a kill.log
+    pkill -9 -f "Tanzeel.app/Tanzeel"; sleep 2
+    echo "pid after kill -9: [$(pid)]" | tee -a kill.log
+    sleep 25; echo "pid after 25 s: [$(pid)]" | tee -a kill.log
+    echo "=== BACK" >> server.log; echo "BACK" >> "$SUP/reliability.log"
+    xcrun simctl launch "$UDID" "$BID" "${ARGS[@]}" -ReliabilityContinue YES 2>&1 | tee -a kill.log
+    sleep 15; echo "pid 15 s after opening: [$(pid)]" | tee -a kill.log
+  fi
 fi
 if [ "$MODE" = play ]; then sleep 45; xcrun simctl io "$UDID" screenshot play.png >/dev/null 2>&1; fi
 for i in $(seq 1 "$LIMIT"); do
@@ -43,6 +52,8 @@ done
 echo "===== $FULL"; cp "$SUP/reliability.log" rel.log 2>/dev/null
 python3 "$HERE/judge.py" "$SUP/reliability.log" "$S" "$MEDIA" "$MODE"; CODE=$?
 [ "$MODE" = play ] && grep -E "PLAY|OPENED|CLOSED" "$SUP/reliability.log" | awk 'NR%4==1' | head -40
-echo "--- engine log"; tail -25 "$SUP/diagnostics.log" 2>/dev/null
+if [ "$MODE" = kill ]; then cat kill.log; grep -n -A3 "AWAY\|BACK\|RELAUNCHED" "$SUP/reliability.log" | cut -c1-140 | head -20
+  for f in $(ls -t ~/Library/Logs/DiagnosticReports/Tanzeel*.ips 2>/dev/null | head -2); do echo "CRASH $f"; python3 "$HERE/crash.py" "$f"; done; fi
+echo "--- engine log"; tail -45 "$SUP/diagnostics.log" 2>/dev/null
 echo "===== server"; head -90 server.log
 kill $SRV; exit $CODE
