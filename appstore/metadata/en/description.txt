@@ -3,6 +3,9 @@ Tanzeel is a file organizer and browser for iPhone. Keep the documents, archives
 UNZIP IN ONE TAP
 Open a ZIP archive straight into a folder next to it — no extra app needed. Got a ZIP in WhatsApp, Mail or the Files app? Choose Tanzeel in the share sheet and it unzips right away.
 
+WATCH WHILE IT ARRIVES
+Tap play on a video that is still transferring. It starts within moments, and the rest arrives while you watch. Jump ahead, and that part comes first. Works with MP4, MOV and streamed media.
+
 MY FILES
 Browse everything in Tanzeel's folder: search, sort, rename, create folders, preview and share — without leaving the app.
 
@@ -21,6 +24,7 @@ Use the built-in browser and tap a file link — a document, an archive, an imag
 TANZEEL PRO
 Free covers the essentials. Pro adds:
 • Up to 16 connections per file instead of 4
+• Turbo: extra connections that use as much of your line as they can while the app is open
 • Unlimited files at the same time
 • Scheduled transfers (tonight, or Wi-Fi only)
 • Transfer order: put any file first and reorder the queue

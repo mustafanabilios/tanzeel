@@ -3,6 +3,9 @@ Tanzeel adalah pengatur file dan browser untuk iPhone. Simpan dokumen, arsip, da
 EKSTRAK SEKALI KETUK
 Buka arsip ZIP langsung ke folder di sebelahnya, tanpa app lain. Dapat ZIP dari WhatsApp, Mail, atau File? Pilih Tanzeel di menu Bagikan dan langsung diekstrak.
 
+TONTON SELAGI MASUK
+Ketuk putar pada video yang masih ditransfer. Video mulai dalam beberapa saat dan sisanya tiba saat Anda menonton. Lompat ke depan, bagian itu datang lebih dulu. Berfungsi dengan MP4, MOV, dan media streaming.
+
 FILE SAYA
 Jelajahi semua isi folder Tanzeel: cari, urutkan, ganti nama, buat folder, pratinjau, dan bagikan tanpa keluar dari app.
 
@@ -21,6 +24,7 @@ Gunakan browser bawaan dan ketuk tautan file. Tanzeel menangkapnya dan menjaga s
 TANZEEL PRO
 Versi gratis mencakup hal penting. Pro menambahkan:
 • Hingga 16 koneksi per file, bukan 4
+• Turbo: koneksi tambahan yang memakai jalur Anda semaksimal mungkin selama app terbuka
 • File tanpa batas sekaligus
 • Transfer terjadwal (malam ini atau Wi-Fi saja)
 • Urutan transfer: file mana pun duluan, atur antrean

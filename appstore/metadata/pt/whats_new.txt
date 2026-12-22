@@ -1,5 +1,5 @@
-• Meus arquivos: nova aba para navegar, buscar, renomear e organizar tudo
-• Abra qualquer ZIP do WhatsApp, Mail ou Arquivos com o Tanzeel e ele descompacta na hora
-• Resgate códigos de oferta nos Ajustes ou na tela Pro
-• Nomes em árabe dentro de arquivos ZIP agora aparecem corretamente
-• Correções para nomes muito longos e arquivos grandes
+• Assista enquanto chega: toque em reproduzir num vídeo que ainda está sendo transferido; o resto chega enquanto você assiste
+• Turbo (Pro): conexões extras que aproveitam ao máximo a sua linha com o app aberto
+• Transferências que não param: uma conexão travada é substituída e links de streaming expirados se renovam sozinhos
+• Muito mais estável em Wi-Fi fraco e dados móveis
+• Página de novidades após cada atualização

@@ -1,5 +1,5 @@
-• My Files: a new tab to browse, search, rename and organize everything in Tanzeel's folder
-• Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel — it unzips right away
-• Redeem offer codes in Settings or on the Pro screen
-• Arabic file names inside ZIP archives now show correctly
-• Fixes for very long file names and big uncompressed archives
+• Watch while it arrives: tap play on a video that's still transferring; the rest comes in while you watch
+• Turbo (Pro): extra connections take the biggest share of your line while the app is open
+• Transfers that keep going: a stuck connection is replaced, and an expired stream link is renewed by itself
+• Much steadier on weak Wi-Fi and mobile data
+• A What's New page after each update

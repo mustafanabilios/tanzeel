@@ -1,5 +1,5 @@
-• Mes fichiers : un nouvel onglet pour parcourir, chercher, renommer et ranger
-• Ouvrez n'importe quel ZIP de WhatsApp, Mail ou Fichiers avec Tanzeel : il se décompresse aussitôt
-• Utilisez un code d'offre dans Réglages ou sur l'écran Pro
-• Les noms arabes dans les archives ZIP s'affichent correctement
-• Corrections pour les noms très longs et les grosses archives
+• Regardez pendant l'arrivée : touchez lecture sur une vidéo en cours de transfert, la suite arrive pendant que vous regardez
+• Turbo (Pro) : des connexions supplémentaires exploitent votre ligne au maximum quand l'app est ouverte
+• Des transferts qui continuent : une connexion bloquée est remplacée, un lien de streaming expiré se renouvelle seul
+• Bien plus stable sur un Wi-Fi faible et en données mobiles
+• Une page Nouveautés après chaque mise à jour

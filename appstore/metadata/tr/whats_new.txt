@@ -1,5 +1,5 @@
-• Dosyalarım: her şeye göz atmak, aramak, yeniden adlandırmak ve düzenlemek için yeni sekme
-• WhatsApp, Mail veya Dosyalar'daki herhangi bir ZIP'i Tanzeel ile açın, hemen açılsın
-• Teklif kodlarını Ayarlar'da veya Pro ekranında kullanın
-• ZIP arşivlerindeki Arapça dosya adları artık doğru görünüyor
-• Çok uzun dosya adları ve büyük arşivler için düzeltmeler
+• Gelirken izleyin: Aktarılmakta olan bir videoda oynat'a dokunun; siz izlerken gerisi gelir
+• Turbo (Pro): Uygulama açıkken ek bağlantılar hattınızı sonuna kadar kullanır
+• Durmayan aktarımlar: Takılan bağlantı yenisiyle değişir, süresi dolan yayın bağlantıları kendiliğinden yenilenir
+• Zayıf Wi-Fi ve mobil veride çok daha kararlı
+• Her güncellemeden sonra Yenilikler sayfası

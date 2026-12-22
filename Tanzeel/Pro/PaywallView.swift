@@ -367,7 +367,7 @@ private struct AbilityReel: View {
     private var rowA: [Item] {
         [Item(symbol: "bolt.horizontal.fill", text: tr("حتى ×16 اتصال", "Up to ×16 lanes")),
          Item(symbol: "clock.badge.checkmark.fill", text: tr("جدولة بالليل", "Schedule overnight")),
-         Item(symbol: "wifi", text: tr("Wi-Fi فقط", "Wi-Fi only")),
+         Item(symbol: "flame.fill", text: tr("نمط Turbo", "Turbo mode")),
          Item(symbol: "square.stack.3d.up.fill", text: tr("ملفات بلا حد", "Unlimited files"))]
     }
 
