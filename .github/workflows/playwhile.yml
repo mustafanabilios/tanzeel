@@ -1,0 +1,28 @@
+name: Play while transferring (feasibility)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['1.4.*']
+    paths: ['tools/playwhile/**']
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; mkdir media && cd media
+          ffmpeg -v error -f lavfi -i "testsrc2=size=854x480:rate=25:duration=96" -f lavfi -i "sine=440:duration=96" -c:v libx264 -preset veryfast -b:v 1100k -g 50 -pix_fmt yuv420p -c:a aac slow.mp4
+          ffmpeg -v error -i slow.mp4 -c copy -movflags +faststart fast.mp4
+          ffmpeg -v error -i slow.mp4 -c copy -hls_time 6 -hls_playlist_type vod -hls_segment_filename "seg%d.ts" media.m3u8; ls
+      - uses: actions/upload-artifact@v4
+        with: { name: playmedia, path: media }
+  play:
+    needs: media
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: playmedia, path: media }
+      - run: |
+          python3 tools/playwhile/server.py media & sleep 2
+          swiftc -O -o playtest tools/playwhile/main.swift && ./playtest; head -60 play-server.log
