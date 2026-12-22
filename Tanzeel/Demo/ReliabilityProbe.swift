@@ -5,6 +5,12 @@ import Foundation
 /// second to `reliability.log`, so CI can check the engines against a misbehaving local server.
 @MainActor
 enum ReliabilityProbe {
+    /// The CI simulator has no working background-transfer service: `-ReliabilityForeground YES`
+    /// runs the same engines on ordinary sessions.
+    nonisolated static func configuration(_ identifier: String) -> URLSessionConfiguration {
+        UserDefaults.standard.bool(forKey: "ReliabilityForeground") ? .default : .background(withIdentifier: identifier)
+    }
+
     static func runIfAsked() async {
         guard let text = UserDefaults.standard.string(forKey: "ReliabilityURL"), let url = URL(string: text) else { return }
         let log = DownloadPaths.support.appendingPathComponent("reliability.log")
