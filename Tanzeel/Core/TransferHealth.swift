@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 /// Shared rules that keep transfers moving, used by both engines (files and streams).
 enum TransferHealth {
@@ -21,6 +22,15 @@ enum TransferHealth {
     static func retryDelay(attempt: Int, foreground: Bool) -> TimeInterval {
         let grown = pow(2, Double(min(max(attempt, 1), 7) - 1))
         return min(foreground ? 15 : 60, grown)
+    }
+
+    /// On screen, or behind an alert or Control Center (`.inactive`): anything but suspended.
+    @MainActor static var inFront: Bool { UIApplication.shared.applicationState != .background }
+
+    /// The clock of a request also runs while it waits in line for a free connection, so parts
+    /// further back get more time — otherwise they'd "time out" before they even started.
+    static func timeout(position: Int, connections: Int) -> TimeInterval {
+        min(300, requestTimeout + 30 * Double(position / max(1, connections)))
     }
 
     static var reconnecting: String { tr("إعادة الاتصال…", "Reconnecting…") }

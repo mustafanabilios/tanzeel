@@ -622,6 +622,7 @@ final class StreamEngine: NSObject {
         let work = Self.workFolder(for: id)
         var order = 0
         let inBackground = UIApplication.shared.applicationState != .active
+        let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
 
         func add(_ segment: StreamSegment, track: Int, index: Int) {
             let key = SegmentTag.key(track: track, index: index)
@@ -641,6 +642,7 @@ final class StreamEngine: NSObject {
                 }
                 if let range = segment.range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
                 request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                request.timeoutInterval = TransferHealth.timeout(position: queued.count, connections: lanes)
                 task = session.downloadTask(with: request)
             }
             try? FileManager.default.removeItem(at: resumeURL)
@@ -793,7 +795,7 @@ final class StreamEngine: NSObject {
     private func retry(_ tag: SegmentTag, atLeast: TimeInterval = 0) {
         let attempt = (segmentFailures[tag.id]?[tag.key] ?? 0) + 1
         segmentFailures[tag.id, default: [:]][tag.key] = attempt
-        let foreground = UIApplication.shared.applicationState == .active
+        let foreground = TransferHealth.inFront
         retryLater(tag.id, after: max(atLeast, TransferHealth.retryDelay(attempt: attempt, foreground: foreground)))
     }
 

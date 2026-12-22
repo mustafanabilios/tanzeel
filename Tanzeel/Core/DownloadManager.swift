@@ -1333,6 +1333,7 @@ final class DownloadManager {
                 var request = makeRequest(for: items[index])
                 request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
                 request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                request.timeoutInterval = TransferHealth.timeout(position: running.count, connections: firstBatch)
                 if let validator = items[index].validator {
                     request.setValue(validator, forHTTPHeaderField: "If-Range")
                 }
@@ -1769,7 +1770,7 @@ final class DownloadManager {
             attempt = max(attempt, items[index].retryCount)
         }
         items[index].note = message
-        let foreground = UIApplication.shared.applicationState == .active
+        let foreground = TransferHealth.inFront
         let delay = max(atLeast, TransferHealth.retryDelay(attempt: attempt, foreground: foreground))
         startPieces(id, notBefore: Date().addingTimeInterval(delay))
     }
@@ -1778,7 +1779,7 @@ final class DownloadManager {
         guard let index = index(of: id) else { return }
         items[index].retryCount += 1
         let delay = TransferHealth.retryDelay(attempt: items[index].retryCount,
-                                              foreground: UIApplication.shared.applicationState == .active)
+                                              foreground: TransferHealth.inFront)
         guard tasks[id] == nil else { return }
         // Queued now, started by the system after the back-off — works while the app is suspended.
         startTask(for: id, notBefore: Date().addingTimeInterval(delay))
@@ -2052,7 +2053,7 @@ final class DownloadManager {
         if tickCount % 10 == 0, UIApplication.shared.applicationState == .active {
             StreamEngine.shared.checkMerges()
         }
-        if tickCount % 3 == 0, UIApplication.shared.applicationState == .active {
+        if tickCount % 3 == 0, TransferHealth.inFront {
             StreamEngine.shared.checkStalls()
             checkPieceStalls()
         }
