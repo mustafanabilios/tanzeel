@@ -113,8 +113,14 @@ enum BarqProbe {
         for (door, url) in [("card", nil), ("long press", DownloadPaths.documents.appendingPathComponent("x"))] as [(String, URL?)] {
             host.open(sending: url)
             await pause(1.2)
-            check("\(door): straight to the paywall next time", host.isOpen && host.stage == .paywall && host.flow == nil)
+            check("\(door): straight to the paywall next time (open \(host.isOpen), \(host.stage.rawValue))",
+                  await wait(5, until: { host.isOpen && host.stage == .paywall && host.flow == nil }))
             check("\(door): nothing of Barq runs", PeerService.shared.mode == .off && WebShareCenter.shared.status == .stopped)
+            // Closed and tapped again at once: the second tap must not get lost.
+            host.close()
+            host.open(sending: url)
+            check("\(door): a tap while it closes still opens it", await wait(8, until: { host.isOpen && host.stage == .paywall }))
+            await pause(1.2)
             host.close()
             await pause(1.2)
         }

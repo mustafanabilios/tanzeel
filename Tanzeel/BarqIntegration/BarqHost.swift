@@ -30,6 +30,9 @@ final class BarqHost {
     private var item: URL?
     private var preparing: Task<Void, Never>?
     private var openWhenGone = false
+    /// The cover is still sliding away. A tap in that moment waits for it.
+    private var closingSince: Date?
+    private var tapWhileClosing: (url: URL?, at: Date)?
     private let defaults = UserDefaults.standard
 
     private init() {}
@@ -45,6 +48,11 @@ final class BarqHost {
     /// First time: the three pages. After that: straight in with Pro, the paywall without it.
     func open(sending url: URL? = nil) {
         guard !isOpen else { return }
+        if let closingSince, Date().timeIntervalSince(closingSince) < 3 {
+            tapWhileClosing = (url, Date())
+            return
+        }
+        closingSince = nil
         item = url
         if knowsBarq { startFlow() } else { stage = .tour }
         isOpen = true
@@ -121,6 +129,7 @@ final class BarqHost {
         guard isOpen else { return }
         shutDown()
         isReplayingTour = false
+        closingSince = Date()
         isOpen = false
     }
 
@@ -134,7 +143,12 @@ final class BarqHost {
         shutDown()
         flow = nil
         item = nil
+        closingSince = nil
         filesVersion += 1
+        if let tap = tapWhileClosing {
+            tapWhileClosing = nil
+            if Date().timeIntervalSince(tap.at) < 5 { open(sending: tap.url) }
+        }
     }
 
     /// "See the files": My Files, at the Received folder.
