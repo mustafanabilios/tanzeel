@@ -66,7 +66,11 @@ two_phones() { # sender app, sender id, receiver app, receiver id
   R=$(phone receiver); S=$(phone sender)
   xcrun simctl install "$R" "$3"; xcrun simctl install "$S" "$1"
   clang -o "$W/reclaim" "$SRC/interop/c/reclaim.c" 2>/dev/null
-  begin "$R" "$4" receive || return; begin "$S" "$2" send || return
+  begin "$R" "$4" receive || return
+  # The Mac sees what the simulator announces to phones nearby.
+  dns-sd -B _barq._tcp local > "$W/bonjour" 2>&1 & local B=$!; sleep 8; kill $B; wait $B 2>/dev/null
+  check "it announces itself as _barq._tcp" "grep -q 'Add.*_barq._tcp.*Barq-' '$W/bonjour'"
+  begin "$S" "$2" send || return
   RD="$(home "$R" "$4")/Documents"; SD="$(home "$S" "$2")/Documents"
   for round in $(seq $ROUNDS); do
     local RP PORT; RP=$(pid "$R" "$4"); PORT=$(ports "$R" "$4" | grep -x 47810 || ports "$R" "$4" | head -1)
