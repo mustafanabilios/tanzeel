@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A server that misbehaves on purpose, to test Tanzeel's transfer engines.
-/<scenario>/master.m3u8 → stream      /<scenario>/file.bin → 24 MB ranged file
+/<scenario>/master.m3u8 → stream      /<scenario>/file.bin → 24 MB ranged file      big.bin → 74 MB
 clean      nothing wrong
 hang       some requests send half the bytes, then go silent (socket stays open)
 silent     some requests are accepted and never answered
@@ -33,7 +33,8 @@ BLOB = noise("", SIZE)
 SECOND = noise("second", SIZE)
 LONGER = SECOND + noise("tail", 2 << 20)
 def note_hash(name, data): open(os.path.join(MEDIA, name + ".sha256"), "w").write(hashlib.sha256(data).hexdigest())
-note_hash("file", BLOB); note_hash("changed", SECOND); note_hash("grown", LONGER)
+BIG = BLOB + SECOND + LONGER
+note_hash("big", BIG); note_hash("file", BLOB); note_hash("changed", SECOND); note_hash("grown", LONGER)
 FILM = os.path.join(MEDIA, "film.mp4")
 if os.path.exists(FILM): note_hash("film", open(FILM, "rb").read())
 seen, lock, token = {}, threading.Lock(), {}
@@ -100,7 +101,7 @@ class H(http.server.BaseHTTPRequestHandler):
             body = text.encode(); self.note("playlist")
             self.send_response(200); self.send_header("Content-Type", "application/vnd.apple.mpegurl")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
-        blob = BLOB if name == "file.bin" else open(os.path.join(MEDIA, name), "rb").read()
+        blob = BLOB if name == "file.bin" else BIG if name == "big.bin" else open(os.path.join(MEDIA, name), "rb").read()
         blob, etag = self.version(sc, name, blob)
         ranges = sc not in ("once", "flaky")
         a, b, status = 0, len(blob) - 1, 200

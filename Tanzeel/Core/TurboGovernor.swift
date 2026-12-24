@@ -50,7 +50,14 @@ struct TurboGovernor {
         }
         switch trial {
         case .up:
-            if let base, rate >= base * Self.gain, running > Self.levels[step - 1] {
+            guard running > Self.levels[step - 1] else {
+                // Nothing left to hand out to more connections: that says nothing about the line.
+                trial = .none
+                change(to: step - 1, now)
+                holdUntil = now + 10
+                return
+            }
+            if let base, rate >= base * Self.gain {
                 self.base = rate
                 hold = 30
                 tryMore(now)

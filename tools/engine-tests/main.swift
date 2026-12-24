@@ -111,12 +111,12 @@ check(RetryAfter.seconds("999999") == 3600 && RetryAfter.seconds("soon") == nil 
 
 // MARK: Turbo
 struct Line { var perConnection: Double; var total: Double; var noise: Double = 0; var background = 8.0 }
-func run(_ line: Line, seconds: Int, seed: UInt64 = 1, governor: inout TurboGovernor, from: Int = 0) -> (at: [Int], bytes: Double) {
+func run(_ line: Line, seconds: Int, seed: UInt64 = 1, governor: inout TurboGovernor, from: Int = 0, work: Double = 99) -> (at: [Int], bytes: Double) {
     var useful = Double(from) * 1e6, x = seed, history: [Int] = [], running = 0.0, done = 0.0
     for second in from..<(from + seconds) {
         x = x &* 6364136223846793005 &+ 1442695040888963407
         let shake = 1 + line.noise * (Double(x >> 40) / Double(1 << 24) * 2 - 1)
-        let want = Double(governor.allowed)
+        let want = min(work, Double(governor.allowed)) // `work`: parts left that nobody fetches yet
         running = want >= running ? want : max(want, running - 2) // running copies finish first
         let speed = min(line.total, (line.background + running) * line.perConnection) * shake
         useful += speed; done += speed
@@ -141,6 +141,8 @@ for seed in 1...40 {
 }
 check(gained.reduce(0, +) / 40 > 0.8, "turbo: shaky slow connections → \(Int(gained.reduce(0, +) / 40 * 100)) % of the best possible (worst \(Int(gained.min()! * 100)) %)")
 check(extras.reduce(0, +) / 40 < 5, "turbo: shaky full line → average \(extras.reduce(0, +) / 40) extra")
+g = TurboGovernor(); r = run(Line(perConnection: 90_000, total: 1e9), seconds: 60, governor: &g, work: 4)
+check(r.at.min()! >= 4, "turbo: a small file keeps the four that help")
 g = TurboGovernor(); _ = run(Line(perConnection: 90_000, total: 1e9), seconds: 40, governor: &g)
 g.refused(now: 141); check(g.allowed == 12, "turbo: one refusal → fewer")
 r = run(Line(perConnection: 90_000, total: 1e9), seconds: 50, governor: &g, from: 42)
