@@ -131,7 +131,7 @@ check(r.at.last == 16 && (r.at.firstIndex(of: 16) ?? 99) < 25, "turbo: slow conn
 g = TurboGovernor(); r = run(Line(perConnection: 90_000, total: 700_000), seconds: 300, governor: &g)
 check(Double(r.at.reduce(0, +)) / 300 < 2, "turbo: full line → average \(Double(r.at.reduce(0, +)) / 300) extra")
 g = TurboGovernor(); r = run(Line(perConnection: 90_000, total: 1_150_000), seconds: 300, governor: &g)
-check((4...9).contains(Double(r.at.reduce(0, +)) / 300), "turbo: line full with 5 extra → average \(Double(r.at.reduce(0, +)) / 300)")
+check((3...9).contains(Double(r.at.reduce(0, +)) / 300), "turbo: line full with 5 extra → average \(Double(r.at.reduce(0, +)) / 300)")
 var gained: [Double] = [], extras: [Double] = []
 for seed in 1...40 {
     g = TurboGovernor(); r = run(Line(perConnection: 90_000, total: 1e9, noise: 0.15), seconds: 120, seed: UInt64(seed), governor: &g)

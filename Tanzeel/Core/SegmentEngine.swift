@@ -62,6 +62,8 @@ struct ProbeResult {
     var validator: String?
     var suggestedName: String?
     var mimeType: String?
+    /// The server asked to be left alone for this many seconds.
+    var retryAfter: TimeInterval?
 }
 
 /// Asks for the first byte only (`Range: bytes=0-0`). This detects range support even on
@@ -103,11 +105,8 @@ enum RangeProbe {
             result.totalBytes = http.expectedContentLength
         }
 
-        if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.hasPrefix("W/"), !etag.isEmpty {
-            result.validator = etag
-        } else if let modified = http.value(forHTTPHeaderField: "Last-Modified"), !modified.isEmpty {
-            result.validator = modified
-        }
+        result.validator = tag(of: http)
+        result.retryAfter = http.retryAfter
 
         // Only trust the server's name when it really sent one.
         if http.value(forHTTPHeaderField: "Content-Disposition") != nil {
@@ -115,10 +114,25 @@ enum RangeProbe {
         }
         return result
     }
+
+    /// What names this version of the file: a strong ETag, otherwise its date.
+    static func tag(of http: HTTPURLResponse) -> String? {
+        if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.hasPrefix("W/"), !etag.isEmpty { return etag }
+        if let modified = http.value(forHTTPHeaderField: "Last-Modified"), !modified.isEmpty { return modified }
+        return nil
+    }
+}
+
+extension HTTPURLResponse {
+    /// Only an error can ask to come back later.
+    var retryAfter: TimeInterval? {
+        guard [403, 408, 413, 420, 425, 429, 509].contains(statusCode) || (500...599).contains(statusCode) else { return nil }
+        return RetryAfter.seconds(value(forHTTPHeaderField: "Retry-After"), serverDate: value(forHTTPHeaderField: "Date"))
+    }
 }
 
 /// "bytes 200-1000/67589" → start, end, total (total nil for "*").
-struct ContentRange {
+struct ContentRange: Codable {
     let start: Int64
     let end: Int64
     let total: Int64?
@@ -232,9 +246,28 @@ extension DownloadPaths {
         piecesFolder(for: id).appendingPathComponent("\(index).resume")
     }
 
+    /// How far the pieces have been joined into the staged file (see `PartJoiner`).
+    static func joinNoteURL(for id: UUID) -> URL {
+        stagingFolder.appendingPathComponent(id.uuidString + ".join")
+    }
+
+    /// Where a finished piece's bytes are: in its own file, or already joined.
+    static func bytesOnDisk(for id: UUID, piece: DownloadPiece) -> (url: URL, offset: Int64) {
+        let own = pieceURL(for: id, index: piece.index)
+        if FileManager.default.fileExists(atPath: own.path) { return (own, 0) }
+        return (stagedURL(for: id), piece.start)
+    }
+
     static func deletePieces(for id: UUID) {
         let url = stagingFolder.appendingPathComponent(id.uuidString, isDirectory: true)
         try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: joinNoteURL(for: id))
+    }
+
+    /// Starting over: also drops what was already joined.
+    static func discardPieces(for id: UUID) {
+        deletePieces(for: id)
+        try? FileManager.default.removeItem(at: stagedURL(for: id))
     }
 
     static func deletePieceResumeData(for id: UUID) {
@@ -256,55 +289,52 @@ enum PieceMerger {
     enum MergeError: LocalizedError {
         case missingPiece(Int)
         case sizeMismatch
+        case noRoom
 
         var errorDescription: String? {
             switch self {
             case .missingPiece: return tr("جزء من الملف مفقود — سيُعاد نقله", "A part of the file is missing — it will be transferred again")
             case .sizeMismatch: return tr("حجم الملف بعد الدمج غير مطابق", "The merged file has the wrong size")
+            case .noRoom: return tr("ما في مساحة كافية لتجميع الملف — كل الأجزاء محفوظة. فضّي مساحة واضغط متابعة.",
+                                    "Not enough space to put the file together — every part is kept. Free up some space, then resume.")
             }
         }
     }
 
-    /// Joins the pieces in order into the staged file. Runs off the main thread;
-    /// each piece is deleted as soon as it's appended, so disk usage never doubles.
+    private static func parts(_ id: UUID, _ pieces: [DownloadPiece]) -> [PartJoiner.Part] {
+        pieces.sorted { $0.start < $1.start }.map {
+            PartJoiner.Part(index: $0.index, url: DownloadPaths.pieceURL(for: id, index: $0.index), length: $0.length)
+        }
+    }
+
+    /// How far an interrupted join got, when it can carry on.
+    static func checkpoint(_ id: UUID, _ pieces: [DownloadPiece]) -> PartJoiner.Checkpoint? {
+        PartJoiner.checkpoint(note: DownloadPaths.joinNoteURL(for: id), file: DownloadPaths.stagedURL(for: id),
+                              plan: PartJoiner.plan(parts(id, pieces)))
+    }
+
+    /// Joins the pieces in order into the staged file, off the main thread. Can be interrupted at
+    /// any moment and carries on where it stopped (see `PartJoiner`).
     static func merge(id: UUID, pieces: [DownloadPiece], total: Int64) async throws {
         try await Task.detached(priority: .userInitiated) {
-            let fm = FileManager.default
-            let ordered = pieces.sorted { $0.start < $1.start }
-            for piece in ordered where !fm.fileExists(atPath: DownloadPaths.pieceURL(for: id, index: piece.index).path) {
-                throw MergeError.missingPiece(piece.index)
-            }
-
-            let staged = DownloadPaths.stagedURL(for: id)
-            if fm.fileExists(atPath: staged.path) { try fm.removeItem(at: staged) }
-            guard let first = ordered.first else { throw MergeError.sizeMismatch }
-            try fm.moveItem(at: DownloadPaths.pieceURL(for: id, index: first.index), to: staged)
-
-            let output = try FileHandle(forWritingTo: staged)
-            defer { try? output.close() }
-            try output.seekToEnd()
-
-            for (step, piece) in ordered.dropFirst().enumerated() {
+            let parts = parts(id, pieces)
+            guard parts.reduce(0, { $0 + $1.length }) == total else { throw MergeError.sizeMismatch }
+            do {
+                let file = DownloadPaths.stagedURL(for: id), note = DownloadPaths.joinNoteURL(for: id)
                 #if DEBUG
-                try ReliabilityProbe.whileJoining(part: step + 1)
+                try PartJoiner.join(parts, into: file, note: note, commitEvery: ReliabilityProbe.joinCommitEvery,
+                                    beforePart: ReliabilityProbe.whileJoining)
+                #else
+                try PartJoiner.join(parts, into: file, note: note)
                 #endif
-                let pieceURL = DownloadPaths.pieceURL(for: id, index: piece.index)
-                let input = try FileHandle(forReadingFrom: pieceURL)
-                while true {
-                    let chunk = try autoreleasepool { try input.read(upToCount: 8 << 20) }
-                    guard let chunk, !chunk.isEmpty else { break }
-                    try output.write(contentsOf: chunk)
+            } catch let error as PartJoiner.JoinError {
+                switch error {
+                case .missing(let index): throw MergeError.missingPiece(index)
+                case .wrongSize: throw MergeError.sizeMismatch
                 }
-                try input.close()
-                try fm.removeItem(at: pieceURL)
+            } catch {
+                throw CompletionInfo.isFullDisk(error) ? MergeError.noRoom : error
             }
-            try output.synchronize()
-
-            if total > 0, let size = DownloadPaths.fileSize(staged), size != total {
-                try? fm.removeItem(at: staged)
-                throw MergeError.sizeMismatch
-            }
-            DownloadPaths.deletePieces(for: id)
         }.value
     }
 }

@@ -57,7 +57,8 @@ struct FastLaneManners {
 
 extension AppSettings {
     static let turboKey = "settings.turbo"
-    /// Turbo: as many extra connections as the line can use while the app is open (Pro).
+    /// Turbo: extra connections while the app is open, as long as they bring more (Pro);
+    /// `TurboGovernor` decides how many, up to `turboConnections`.
     static var turboEnabled: Bool { ProAccess.isPro && UserDefaults.standard.bool(forKey: turboKey) }
     static let turboConnections = 16
     /// Extra connections for the part someone is about to watch, for everyone.

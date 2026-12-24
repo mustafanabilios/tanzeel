@@ -226,8 +226,8 @@ final class PlaybackCenter {
         }
         guard let piece = item.pieces?.first(where: { $0.start <= position && position <= $0.end }) else { return .gone }
         guard piece.done else { return .missing }
-        return .file(DownloadPaths.pieceURL(for: item.id, index: piece.index), offset: position - piece.start,
-                     length: piece.end - position + 1)
+        let disk = DownloadPaths.bytesOnDisk(for: item.id, piece: piece)
+        return .file(disk.url, offset: disk.offset + position - piece.start, length: piece.end - position + 1)
     }
 
     func playlist(_ id: UUID, name: String) -> String? {

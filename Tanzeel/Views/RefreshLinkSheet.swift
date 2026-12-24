@@ -159,8 +159,8 @@ struct RefreshLinkSheet: View {
             .buttonStyle(.glassProminent)
             .tint(.indigo)
             .disabled(isWorking || LinkExtractor.extract(from: linkText).isEmpty)
-            Text(tr("لازم يكون نفس الملف بنفس الحجم بالزبط، وإلا ما منخلطه مع الأجزاء المحفوظة.",
-                    "It must be the exact same file (same size) — otherwise it's never mixed with the saved pieces."))
+            Text(tr("لازم يكون نفس الملف بالزبط: بنقارنه بالأجزاء المحفوظة قبل ما نكمّل.",
+                    "It must be the exact same file: it's compared with the saved parts before continuing."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -182,6 +182,9 @@ struct RefreshLinkSheet: View {
             case .sizeMismatch(let expected, let found):
                 errorText = tr("هذا ملف مختلف: الحجم \(TanzeelFormat.bytes(found)) بدل \(TanzeelFormat.bytes(expected)).",
                                "That's a different file: \(TanzeelFormat.bytes(found)) instead of \(TanzeelFormat.bytes(expected)).")
+            case .differentFile:
+                errorText = tr("هذا ملف مختلف: نفس الحجم بس محتوى ثاني. الأجزاء المحفوظة ما انلمست.",
+                               "That's a different file: same size, other content. The saved parts weren't touched.")
             case .failed(let message):
                 errorText = message
             }

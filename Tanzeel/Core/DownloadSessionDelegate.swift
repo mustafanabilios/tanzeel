@@ -39,12 +39,18 @@ struct CompletionInfo {
         resumeData = urlError?.downloadTaskResumeData
         isCancelled = urlError?.code == .cancelled
         isTransient = CompletionInfo.transientCodes.contains(urlError?.code ?? .unknown)
-        let raw = error as NSError
-        let underlying = raw.userInfo[NSUnderlyingErrorKey] as? NSError
         isStorageProblem = [.cannotWriteToFile, .cannotCreateFile, .cannotMoveFile].contains(urlError?.code ?? .unknown)
-            || [raw, underlying].contains { $0?.domain == NSPOSIXErrorDomain && $0?.code == Int(ENOSPC) }
+            || CompletionInfo.isFullDisk(error)
         isPermanent = isStorageProblem || CompletionInfo.permanentCodes.contains(urlError?.code ?? .unknown)
         message = CompletionInfo.arabicMessage(for: urlError) ?? error.localizedDescription
+    }
+
+    static func isFullDisk(_ error: Error) -> Bool {
+        let raw = error as NSError
+        return [raw, raw.userInfo[NSUnderlyingErrorKey] as? NSError].contains {
+            ($0?.domain == NSPOSIXErrorDomain && $0?.code == Int(ENOSPC))
+                || ($0?.domain == NSCocoaErrorDomain && $0?.code == NSFileWriteOutOfSpaceError)
+        }
     }
 
     private static let transientCodes: Set<URLError.Code> = [
@@ -86,6 +92,8 @@ struct CompletionInfo {
 struct PieceArrival {
     var statusCode: Int
     var contentRange: ContentRange?
+    /// ETag or date of the version these bytes came from.
+    var tag: String?
     var fileSize: Int64
     /// Where the bytes were parked until they are checked.
     var incoming: URL
@@ -157,6 +165,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         let taskID = downloadTask.laneKey
         let response = downloadTask.response as? HTTPURLResponse
         let status = response?.statusCode ?? 200
+        let retryAfter = response?.retryAfter
         let id = tag.id
 
         if let index = tag.piece {
@@ -166,12 +175,14 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
             let incoming = tag.lane >= FastPool.firstLane ? parked.appendingPathExtension("fast") : parked
             let arrival = PieceArrival(statusCode: status,
                                        contentRange: ContentRange(response?.value(forHTTPHeaderField: "Content-Range")),
+                                       tag: response.flatMap(RangeProbe.tag),
                                        fileSize: DownloadPaths.fileSize(location) ?? -1,
                                        incoming: incoming)
             guard (200..<300).contains(status) else {
                 try? FileManager.default.removeItem(at: location)
                 onMain {
-                    DownloadManager.shared.handlePieceHTTPError(id: id, index: index, taskIdentifier: taskID, statusCode: status)
+                    DownloadManager.shared.handlePieceHTTPError(id: id, index: index, taskIdentifier: taskID, statusCode: status,
+                                                                retryAfter: retryAfter)
                 }
                 return
             }
@@ -179,6 +190,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
                 if FileManager.default.fileExists(atPath: incoming.path) {
                     try FileManager.default.removeItem(at: incoming)
                 }
+                arrival.stamp(location)
                 try FileManager.default.moveItem(at: location, to: incoming)
                 onMain {
                     DownloadManager.shared.handlePieceArrival(id: id, index: index, taskIdentifier: taskID, arrival: arrival)
@@ -198,7 +210,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         guard (200..<300).contains(status) else {
             try? FileManager.default.removeItem(at: location)
             onMain {
-                DownloadManager.shared.handleServerError(id: id, taskIdentifier: taskID, statusCode: status)
+                DownloadManager.shared.handleServerError(id: id, taskIdentifier: taskID, statusCode: status, retryAfter: retryAfter)
             }
             return
         }

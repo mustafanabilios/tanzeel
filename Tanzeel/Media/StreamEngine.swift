@@ -243,6 +243,11 @@ final class StreamEngine: NSObject {
         for (id, tasks) in running where !tasks.isEmpty {
             guard let job = jobs[id], let tracks = job.tracks, !paused.contains(id), !planning.contains(id),
                   !assembling.contains(id), !steppingDown.contains(id), !renewing.contains(id) else { continue }
+            if let wait = ServerWait.until(Self.nextMissing(job)) {
+                beat[id] = now
+                if (rate[id]?.speed ?? 0) < 1 { showReconnecting(id, ServerWait.text(wait)) }
+                continue
+            }
             let live = meter.snapshot(id).filter { !$0.key.hasSuffix("F") }
             let bytes = receivedBytes(id)
             if let last = rate[id], now - last.at >= 2 {
@@ -413,14 +418,12 @@ final class StreamEngine: NSObject {
 
     // MARK: - Fast lane and watching
 
-    /// Tops the extra connections of this job up to `count`; returns how many are running.
-    func fillFastLane(_ id: UUID, count: Int) -> Int {
+    /// Starts up to `extra` more copies for this job; returns how many it started.
+    func fillFastLane(_ id: UUID, adding extra: Int) -> Int {
         guard let job = jobs[id], let tracks = job.tracks, job.lane == 0, !paused.contains(id), !assembling.contains(id),
-              !renewing.contains(id), !steppingDown.contains(id), manners[id]?.isWelcome ?? true else {
-            return fast[id]?.count ?? 0
-        }
+              !renewing.contains(id), !steppingDown.contains(id), manners[id]?.isWelcome ?? true,
+              ServerWait.until(Self.nextMissing(job)) == nil else { return 0 }
         var busy = fast[id] ?? [:]
-        guard busy.count < count else { return busy.count }
         let live = meter.snapshot(id)
         let from = playFrom[id]
         let longest = tracks.map(\.segments.count).max() ?? 0
@@ -431,14 +434,16 @@ final class StreamEngine: NSObject {
                 let tag = SegmentTag(id: id, track: t, index: i, fast: true)
                 if busy[tag.key] == nil, live[tag.key] == nil { open.append(tag) }
             }
-            if open.count > count * 3 { break }
+            if open.count > extra + 3 * AppSettings.connectionsPerServer { break }
         }
         // The background queue is about to start the first few itself — unless someone has
         // been waiting for them, or nothing else is left.
         let waited = from != nil && Self.now - (wantedSince[id] ?? 0) > 3
         let soon = waited ? 0 : AppSettings.connectionsPerServer
-        if open.count > soon { open.removeFirst(soon) }
-        for tag in open.prefix(count - busy.count) {
+        // Near the end only those are left: start from the back, the queue comes from the front.
+        if open.count > soon { open.removeFirst(soon) } else { open.reverse() }
+        let chosen = open.prefix(extra)
+        for tag in chosen {
             var request = makeRequest(tracks[tag.track].segments[tag.index], job: job)
             request.timeoutInterval = 20
             let task = fastPool.next().session.downloadTask(with: request)
@@ -448,10 +453,36 @@ final class StreamEngine: NSObject {
         }
         if !busy.isEmpty { usedFast.insert(id) }
         fast[id] = busy
-        return busy.count
+        return chosen.count
     }
 
     var extraConnections: Int { fast.values.reduce(0) { $0 + $1.count } }
+    func extraConnections(_ id: UUID) -> Int { fast[id]?.count ?? 0 }
+
+    /// Bytes that count: a segment arriving twice counts once.
+    func usefulBytes(_ id: UUID) -> Int64 {
+        let live = Dictionary(meter.snapshot(id).map { ($0.key.replacingOccurrences(of: "F", with: ""), $0.value.written) },
+                              uniquingKeysWith: max)
+        return (jobs[id]?.bytes ?? 0) + live.values.reduce(0, +)
+    }
+
+    /// Takes back every request to this server that hasn't begun; they're queued again for when
+    /// its wait is over. What is already arriving goes on.
+    func holdRequests(to url: URL) {
+        for (id, job) in jobs where !paused.contains(id) && ServerWait.sameServer(Self.nextMissing(job), url) {
+            for (key, task) in fast[id] ?? [:] where task.countOfBytesReceived == 0 {
+                fast[id]?[key] = nil
+                task.cancel()
+            }
+            let waiting = (running[id] ?? [:]).filter { $0.value.countOfBytesReceived == 0 }
+            guard !waiting.isEmpty else { continue }
+            for (key, task) in waiting {
+                running[id]?[key] = nil
+                task.cancel()
+            }
+            enqueue(id)
+        }
+    }
 
     func stopFastLane(_ id: UUID? = nil) {
         for key in id.map({ [$0] }) ?? Array(fast.keys) {
@@ -751,6 +782,7 @@ final class StreamEngine: NSObject {
         var order = 0
         let inBackground = UIApplication.shared.applicationState != .active
         let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
+        var waitingFor: Date?
 
         func add(_ segment: StreamSegment, track: Int, index: Int) {
             let key = SegmentTag.key(track: track, index: index)
@@ -768,12 +800,16 @@ final class StreamEngine: NSObject {
             }
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = SegmentTag(id: id, track: track, index: index).description
-            if let notBefore { task.earliestBeginDate = notBefore }
+            // The server asked for a break: respected by every retry, opening the app included.
+            let wait = ServerWait.until(segment.url)
+            if let wait { waitingFor = wait }
+            let begin = [notBefore, wait].compactMap { $0 }.max()
+            if let begin { task.earliestBeginDate = begin }
             task.priority = order < 8 ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             order += 1
-            if (inBackground || notBefore != nil), !resumed { heldBack[id, default: []].insert(key) }
+            if (inBackground || begin != nil), !resumed { heldBack[id, default: []].insert(key) }
             queued[key] = task
-            queuedAt[id, default: [:]][key] = Self.now + (notBefore.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
+            queuedAt[id, default: [:]][key] = Self.now + (begin.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
             task.resume()
         }
 
@@ -792,8 +828,9 @@ final class StreamEngine: NSObject {
         running[id] = queued
         if order > 0, order == queued.count {
             // Nothing else is running: silence only counts from when these may start.
-            beat[id] = Self.now + (notBefore.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
+            beat[id] = Self.now + ([notBefore, waitingFor].compactMap { $0 }.max().map { max(0, $0.timeIntervalSinceNow) } ?? 0)
         }
+        if let waitingFor { showReconnecting(id, ServerWait.text(waitingFor)) }
         if !reconnecting.contains(id) { onNote?(id, job.lane == 0 ? nil : laneNote(job.lane)) }
     }
 
@@ -814,7 +851,8 @@ final class StreamEngine: NSObject {
 
     // MARK: - Task events (main actor)
 
-    fileprivate func segmentArrived(_ tag: SegmentTag, task taskRef: ObjectIdentifier, file: URL?, status: Int, bytes: Int64) {
+    fileprivate func segmentArrived(_ tag: SegmentTag, task taskRef: ObjectIdentifier, file: URL?, status: Int, bytes: Int64,
+                                    retryAfter: TimeInterval?) {
         guard var job = jobs[tag.id], job.tracks != nil else {
             if let file { try? FileManager.default.removeItem(at: file) }
             return
@@ -827,11 +865,21 @@ final class StreamEngine: NSObject {
             guard !already, (200..<300).contains(status), let file,
                   expectedLength(tag, in: job).map({ $0 == bytes }) ?? true else {
                 if let file { try? FileManager.default.removeItem(at: file) }
-                if !already { manners[tag.id, default: FastLaneManners()].refused() }
+                if already {
+                    DownloadManager.shared.countWasted(bytes)
+                } else if retryAfter != nil {
+                    refused(tag, status: status, retryAfter: retryAfter)
+                } else {
+                    manners[tag.id, default: FastLaneManners()].refused()
+                    DownloadManager.shared.extraRefused()
+                }
                 return
             }
             manners[tag.id, default: FastLaneManners()].accepted()
-            running[tag.id]?.removeValue(forKey: tag.key)?.cancel()
+            if let twin = running[tag.id]?.removeValue(forKey: tag.key) {
+                DownloadManager.shared.countWasted(twin.countOfBytesReceived)
+                twin.cancel()
+            }
             try? FileManager.default.removeItem(at: StreamAssembler.segmentURL(work: Self.workFolder(for: tag.id), track: tag.track, index: tag.index).appendingPathExtension("resume"))
         } else if already {
             if let current = running[tag.id]?[tag.key], ObjectIdentifier(current) == taskRef { running[tag.id]?[tag.key] = nil }
@@ -855,7 +903,7 @@ final class StreamEngine: NSObject {
         beat[tag.id] = Self.now
         guard (200..<300).contains(status), let file else {
             if let file { try? FileManager.default.removeItem(at: file) }
-            refused(tag, status: status)
+            refused(tag, status: status, retryAfter: retryAfter)
             return
         }
         // A part of a file must be exactly that part (some servers answer with the whole file).
@@ -875,6 +923,7 @@ final class StreamEngine: NSObject {
         }
         if tag.index < 0 { job.initDone[tag.track] = true } else { job.done[tag.track][tag.index] = true }
         if !tag.fast, let twin = fast[tag.id]?.removeValue(forKey: tag.key) {
+            DownloadManager.shared.countWasted(twin.countOfBytesReceived)
             twin.cancel()
             meter.end(tag.id, tag.key + "F")
         }
@@ -903,7 +952,10 @@ final class StreamEngine: NSObject {
             if let mine = fast[tag.id]?[tag.key], ObjectIdentifier(mine) == taskRef {
                 fast[tag.id]?[tag.key] = nil
                 meter.end(tag.id, tag.meterKey)
-                if info.looksLikeServerRefusal { manners[tag.id, default: FastLaneManners()].refused() }
+                if info.looksLikeServerRefusal {
+                    manners[tag.id, default: FastLaneManners()].refused()
+                    DownloadManager.shared.extraRefused()
+                }
             }
             return
         }
@@ -964,9 +1016,21 @@ final class StreamEngine: NSObject {
     }
 
     /// The server answered with an error status for one segment.
-    private func refused(_ tag: SegmentTag, status: Int) {
+    private func refused(_ tag: SegmentTag, status: Int, retryAfter: TimeInterval?) {
         guard var job = jobs[tag.id], !renewing.contains(tag.id), !steppingDown.contains(tag.id) else { return }
         let id = tag.id
+        if let retryAfter, let url = Self.nextMissing(job) {
+            // It named a time: until then nothing more goes to it, from anywhere in the app.
+            let kind = ServerWait.note(url, seconds: retryAfter)
+            guard kind != .known else { enqueue(id); return }
+            DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): HTTP \(status), the server asks for \(Int(retryAfter)) s")
+            DownloadManager.shared.extraRefused()
+            // Waited as asked and still too much: fewer connections from now on.
+            if kind == .again, job.lane != 1 { stepDown(id) }
+            DownloadManager.shared.holdRequests(to: url)
+            enqueue(id)
+            return
+        }
         DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): HTTP \(status) on segment \(tag.key) lane=\(job.lane)")
         let gone = [401, 403, 404, 410, 416].contains(status)
         let limiting = gone || [420, 421, 429, 451, 509].contains(status) || (500...599).contains(status)
@@ -1377,10 +1441,12 @@ private final class StreamTaskDelegate: NSObject, URLSessionDownloadDelegate, @u
             try? FileManager.default.removeItem(at: location)
         }
         let finalStatus = size > 0 ? status : 502
+        let retryAfter = (downloadTask.response as? HTTPURLResponse)?.retryAfter
         let taskRef = ObjectIdentifier(downloadTask)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                StreamEngine.shared.segmentArrived(tag, task: taskRef, file: parked, status: finalStatus, bytes: size)
+                StreamEngine.shared.segmentArrived(tag, task: taskRef, file: parked, status: finalStatus, bytes: size,
+                                                   retryAfter: retryAfter)
             }
         }
     }

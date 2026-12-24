@@ -11,6 +11,13 @@ enum ReliabilityProbe {
         UserDefaults.standard.bool(forKey: "ReliabilityForeground") ? .default : .background(withIdentifier: identifier)
     }
 
+    /// Notes after nearly every part when a test interrupts the join.
+    nonisolated static var joinCommitEvery: Int64 {
+        let defaults = UserDefaults.standard
+        return defaults.double(forKey: "ReliabilitySlowMerge") > 0 || defaults.integer(forKey: "ReliabilityDiskFull") > 0
+            ? 4 << 20 : PartJoiner.commitEvery
+    }
+
     private nonisolated(unsafe) static var diskHasRoom = false
     /// Called while the parts are joined: makes it slow enough to close the app in the middle, or
     /// pretends the phone ran out of space at the given part.

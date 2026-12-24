@@ -22,6 +22,8 @@ struct PendingStream: Identifiable {
 enum RefreshOutcome {
     case refreshed
     case sizeMismatch(expected: Int64, found: Int64)
+    /// The same size, but other bytes.
+    case differentFile
     case failed(String)
 }
 
@@ -38,7 +40,8 @@ enum RefreshOutcome {
 /// 3. **Resume that survives anything.** Finished pieces are kept on disk; an interrupted
 ///    piece resumes from its resume data, which is checked so a bad blob can never corrupt
 ///    the file. When the link itself expires, a fresh link (pasted, or caught again in the
-///    browser) is matched by size and the download continues from where it stopped.
+///    browser) is matched by size, compared with the finished pieces byte by byte in a few places
+///    (`SameFile`), and the download continues from where it stopped.
 /// 4. **Video streams (HLS)** go through `HLSDownloader` and appear here like any other item.
 @MainActor
 @Observable
@@ -121,6 +124,23 @@ final class DownloadManager {
     @ObservationIgnored private var wantedSince: [UUID: TimeInterval] = [:]
     @ObservationIgnored private var mergeProgress: [UUID: Double] = [:]
     @ObservationIgnored private var tickCount = 0
+    /// Comparing the finished pieces with what the server has now; nothing new starts meanwhile.
+    @ObservationIgnored private var verifying: Set<UUID> = []
+    /// Comparisons that found the same file although the server's answer suggested otherwise.
+    @ObservationIgnored private var checksPassed: [UUID: Int] = [:]
+    /// Files without ETags whose pieces were compared before joining.
+    @ObservationIgnored private var proven: Set<UUID> = []
+    /// Started over in this run: late answers to the old requests don't count.
+    @ObservationIgnored private var restarted: Set<UUID> = []
+    /// How many extra connections are worth having, from the new bytes they really bring.
+    @ObservationIgnored private var governor = TurboGovernor()
+    @ObservationIgnored private var usefulSeen: [UUID: Int64] = [:]
+    @ObservationIgnored private var usefulHosts: Set<String> = []
+    @ObservationIgnored private var usefulBytes: Int64 = 0
+    /// Bytes of copies that lost the race. Only a number, for the diagnostics.
+    @ObservationIgnored private(set) var wastedBytes: Int64 = 0
+    /// Pieces whose queued copy already made room once for an extra copy that was further.
+    @ObservationIgnored private var movedBack: [UUID: Set<Int>] = [:]
 
     private init() {
         #if DEBUG
@@ -406,9 +426,8 @@ final class DownloadManager {
             tasks[id] = nil
         }
         cancelPieceTasks(id, keepResumeData: false)
-        DownloadPaths.deletePieces(for: id)
+        DownloadPaths.discardPieces(for: id)
         DownloadStore.deleteResumeData(for: id)
-        try? FileManager.default.removeItem(at: DownloadPaths.stagedURL(for: id))
         if deleteFile, let url = item.localURL {
             try? FileManager.default.removeItem(at: url)
         }
@@ -495,7 +514,22 @@ final class DownloadManager {
                 return .sizeMismatch(expected: item.totalBytes, found: probe.totalBytes)
             }
         }
-        adoptLink(id, url: url, headers: candidate.requestHeaders, pageURL: nil, probe: probe)
+        // The same size isn't proof: compare what is already here with what the new link serves.
+        var tags: Set<String> = []
+        if !item.finishedPieces.isEmpty {
+            switch await SameFile.check(makeRequest(for: candidate), id: id, pieces: item.finishedPieces, total: item.totalBytes) {
+            case .same(let found): tags = found
+            case .different: return .differentFile
+            case .noRanges: return .failed(tr("الرابط الجديد لا يدعم الاستكمال", "The new link doesn't support resuming"))
+            case .unreachable:
+                return .failed(tr("ما قدرنا نقارن الرابط الجديد بالأجزاء المحفوظة — جرّب مرة ثانية",
+                                  "Couldn't compare the new link with the saved parts — try again"))
+            }
+        }
+        guard let current = items.first(where: { $0.id == id }), current.state != .completed else {
+            return .failed(tr("الملف غير موجود في القائمة", "This file is no longer in the list"))
+        }
+        adoptLink(id, url: url, headers: candidate.requestHeaders, pageURL: nil, probe: probe, tags: tags)
         return .refreshed
     }
 
@@ -537,7 +571,7 @@ final class DownloadManager {
     }
 
     /// The user wants to catch a fresh link in the browser: the next link with the same
-    /// size is attached to this download automatically.
+    /// size and the same bytes is attached to this download automatically.
     func beginBrowserRefresh(_ id: UUID) {
         refreshTargetID = id
     }
@@ -572,6 +606,7 @@ final class DownloadManager {
 
     /// The network returned (or moved between Wi-Fi and cellular): nobody should sit out a back-off.
     private func networkCameBack() {
+        governor.newConditions()
         guard didReconcile else { return }
         StreamEngine.shared.startWaitingSegments()
         requeueHeldBack()
@@ -610,7 +645,7 @@ final class DownloadManager {
     func backgroundEventsFinished(identifier: String? = nil) {
         let identifier = identifier ?? Self.sessionIdentifier
         // Merging pieces may still be running — hand control back only when it's done.
-        guard merging.isEmpty else {
+        guard merging.isEmpty, verifying.isEmpty else {
             waitingForMerges.insert(identifier)
             return
         }
@@ -639,6 +674,8 @@ final class DownloadManager {
         let id = tag.id
         guard let index = index(of: id), isCurrent(id, taskIdentifier) else { return }
         guard items[index].state.isActive else { return }
+        // The body of an error page: `handleServerError` deals with it.
+        if let status = (tasks[id]?.response as? HTTPURLResponse)?.statusCode, status >= 400 { return }
         if upgradeToPiecesIfPossible(id, index: index, written: written, expected: expected) { return }
         items[index].state = .downloading
         items[index].bytesWritten = max(0, written)
@@ -754,8 +791,13 @@ final class DownloadManager {
             } else if items[index].totalBytes > 0 {
                 items[index].bytesWritten = items[index].totalBytes
             }
+            // Written down first: closing the app now must not make it look unfinished.
+            saveNow()
             DownloadStore.deleteResumeData(for: id)
             DownloadPaths.deletePieces(for: id)
+            if usefulBytes > 0 {
+                DiagnosticsLog.add("turbo so far: \(usefulBytes >> 20) MB new, \(wastedBytes >> 20) MB twice")
+            }
             NotificationService.shared.notifyFinished(fileName: destination.lastPathComponent)
             noteSuccess(items[index])
         } catch {
@@ -770,9 +812,20 @@ final class DownloadManager {
         notifyIfBatchFinished()
     }
 
-    func handleServerError(id: UUID, taskIdentifier: Int, statusCode: Int) {
+    func handleServerError(id: UUID, taskIdentifier: Int, statusCode: Int, retryAfter: TimeInterval?) {
         guard let index = index(of: id), isCurrent(id, taskIdentifier) else { return }
         tasks[id] = nil
+        // A server that is busy for a moment isn't the end: ask again, when it said to.
+        let passing = retryAfter != nil || [408, 425, 429].contains(statusCode) || (500...599).contains(statusCode)
+        if passing, items[index].state.isActive, items[index].retryCount < 12 {
+            DiagnosticsLog.add("single \(id.uuidString.prefix(8)): HTTP \(statusCode), wait=\(retryAfter.map { Int($0) } ?? 0) try \(items[index].retryCount + 1)")
+            speeds[id] = nil
+            meters[id] = nil
+            if let retryAfter, ServerWait.note(items[index].url, seconds: retryAfter) != .known { holdRequests(to: items[index].url) }
+            scheduleRetry(id, message: Self.httpMessage(statusCode) + tr(" — إعادة المحاولة…", " — retrying…"))
+            didChange(forceActivity: true)
+            return
+        }
         DownloadStore.deleteResumeData(for: id)
         items[index].state = .failed
         items[index].errorMessage = Self.httpMessage(statusCode)
@@ -797,9 +850,11 @@ final class DownloadManager {
             guard let task = fastTasks[id]?[pieceIndex], task.laneKey == taskIdentifier, let index = index(of: id),
                   let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done else { return }
             guard (task.response as? HTTPURLResponse)?.statusCode == 206, expected <= 0 || expected == piece.length else {
-                task.cancel() // an error page, or the whole file
+                // An error page (`handlePieceHTTPError` reads what the server wants), or the whole file.
+                if let status = (task.response as? HTTPURLResponse)?.statusCode, status >= 400 { return }
+                task.cancel()
                 fastTasks[id]?[pieceIndex] = nil
-                manners[id, default: FastLaneManners()].refused()
+                extraRefused(id)
                 return
             }
             pieceProgress[id, default: [:]][pieceIndex] = min(piece.length, max(written, pieceProgress[id]?[pieceIndex] ?? 0))
@@ -832,6 +887,22 @@ final class DownloadManager {
             return
         }
 
+        // Two copies of one piece: whichever is behind makes room right away.
+        if let twin = fastTasks[id]?[pieceIndex], piecePulse[id]?[pieceIndex] == nil {
+            if twin.countOfBytesReceived <= written {
+                wastedBytes += twin.countOfBytesReceived
+                fastTasks[id]?[pieceIndex] = nil
+                twin.cancel()
+            } else if !resumedTasks.contains(taskIdentifier), movedBack[id, default: []].insert(pieceIndex).inserted {
+                // It stays queued (the app may be closed any moment), but at the back.
+                wastedBytes += written
+                pieceTasks[id]?[pieceIndex] = nil
+                task.cancel()
+                startPieces(id)
+                return
+            }
+        }
+
         var live = pieceProgress[id] ?? [:]
         live[pieceIndex] = fastTasks[id]?[pieceIndex] == nil
             ? min(max(0, written), piece.length) : min(piece.length, max(written, live[pieceIndex] ?? 0))
@@ -850,19 +921,30 @@ final class DownloadManager {
     func handlePieceArrival(id: UUID, index pieceIndex: Int, taskIdentifier: Int, arrival: PieceArrival) {
         let incoming = arrival.incoming
         let fm = FileManager.default
+        let tracked = Self.isFast(taskIdentifier) ? fastTasks[id]?[pieceIndex] : pieceTasks[id]?[pieceIndex]
+        if restarted.contains(id), tracked?.laneKey != taskIdentifier {
+            try? fm.removeItem(at: incoming) // an answer to a request from before starting over
+            return
+        }
         if Self.isFast(taskIdentifier) {
             // An extra copy never decides anything about the transfer: good bytes or nothing.
             if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
             guard let index = index(of: id), !merging.contains(id),
-                  let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done,
-                  arrival.statusCode == 206, arrival.fileSize == piece.length,
-                  arrival.contentRange?.start == piece.start, arrival.contentRange?.end == piece.end else {
+                  let piece = items[index].pieces?.first(where: { $0.index == pieceIndex }), !piece.done else {
+                wastedBytes += max(0, arrival.fileSize)
                 try? fm.removeItem(at: incoming)
-                if arrival.statusCode != 206 { manners[id, default: FastLaneManners()].refused() }
+                return
+            }
+            let verdict = items[index].judge(arrival, for: piece)
+            guard verdict == .good, arrival.contentRange?.start == piece.start else {
+                try? fm.removeItem(at: incoming)
+                if arrival.statusCode != 206 { extraRefused(id) }
+                if verdict == .otherVersion { checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag) }
                 return
             }
             manners[id, default: FastLaneManners()].accepted()
             if let twin = pieceTasks[id]?[pieceIndex] {
+                wastedBytes += twin.countOfBytesReceived
                 pieceTasks[id]?[pieceIndex] = nil
                 resumedTasks.remove(twin.laneKey)
                 twin.cancel()
@@ -893,6 +975,7 @@ final class DownloadManager {
                 let staged = DownloadPaths.stagedURL(for: id)
                 try? fm.removeItem(at: staged)
                 if (try? fm.moveItem(at: incoming, to: staged)) != nil {
+                    PieceArrival.removeStamp(staged)
                     items[index].pieces = nil
                     DownloadPaths.deletePieces(for: id)
                     finalizeStagedFile(id: id, suggestedName: nil, mimeType: nil)
@@ -905,16 +988,14 @@ final class DownloadManager {
             return
         }
 
-        let rangeMatches = arrival.contentRange.map { range in
-            // A resumed piece answers with a later start; the size check below proves it is complete.
-            range.end == piece.end && range.start >= piece.start && range.start <= piece.end
-        } ?? false
-
-        if arrival.fileSize == piece.length && rangeMatches {
+        let verdict = items[index].judge(arrival, for: piece)
+        if verdict == .good {
             let destination = DownloadPaths.pieceURL(for: id, index: pieceIndex)
             try? fm.removeItem(at: destination)
             do {
                 try fm.moveItem(at: incoming, to: destination)
+                PieceArrival.removeStamp(destination)
+                remember(arrival, at: index)
                 pieces[position].done = true
                 items[index].pieces = pieces
                 items[index].retryCount = 0
@@ -925,7 +1006,10 @@ final class DownloadManager {
                 piecePulse[id]?[pieceIndex] = nil
                 pieceFailures[id]?[pieceIndex] = nil
                 pieceProgress[id]?[pieceIndex] = nil
-                if let twin = fastTasks[id]?.removeValue(forKey: pieceIndex) { twin.cancel() }
+                if let twin = fastTasks[id]?.removeValue(forKey: pieceIndex) {
+                    wastedBytes += twin.countOfBytesReceived
+                    twin.cancel()
+                }
                 recomputePieceBytes(at: index)
                 scheduleSave()
                 mergeIfComplete(id)
@@ -934,6 +1018,10 @@ final class DownloadManager {
                 try? fm.removeItem(at: incoming)
                 fail(id, message: tr("تعذّر حفظ جزء من الملف — تحقق من المساحة المتاحة", "Couldn't save part of the file — check available storage"))
             }
+        } else if verdict == .otherVersion {
+            try? fm.removeItem(at: incoming)
+            pieceProgress[id]?[pieceIndex] = nil
+            checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag)
         } else {
             // Wrong bytes: throw them away and fetch this piece again, cleanly.
             try? fm.removeItem(at: incoming)
@@ -954,10 +1042,68 @@ final class DownloadManager {
         didChange(forceActivity: false)
     }
 
-    func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int) {
+    /// What a good piece tells about the version it came from.
+    private func remember(_ arrival: PieceArrival, at index: Int) {
+        guard let tag = arrival.tag, items[index].tagsUnreliable != true else {
+            items[index].unproven = true
+            return
+        }
+        guard items[index].knownTags.isEmpty else { return }
+        items[index].trustedTags = [tag]
+        if !items[index].finishedPieces.isEmpty { items[index].unproven = true }
+    }
+
+    /// The server turned an extra connection away.
+    private func extraRefused(_ id: UUID) {
+        manners[id, default: FastLaneManners()].refused()
+        extraRefused()
+    }
+
+    func extraRefused() { governor.refused(now: Self.uptime) }
+
+    /// The server named a time. Until then nothing more goes to it, from anywhere in the app.
+    private func serverAskedToWait(_ id: UUID, seconds: TimeInterval, status: Int) {
+        guard let index = index(of: id) else { return }
+        let kind = ServerWait.note(items[index].url, seconds: seconds)
+        guard kind != .known else {
+            if !steppingDown.contains(id) { startPieces(id) } // queued again, for after the wait
+            return
+        }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): HTTP \(status), the server asks for \(Int(seconds)) s")
+        governor.refused(now: Self.uptime)
+        items[index].retryCount += 1
+        guard items[index].retryCount <= 40 else {
+            fail(id, message: Self.httpMessage(status))
+            return
+        }
+        // Waited as asked and still too much: fewer connections from now on.
+        if kind == .again, canStepDown(index) { stepDownPieces(id, reason: status) }
+        holdRequests(to: items[index].url)
+    }
+
+    /// Takes back every request to this server that hasn't begun; they're queued again for when
+    /// its wait is over. What is already arriving goes on.
+    func holdRequests(to url: URL) {
+        for item in items where item.state.isActive && !item.isQueued && !item.isStream && ServerWait.sameServer(item.url, url) {
+            for (pieceIndex, task) in fastTasks[item.id] ?? [:] where task.countOfBytesReceived == 0 {
+                fastTasks[item.id]?[pieceIndex] = nil
+                task.cancel()
+            }
+            guard item.pieces != nil, !steppingDown.contains(item.id) else { continue }
+            replacePieces(item.id, Set((pieceTasks[item.id] ?? [:]).filter { $0.value.countOfBytesReceived == 0 }.keys))
+        }
+        StreamEngine.shared.holdRequests(to: url)
+    }
+
+    func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int, retryAfter: TimeInterval?) {
         if Self.isFast(taskIdentifier) {
             if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
             manners[id, default: FastLaneManners()].refused()
+            if let retryAfter, index(of: id) != nil {
+                serverAskedToWait(id, seconds: retryAfter, status: statusCode)
+            } else {
+                extraRefused()
+            }
             return
         }
         resumedTasks.remove(taskIdentifier)
@@ -975,6 +1121,11 @@ final class DownloadManager {
         let pushback = [401, 403, 404, 410, 420, 421, 429, 451, 509].contains(statusCode) || (500...599).contains(statusCode)
         beat[id] = Self.uptime
         piecePulse[id]?[pieceIndex] = nil
+        if let retryAfter {
+            serverAskedToWait(id, seconds: retryAfter, status: statusCode)
+            didChange(forceActivity: true)
+            return
+        }
         if pushback, Self.lane(for: items[index].connectionLimit) != 1 {
             let now = Self.uptime
             let recent = (refusals[id] ?? []).filter { now - $0 < TransferHealth.refusalWindow } + [now]
@@ -1021,7 +1172,7 @@ final class DownloadManager {
             guard fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier else { return }
             fastTasks[id]?[pieceIndex] = nil
             if piecePulse[id]?[pieceIndex] == nil { pieceProgress[id]?[pieceIndex] = nil }
-            if info.looksLikeServerRefusal { manners[id, default: FastLaneManners()].refused() }
+            if info.looksLikeServerRefusal { extraRefused(id) }
             if let index = index(of: id) { recomputePieceBytes(at: index) }
             return
         }
@@ -1250,11 +1401,21 @@ final class DownloadManager {
     /// Probes the server, names the file and plans the pieces, then starts.
     private func prepare(_ id: UUID) {
         guard let index = index(of: id), !probing.contains(id) else { return }
+        if ServerWait.until(items[index].url) != nil {
+            // Not even the check: the first request goes out when the wait is over, and moves to
+            // pieces by itself when the server can do that.
+            probedIDs.insert(id)
+            startTask(for: id)
+            return
+        }
         probing.insert(id)
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.prepare") { background.end() }
         items[index].state = .waiting
         items[index].note = tr("جارٍ فحص الرابط وتجهيز الاتصالات…", "Checking the link and preparing connections…")
         let request = makeRequest(for: items[index])
         Task { @MainActor in
+            defer { background.end() }
             // A weak connection can time the check out; without it the file would go to a
             // single connection that can't resume. Ask again before settling for that.
             var probe = await RangeProbe.run(request)
@@ -1267,20 +1428,18 @@ final class DownloadManager {
         }
     }
 
-    private func applyProbe(_ id: UUID, probe: ProbeResult?) {
+    /// `mayAttach`: the link may turn out to be a fresh one for a file whose link expired.
+    private func applyProbe(_ id: UUID, probe: ProbeResult?, mayAttach: Bool = true) {
         probing.remove(id)
         guard let index = index(of: id) else { return }
         items[index].note = nil
         guard items[index].state == .waiting else { return } // paused or removed meanwhile
         probedIDs.insert(id)
 
-        if let probe, let target = refreshTarget(for: items[index], probe: probe) {
-            let fresh = items.remove(at: index)
-            let name = items.first(where: { $0.id == target })?.fileName ?? fresh.fileName
-            adoptLink(target, url: fresh.url, headers: fresh.requestHeaders, pageURL: fresh.pageURL, probe: probe)
-            post(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
-                 tr("«\(name)» يكمل من حيث توقف", "“\(name)” continues where it stopped"),
-                 isError: false)
+        if let wait = probe?.retryAfter { _ = ServerWait.note(items[index].url, seconds: wait) }
+
+        if mayAttach, let probe, let target = refreshTarget(for: items[index], probe: probe) {
+            attachFreshLink(id, to: target, probe: probe)
             return
         }
 
@@ -1312,7 +1471,40 @@ final class DownloadManager {
         didChange(forceActivity: true)
     }
 
-    /// A newly probed link that is the same file as a download whose link expired.
+    /// The new link looks like the one an older transfer is waiting for (same size): it continues
+    /// that transfer only when its bytes match the pieces already here. Otherwise it's a new file.
+    private func attachFreshLink(_ id: UUID, to target: UUID, probe: ProbeResult) {
+        guard let index = index(of: id), let old = items.first(where: { $0.id == target }) else { return }
+        let request = makeRequest(for: items[index])
+        let finished = old.finishedPieces
+        probing.insert(id)
+        items[index].note = tr("بنتأكد إنه نفس الملف…", "Checking it's the same file…")
+        Task { @MainActor in
+            let answer: SameFile.Answer = finished.isEmpty ? .same(tags: [])
+                : await SameFile.check(request, id: target, pieces: finished, total: probe.totalBytes)
+            self.probing.remove(id)
+            guard let index = self.index(of: id), self.items[index].state == .waiting else { return }
+            guard case .same(let tags) = answer, let old = self.items.first(where: { $0.id == target }),
+                  !old.state.isActive, old.state != .completed else {
+                if self.refreshTargetID == target {
+                    self.refreshTargetID = nil
+                    self.post(tr("ملف مختلف", "A different file"),
+                              tr("هذا مش نفس «\(old.fileName)» — بينتقل كملف جديد، والأجزاء القديمة محفوظة",
+                                 "This isn't the same as “\(old.fileName)” — it transfers as a new file, and the saved parts are kept"),
+                              isError: true)
+                }
+                self.applyProbe(id, probe: probe, mayAttach: false)
+                return
+            }
+            let fresh = self.items.remove(at: index)
+            self.adoptLink(target, url: fresh.url, headers: fresh.requestHeaders, pageURL: fresh.pageURL, probe: probe, tags: tags)
+            self.post(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
+                      tr("«\(old.fileName)» يكمل من حيث توقف", "“\(old.fileName)” continues where it stopped"),
+                      isError: false)
+        }
+    }
+
+    /// A newly probed link that may be the same file as a download whose link expired.
     private func refreshTarget(for item: DownloadItem, probe: ProbeResult) -> UUID? {
         guard probe.acceptsRanges, probe.totalBytes > 0 else { return nil }
         let candidateName = FileNamer.finalName(current: item.fileName, isCustom: false,
@@ -1334,7 +1526,8 @@ final class DownloadManager {
         return base(a) == base(b)
     }
 
-    private func adoptLink(_ id: UUID, url: URL, headers: [String: String]?, pageURL: URL?, probe: ProbeResult) {
+    /// `tags`: what the new link's answers carried when its bytes were compared with ours.
+    private func adoptLink(_ id: UUID, url: URL, headers: [String: String]?, pageURL: URL?, probe: ProbeResult, tags: Set<String>) {
         guard let index = index(of: id) else { return }
         if let task = tasks[id] { removing.insert(id); task.cancel(); tasks[id] = nil }
         cancelPieceTasks(id, keepResumeData: false)
@@ -1345,7 +1538,9 @@ final class DownloadManager {
         items[index].linkExpired = nil
         items[index].errorMessage = nil
         items[index].retryCount = 0
+        forgetVersion(at: index)
         items[index].validator = probe.validator
+        if !tags.isEmpty { items[index].trustedTags = Array(tags) }
         // Resume blobs remember the old URL — drop them. Finished pieces stay.
         DownloadPaths.deletePieceResumeData(for: id)
         DownloadStore.deleteResumeData(for: id)
@@ -1375,10 +1570,11 @@ final class DownloadManager {
     /// `notBefore`: the system (not an app timer, which stops when iOS suspends the app) waits
     /// until then before starting the pieces queued now.
     private func startPieces(_ id: UUID, notBefore: Date? = nil) {
-        guard let index = index(of: id), items[index].pieces != nil, !steppingDown.contains(id) else { return }
+        guard let index = index(of: id), items[index].pieces != nil, !steppingDown.contains(id), !verifying.contains(id) else { return }
         var running = pieceTasks[id] ?? [:]
         let useResumeData = !unreliableResume.contains(id)
-        if let refined = PiecePlanner.refine(items[index].pieces ?? [], total: items[index].totalBytes, keep: { piece in
+        // (Not while they're being joined: the note next to the file counts on this plan.)
+        if !FileManager.default.fileExists(atPath: DownloadPaths.joinNoteURL(for: id).path), let refined = PiecePlanner.refine(items[index].pieces ?? [], total: items[index].totalBytes, keep: { piece in
             running[piece.index] != nil
                 || FileManager.default.fileExists(atPath: DownloadPaths.pieceResumeURL(for: id, index: piece.index).path)
         }) {
@@ -1394,6 +1590,9 @@ final class DownloadManager {
         let inBackground = UIApplication.shared.applicationState != .active
         var begin = items[index].scheduledAt.flatMap { $0 > Date() ? $0 : nil }
         if let notBefore, notBefore > (begin ?? .distantPast) { begin = notBefore }
+        // The server asked for a break: respected by every retry, opening the app included.
+        let wait = ServerWait.until(items[index].url)
+        if let wait, wait > (begin ?? .distantPast) { begin = wait }
 
         for piece in pieces where !piece.done && running[piece.index] == nil {
             let resumeURL = DownloadPaths.pieceResumeURL(for: id, index: piece.index)
@@ -1406,11 +1605,11 @@ final class DownloadManager {
                 request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
                 request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
                 request.timeoutInterval = TransferHealth.timeout(position: running.count, connections: firstBatch)
-                if let validator = items[index].validator {
+                if let validator = items[index].validator, items[index].ifRangeOff != true {
                     request.setValue(validator, forHTTPHeaderField: "If-Range")
                 }
                 task = session.downloadTask(with: request)
-                pieceProgress[id]?[piece.index] = nil
+                if fastTasks[id]?[piece.index] == nil { pieceProgress[id]?[piece.index] = nil }
             }
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
@@ -1419,7 +1618,7 @@ final class DownloadManager {
             task.priority = position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
             position += 1
             pieceQueuedAt[id, default: [:]][piece.index] = Self.uptime + (begin.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
-            if inBackground || notBefore != nil, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
+            if inBackground || begin != nil, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
             running[piece.index] = task
             task.resume()
         }
@@ -1430,6 +1629,7 @@ final class DownloadManager {
         }
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
+        if let wait, position > 0 { items[index].note = ServerWait.text(wait) }
         if running.isEmpty { mergeIfComplete(id) }
         ensureTicker()
     }
@@ -1440,10 +1640,16 @@ final class DownloadManager {
         let now = Self.uptime
         for (id, tasks) in pieceTasks where !tasks.isEmpty {
             guard let index = index(of: id), items[index].state.isActive, let pieces = items[index].pieces,
-                  !merging.contains(id), !steppingDown.contains(id), !items[index].isScheduled else { continue }
+                  !merging.contains(id), !steppingDown.contains(id), !verifying.contains(id),
+                  !items[index].isScheduled else { continue }
             guard NetworkWatch.shared.isOnline else {
                 beat[id] = now
                 items[index].note = TransferHealth.offline
+                continue
+            }
+            if let wait = ServerWait.until(items[index].url) {
+                beat[id] = now
+                if (speeds[id] ?? 0) == 0 { items[index].note = ServerWait.text(wait) }
                 continue
             }
             let pulse = piecePulse[id] ?? [:]
@@ -1488,8 +1694,8 @@ final class DownloadManager {
             guard let task = pieceTasks[id]?[pieceIndex] else { continue }
             pieceTasks[id]?[pieceIndex] = nil
             piecePulse[id]?[pieceIndex] = nil
-            resumedTasks.remove(task.laneKey)
-            guard task.countOfBytesReceived > TransferHealth.worthKeeping else {
+            let resumed = resumedTasks.remove(task.laneKey) != nil
+            guard resumed || task.countOfBytesReceived > TransferHealth.worthKeeping else {
                 pieceProgress[id]?[pieceIndex] = nil
                 task.cancel()
                 continue
@@ -1559,7 +1765,7 @@ final class DownloadManager {
         #if DEBUG
         if DemoDirector.isActive { return }
         #endif
-        let turbo = AppSettings.turboEnabled
+        let turbo = AppSettings.turboEnabled && !NetworkWatch.shared.isConstrained
         let watched = PlaybackCenter.shared.playing
         guard turbo || watched != nil else {
             if !fastTasks.isEmpty || !usedFast.isEmpty { stopFastLane() }
@@ -1567,14 +1773,45 @@ final class DownloadManager {
         }
         guard NetworkWatch.shared.isOnline,
               TransferHealth.inFront || ContinuedProcessingController.shared.isRunning else { return }
-        var left = turbo ? AppSettings.turboConnections : AppSettings.playbackConnections
+        // One allowance for everything: copies already running count, whoever they work for.
+        // When it shrinks, those finish what they carry and aren't replaced.
+        var room = (turbo ? governor.allowed : 0) - extraConnections
         var order = transferOrder.filter { !$0.isQueued }
         if let watched, let i = order.firstIndex(where: { $0.id == watched }) { order.insert(order.remove(at: i), at: 0) }
-        for item in order where left > 0 {
+        for item in order {
             guard turbo || item.id == watched else { continue }
-            left -= item.isStream ? StreamEngine.shared.fillFastLane(item.id, count: left) : fillPieces(item.id, count: left)
+            var share = room
+            if item.id == watched {
+                let own = item.isStream ? StreamEngine.shared.extraConnections(item.id) : (fastTasks[item.id]?.count ?? 0)
+                share = max(room, min(AppSettings.playbackConnections - own, AppSettings.turboConnections - extraConnections))
+            }
+            guard share > 0 else { continue }
+            room -= item.isStream ? StreamEngine.shared.fillFastLane(item.id, adding: share) : fillPieces(item.id, adding: share)
         }
     }
+
+    /// Once a second with Turbo: is each extra connection still worth it?
+    private func steerTurbo() {
+        guard AppSettings.turboEnabled, TransferHealth.inFront else { return }
+        var seen: [UUID: Int64] = [:], hosts: Set<String> = []
+        for item in items where item.state.isActive && !item.isQueued {
+            let bytes = item.isStream ? StreamEngine.shared.usefulBytes(item.id) : item.bytesWritten
+            usefulBytes += max(0, bytes - (usefulSeen[item.id] ?? bytes))
+            seen[item.id] = bytes
+            hosts.insert(item.url.host ?? "")
+        }
+        usefulSeen = seen
+        if !hosts.isSubset(of: usefulHosts) { governor.newConditions() }
+        usefulHosts = hosts
+        let before = governor.allowed
+        governor.tick(now: Self.uptime, useful: usefulBytes, wasted: wastedBytes, running: extraConnections)
+        if governor.allowed != before {
+            DiagnosticsLog.add("turbo: \(before) → \(governor.allowed) extra, \(Int(snapshot.speed / 1000)) KB/s, twice=\(wastedBytes >> 10) KB")
+        }
+    }
+
+    /// An extra copy of a stream's segment, or the queued one, that arrived for nothing.
+    func countWasted(_ bytes: Int64) { wastedBytes += max(0, bytes) }
 
     /// Extra connections running right now, for all files and streams together.
     var extraConnections: Int { fastTasks.values.reduce(0) { $0 + $1.count } + StreamEngine.shared.extraConnections }
@@ -1593,12 +1830,13 @@ final class DownloadManager {
         }
     }
 
-    private func fillPieces(_ id: UUID, count: Int) -> Int {
+    /// Starts up to `extra` more copies; returns how many it started.
+    private func fillPieces(_ id: UUID, adding extra: Int) -> Int {
         guard let index = index(of: id), items[index].state.isActive, let pieces = items[index].pieces,
-              !merging.contains(id), !steppingDown.contains(id), Self.lane(for: items[index].connectionLimit) == 0,
-              items[index].wifiOnly != true, manners[id]?.isWelcome ?? true else { return fastTasks[id]?.count ?? 0 }
+              !merging.contains(id), !steppingDown.contains(id), !verifying.contains(id),
+              Self.lane(for: items[index].connectionLimit) == 0, ServerWait.until(items[index].url) == nil,
+              items[index].wifiOnly != true, manners[id]?.isWelcome ?? true else { return 0 }
         var busy = fastTasks[id] ?? [:]
-        guard busy.count < count else { return busy.count }
         var open = inTransferOrder(pieces, of: items[index]).filter {
             !$0.done && busy[$0.index] == nil && (pieceProgress[id]?[$0.index] ?? 0) == 0
         }
@@ -1606,13 +1844,17 @@ final class DownloadManager {
         // been waiting for them, or nothing else is left.
         let waited = playFrom[id] != nil && Self.uptime - (wantedSince[id] ?? 0) > 3
         let soon = waited ? 0 : AppSettings.connectionsPerServer
-        if open.count > soon { open.removeFirst(soon) }
-        for piece in open.prefix(count - busy.count) {
+        // Near the end only those are left: start from the back, the queue comes from the front.
+        if open.count > soon { open.removeFirst(soon) } else { open.reverse() }
+        let chosen = open.prefix(extra)
+        for piece in chosen {
             let (session, lane) = fastPool.next()
             var request = makeRequest(for: items[index])
             request.setValue(piece.rangeHeader, forHTTPHeaderField: "Range")
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-            if let validator = items[index].validator { request.setValue(validator, forHTTPHeaderField: "If-Range") }
+            if let validator = items[index].validator, items[index].ifRangeOff != true {
+                request.setValue(validator, forHTTPHeaderField: "If-Range")
+            }
             request.timeoutInterval = 20
             let task = session.downloadTask(with: request)
             task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
@@ -1621,7 +1863,7 @@ final class DownloadManager {
         }
         if !busy.isEmpty { usedFast.insert(id) }
         fastTasks[id] = busy
-        return busy.count
+        return chosen.count
     }
 
     /// The player needs these bytes and they aren't here: this part and the ones after go first.
@@ -1708,6 +1950,9 @@ final class DownloadManager {
         task.taskDescription = TaskTag(id: id, piece: nil).description
         if let at = items[index].scheduledAt, at > Date() { task.earliestBeginDate = at }
         if let notBefore, notBefore > (task.earliestBeginDate ?? .distantPast) { task.earliestBeginDate = notBefore }
+        let wait = ServerWait.until(items[index].url)
+        if let wait, wait > (task.earliestBeginDate ?? .distantPast) { task.earliestBeginDate = wait }
+        items[index].note = wait.map(ServerWait.text) ?? items[index].note
         tasks[id] = task
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
@@ -1719,10 +1964,14 @@ final class DownloadManager {
 
     private func mergeIfComplete(_ id: UUID) {
         guard let index = index(of: id), let pieces = items[index].pieces, !pieces.isEmpty,
-              pieces.allSatisfy(\.done), !merging.contains(id) else { return }
+              pieces.allSatisfy(\.done), !merging.contains(id), !verifying.contains(id) else { return }
         // Someone is watching these very pieces: join them when they're done.
         guard !PlaybackCenter.shared.isPlaying(id) else {
             items[index].note = tr("وصل كامل — بيتجمّع لما تسكّر المشغّل", "All here — it's put together when you close the player")
+            return
+        }
+        if items[index].unproven == true, pieces.count > 1, !proven.contains(id) {
+            compareBeforeJoining(id)
             return
         }
         merging.insert(id)
@@ -1744,24 +1993,153 @@ final class DownloadManager {
                 self.recoverFromMergeFailure(id, error: error)
             }
             background.end()
-            if !self.waitingForMerges.isEmpty, self.merging.isEmpty {
-                let waiting = self.waitingForMerges
-                self.waitingForMerges = []
-                for identifier in waiting { self.backgroundEventsFinished(identifier: identifier) }
+            self.releaseWaitingEvents()
+        }
+    }
+
+    /// Work iOS was waiting for is done: tell it.
+    private func releaseWaitingEvents() {
+        guard !waitingForMerges.isEmpty, merging.isEmpty, verifying.isEmpty else { return }
+        let waiting = waitingForMerges
+        waitingForMerges = []
+        for identifier in waiting { backgroundEventsFinished(identifier: identifier) }
+    }
+
+    /// This server never named a version, so nothing could show that the file changed on the way:
+    /// compare the oldest, newest and some other pieces with what it has now.
+    private func compareBeforeJoining(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        items[index].note = tr("بنتأكد من الملف…", "Checking the file…")
+        compare(id) { [weak self] answer in
+            guard let self, let index = self.index(of: id), self.items[index].state.isActive else { return }
+            if case .different = answer {
+                self.restartForNewVersion(id)
+            } else {
+                // Nothing suggested a change; not reaching the server is no reason to hold it back.
+                self.proven.insert(id)
+                self.mergeIfComplete(id)
             }
         }
+    }
+
+    private func compare(_ id: UUID, then: @escaping @MainActor (SameFile.Answer) -> Void) {
+        guard let index = index(of: id), !verifying.contains(id) else { return }
+        verifying.insert(id)
+        let request = makeRequest(for: items[index])
+        let finished = items[index].finishedPieces
+        let total = items[index].totalBytes
+        let background = BackgroundTaskBox()
+        background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.compare") { background.end() }
+        Task { @MainActor in
+            let answer = await SameFile.check(request, id: id, pieces: finished, total: total)
+            DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): compared \(finished.count) finished piece(s) with the server → \(answer)")
+            self.verifying.remove(id)
+            if let i = self.index(of: id) { self.items[i].note = nil }
+            then(answer)
+            self.didChange(forceActivity: false)
+            background.end()
+            self.releaseWaitingEvents()
+        }
+    }
+
+    /// An answer that may come from another version of the file. Its bytes were dropped; the
+    /// finished pieces are compared with the server before anything else is asked for.
+    private func checkVersion(_ id: UUID, piece pieceIndex: Int, status: Int, tag: String?) {
+        guard let index = index(of: id), items[index].state.isActive, !verifying.contains(id), !merging.contains(id) else { return }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): maybe another version (HTTP \(status), tag=\(tag != nil)) on piece \(pieceIndex)")
+        guard !items[index].finishedPieces.isEmpty else {
+            // Nothing here yet that could be mixed.
+            if status == 200 { stopIfRange(id); startPieces(id) } else { restartForNewVersion(id) }
+            return
+        }
+        guard ServerWait.until(items[index].url) == nil else { startPieces(id); return }
+        compare(id) { [weak self] answer in
+            guard let self, let index = self.index(of: id), self.items[index].state.isActive,
+                  self.items[index].pieces != nil else { return }
+            switch answer {
+            case .same(let tags):
+                // Mirrors that name the same file differently: trust the names we compared.
+                let passed = (self.checksPassed[id] ?? 0) + 1
+                self.checksPassed[id] = passed
+                let known = Set(self.items[index].trustedTags ?? []).union(tags)
+                self.items[index].trustedTags = Array(known)
+                if let tag, passed > 1, !self.items[index].knownTags.contains(tag) || known.count > 6 {
+                    self.items[index].tagsUnreliable = true
+                    self.items[index].unproven = true
+                }
+                self.stopIfRange(id)
+                if status == 416 { self.stepAside(id, pieceIndex: pieceIndex, status: status) } else { self.startPieces(id) }
+            case .different:
+                self.restartForNewVersion(id)
+            case .noRanges:
+                self.stopIfRange(id)
+                self.stepAside(id, pieceIndex: pieceIndex, status: status)
+            case .unreachable:
+                // Never guess: ask again a little later. Nothing foreign gets in meanwhile.
+                self.schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting, atLeast: 5)
+            }
+        }
+    }
+
+    /// `If-Range` only brings the whole file here. The version of every piece is still checked
+    /// when it arrives (`judge`), or before joining when the server names none.
+    private func stopIfRange(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        items[index].ifRangeOff = true
+        // Resume blobs repeat the old If-Range: start the open pieces cleanly.
+        DownloadPaths.deletePieceResumeData(for: id)
+        unreliableResume.insert(id)
+        scheduleSave()
+    }
+
+    /// The file really changed on the server: its parts can't be continued. Start with the new
+    /// version — and when it keeps changing, take it over one connection, in one piece.
+    private func restartForNewVersion(_ id: UUID) {
+        guard let index = index(of: id) else { return }
+        let times = (items[index].versionRestarts ?? 0) + 1
+        items[index].versionRestarts = times
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): the file changed on the server (\(times))")
+        if !items[index].finishedPieces.isEmpty {
+            post(tr("الملف تغيّر على الموقع", "The file changed on the site"),
+                 tr("«\(items[index].fileName)» بيبدأ من جديد بالنسخة الجديدة", "“\(items[index].fileName)” starts again with the new version"),
+                 isError: false)
+        }
+        if times > 2 { rangeRejected(id) } else { restartFromScratch(id) }
+        didChange(forceActivity: true)
+    }
+
+    /// Forgets everything that named the old version.
+    private func forgetVersion(at index: Int) {
+        items[index].validator = nil
+        items[index].trustedTags = nil
+        items[index].ifRangeOff = nil
+        items[index].tagsUnreliable = nil
+        items[index].unproven = nil
+        checksPassed[items[index].id] = nil
+        proven.remove(items[index].id)
     }
 
     private func recoverFromMergeFailure(_ id: UUID, error: Error) {
         guard let index = index(of: id), var pieces = items[index].pieces else { return }
         items[index].note = nil
-        if let mergeError = error as? PieceMerger.MergeError, case .missingPiece = mergeError {
-            for position in pieces.indices
-            where !FileManager.default.fileExists(atPath: DownloadPaths.pieceURL(for: id, index: pieces[position].index).path) {
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): join stopped (\(error)), \(PieceMerger.checkpoint(id, pieces)?.joined ?? 0) of \(pieces.count) joined")
+        switch error as? PieceMerger.MergeError {
+        case .missingPiece:
+            // Those already joined are in the file; only what is really gone is fetched again.
+            let joined = Set(pieces.sorted { $0.start < $1.start }
+                .prefix(PieceMerger.checkpoint(id, pieces)?.joined ?? 0).map(\.index))
+            for position in pieces.indices where !joined.contains(pieces[position].index)
+                && !FileManager.default.fileExists(atPath: DownloadPaths.pieceURL(for: id, index: pieces[position].index).path) {
                 pieces[position].done = false
             }
             items[index].pieces = pieces
-        } else {
+            proven.remove(id)
+        case .noRoom:
+            // Trying again right away can't help. Resume carries on from the last joined part.
+            fail(id, message: PieceMerger.MergeError.noRoom.localizedDescription)
+            didChange(forceActivity: true)
+            return
+        default:
             // Joining failed (storage, a file being moved…): the parts are fine — keep them
             // and try the join again; Resume tries again after that.
             items[index].retryCount += 1
@@ -1778,10 +2156,11 @@ final class DownloadManager {
     }
 
     /// A piece request got something other than its bytes (the whole file, an error page, 416).
-    /// Finished pieces are never thrown away for this — earlier pieces already proved the server
-    /// serves ranges for this file:
-    /// 1. stop sending If-Range (CDN nodes often disagree on ETag/Last-Modified, and a server
-    ///    that can't match it answers with the whole file); the size still guards the file;
+    /// Finished pieces are never thrown away for this alone — earlier pieces already proved the
+    /// server serves ranges for this file:
+    /// 1. compare them with the server (`checkVersion`): if the file changed, start over with the
+    ///    new version; if not, stop sending If-Range (mirrors often disagree on ETag /
+    ///    Last-Modified, and a server that can't match it answers with the whole file);
     /// 2. use fewer connections (full → 2 → 1);
     /// 3. on one connection, keep trying the piece; after a dozen odd answers in a row, ask for a
     ///    fresh link — and continue from every finished piece once it comes.
@@ -1792,15 +2171,18 @@ final class DownloadManager {
         let finished = items[index].pieces?.filter(\.done).count ?? 0
         DiagnosticsLog.add("pieces \(short): odd answer \(status ?? 0) on piece \(pieceIndex), finished=\(finished) lane=\(Self.lane(for: items[index].connectionLimit)) validator=\(items[index].validator != nil)")
 
-        if items[index].validator != nil {
-            items[index].validator = nil
-            // Resume blobs repeat the old If-Range: start the open pieces cleanly.
-            DownloadPaths.deletePieceResumeData(for: id)
-            unreliableResume.insert(id)
-            scheduleSave()
-            startPieces(id)
+        guard !verifying.contains(id) else { return } // asked again when the comparison is done
+        if (items[index].validator != nil && items[index].ifRangeOff != true) || (status == 416 && checksPassed[id, default: 0] < 3) {
+            checkVersion(id, piece: pieceIndex, status: status ?? 200, tag: nil)
             return
         }
+        stepAside(id, pieceIndex: pieceIndex, status: status)
+    }
+
+    /// Steps 2 and 3 of `pieceGotWrongAnswer`.
+    private func stepAside(_ id: UUID, pieceIndex: Int, status: Int?) {
+        guard let index = index(of: id), items[index].state.isActive else { return }
+        let finished = items[index].finishedPieces.count
         if canStepDown(index) {
             stepDownPieces(id, reason: status ?? 0)
             return
@@ -1854,12 +2236,14 @@ final class DownloadManager {
         guard let index = index(of: id) else { return }
         DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): ranges rejected → one connection")
         items[index].rangesUnreliable = true
+        restarted.insert(id)
         cancelPieceTasks(id, keepResumeData: false)
-        DownloadPaths.deletePieces(for: id)
+        DownloadPaths.discardPieces(for: id)
         items[index].pieces = nil
-        items[index].validator = nil
+        forgetVersion(at: index)
         items[index].bytesWritten = 0
         pieceProgress[id] = nil
+        movedBack[id] = nil
         probedIDs.insert(id)
         guard items[index].state.isActive else { return }
         startTask(for: id)
@@ -1920,13 +2304,15 @@ final class DownloadManager {
     private func restartFromScratch(_ id: UUID) {
         guard let index = index(of: id) else { return }
         DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): restart from scratch (file changed on server)")
+        restarted.insert(id)
         cancelPieceTasks(id, keepResumeData: false)
-        DownloadPaths.deletePieces(for: id)
+        DownloadPaths.discardPieces(for: id)
         items[index].pieces = nil
-        items[index].validator = nil
+        forgetVersion(at: index)
         items[index].bytesWritten = 0
         items[index].totalBytes = -1
         pieceProgress[id] = nil
+        movedBack[id] = nil
         probedIDs.remove(id)
         prepare(id)
     }
@@ -1992,7 +2378,7 @@ final class DownloadManager {
         // Queued now, started by the system after the back-off — works while the app is suspended.
         startTask(for: id, notBefore: Date().addingTimeInterval(delay))
         items[index].state = .waiting
-        items[index].note = message
+        items[index].note = ServerWait.until(items[index].url).map(ServerWait.text) ?? message
     }
 
     /// Pieces queued from the background that haven't started yet: queue them again now that the
@@ -2088,8 +2474,14 @@ final class DownloadManager {
         for item in items where item.state != .completed {
             let staged = DownloadPaths.stagedURL(for: item.id)
             guard FileManager.default.fileExists(atPath: staged.path) else { continue }
-            // A merge interrupted by the app dying leaves a partial file — never finalize that.
-            if item.pieces != nil, DownloadPaths.fileSize(staged) != item.totalBytes { continue }
+            // A merge interrupted by the app dying leaves a partial file — never finalize that
+            // (`restartOrphans` carries on with it).
+            if let pieces = item.pieces {
+                if FileManager.default.fileExists(atPath: DownloadPaths.joinNoteURL(for: item.id).path) {
+                    guard PieceMerger.checkpoint(item.id, pieces)?.joined == pieces.count else { continue }
+                }
+                guard DownloadPaths.fileSize(staged) == item.totalBytes else { continue }
+            }
             finalizeStagedFile(id: item.id, suggestedName: nil, mimeType: nil)
         }
 
@@ -2120,9 +2512,12 @@ final class DownloadManager {
                 if DownloadPaths.fileSize(part) == piece.length {
                     pieces[position].done = true
                     changed = true
-                } else if DownloadPaths.fileSize(incoming) == piece.length {
+                } else if let arrival = PieceArrival(parked: incoming), items[index].judge(arrival, for: piece) == .good {
+                    // Judged like any arrival: its size alone says nothing about what's in it.
                     try? fm.removeItem(at: part)
                     if (try? fm.moveItem(at: incoming, to: part)) != nil {
+                        PieceArrival.removeStamp(part)
+                        remember(arrival, at: index)
                         pieces[position].done = true
                         changed = true
                     }
@@ -2250,6 +2645,7 @@ final class DownloadManager {
 
     /// Once per second: decay stale speeds, refresh the Live Activity and the system progress.
     private func tick() {
+        steerTurbo()
         fillFastLane()
         // Turbo keeps the screen on: a locked phone gives every app less of the line.
         let awake = AppSettings.turboEnabled && hasActive

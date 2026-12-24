@@ -219,7 +219,7 @@ final class BrowserModel {
                     self.showToast(tr("تم تحديث الرابط ⚡︎", "Link refreshed ⚡︎"),
                                    message: tr("«\(item.fileName)» يكمل من حيث توقف", "“\(item.fileName)” continues where it stopped"),
                                    isError: false)
-                case .sizeMismatch:
+                case .sizeMismatch, .differentFile:
                     self.showToast(tr("فيديو مختلف", "Different video"),
                                    message: tr("هذا الرابط لفيديو آخر", "This link is for a different video"), isError: true)
                 case .failed(let message):

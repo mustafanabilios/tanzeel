@@ -39,6 +39,16 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     /// Strong ETag or Last-Modified sent as If-Range, so a file that changed on the
     /// server is never stitched together from two different versions.
     var validator: String?
+    /// Other ETags / dates whose bytes were compared and are the same file (mirrors often disagree).
+    var trustedTags: [String]?
+    /// `If-Range` brings the wrong answers here: not sent, every part is checked on arrival instead.
+    var ifRangeOff: Bool?
+    /// This server's ETags mean nothing (a new one for every answer).
+    var tagsUnreliable: Bool?
+    /// Some parts came without anything that names their version: compare before joining.
+    var unproven: Bool?
+    /// How often the file changed on the server while it was arriving.
+    var versionRestarts: Int?
     /// The page the link was caught on — opened again to refresh an expired link.
     var pageURL: URL?
     /// The server rejected the link (401/403/410) — waiting for a fresh link.

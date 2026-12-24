@@ -29,8 +29,9 @@ enum TransferHealth {
     /// Back-off before trying one failed part again. Someone looking at the screen never waits
     /// more than 15 seconds; in the background the system waits longer to save battery.
     static func retryDelay(attempt: Int, foreground: Bool) -> TimeInterval {
-        let grown = pow(2, Double(min(max(attempt, 1), 7) - 1))
-        return min(foreground ? 15 : 60, grown)
+        let grown = min(foreground ? 15 : 60, pow(2, Double(min(max(attempt, 1), 7) - 1)))
+        // Not all of them in the same instant again.
+        return grown * Double.random(in: 0.8...1.2)
     }
 
     /// On screen, or behind an alert or Control Center (`.inactive`): anything but suspended.
@@ -51,6 +52,8 @@ enum TransferHealth {
 final class NetworkWatch {
     static let shared = NetworkWatch()
     private(set) var isOnline = true
+    /// Low Data Mode is on for this network.
+    private(set) var isConstrained = false
     var onBack: (() -> Void)?
 
     private let monitor = NWPathMonitor()
@@ -59,15 +62,18 @@ final class NetworkWatch {
     func start() {
         monitor.pathUpdateHandler = { path in
             let online = path.status != .unsatisfied
+            let constrained = path.isConstrained
             let interface = [NWInterface.InterfaceType.wifi, .cellular, .wiredEthernet].first { path.usesInterfaceType($0) }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { NetworkWatch.shared.update(online: online, interface: interface) }
+                MainActor.assumeIsolated { NetworkWatch.shared.update(online: online, interface: interface, constrained: constrained) }
             }
         }
         monitor.start(queue: DispatchQueue(label: "tanzeel.network", qos: .utility))
     }
 
-    private func update(online: Bool, interface: NWInterface.InterfaceType?) {
+    private func update(online: Bool, interface: NWInterface.InterfaceType?, constrained: Bool) {
+        if constrained != isConstrained { DiagnosticsLog.add("network: low data mode=\(constrained)") }
+        isConstrained = constrained
         let cameBack = online && !isOnline
         let switched = online && isOnline && lastInterface != nil && interface != lastInterface
         if online != isOnline || switched {
