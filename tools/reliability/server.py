@@ -7,18 +7,35 @@ silent     some requests are accepted and never answered
 drop       some requests are cut halfway
 hiccup     isolated 503 / 403 answers, each fixed on the next try
 capped     every connection is slow (what Turbo is for)
+shared     all connections together get one slow line (a router limit: Turbo can't help)
 expire     segment links stop working after a while; the playlist hands out new ones
-Each fault happens once per segment/range, so a healthy client always finishes."""
-import http.server, hashlib, os, re, sys, threading, time
+changed    a third of the way in, the file is replaced by another version of the same size
+grown      … by a longer version
+nodes      two mirrors with the same file but different ETags
+relinked   the same file as clean, on a new link with another ETag
+other      a different file of the same size
+busy       "429, come back in 20 seconds" in the middle; busydate says it as a date
+once       no ranges, and the first real request gets "503, come back in 8 seconds"
+flaky      no ranges, and the first two requests get a 503 without a time
+Each fault happens once per segment/range, so a healthy client always finishes.
+/mark starts counting again, /stats says what was sent since the start and since the mark."""
+import email.utils, http.server, hashlib, json, os, re, sys, threading, time
 MEDIA, PORT = sys.argv[1], int(sys.argv[2])
 RATE = 350_000  # bytes/s per connection
 RATES = {"capped": 90_000}  # a site that limits each connection
+SHARED = 700_000  # bytes/s for everybody together
 SIZE = 24 << 20
-BLOB = b"".join(hashlib.sha256(str(i).encode()).digest() for i in range(SIZE // 32))
-open(os.path.join(MEDIA, "file.sha256"), "w").write(hashlib.sha256(BLOB).hexdigest())
+def noise(seed, size): return b"".join(hashlib.sha256(f"{seed}{i}".encode()).digest() for i in range(size // 32))
+BLOB = noise("", SIZE)
+SECOND = noise("second", SIZE)
+LONGER = SECOND + noise("tail", 2 << 20)
+def note_hash(name, data): open(os.path.join(MEDIA, name + ".sha256"), "w").write(hashlib.sha256(data).hexdigest())
+note_hash("file", BLOB); note_hash("changed", SECOND); note_hash("grown", LONGER)
 FILM = os.path.join(MEDIA, "film.mp4")
-if os.path.exists(FILM): open(os.path.join(MEDIA, "film.sha256"), "w").write(hashlib.sha256(open(FILM, "rb").read()).hexdigest())
+if os.path.exists(FILM): note_hash("film", open(FILM, "rb").read())
 seen, lock, token = {}, threading.Lock(), {}
+stats = {"sent": 0, "requests": 0, "early": 0, "since_mark": 0, "requests_since_mark": 0}
+switched, busy, line = {}, {}, [0.0]
 T0 = time.time()
 
 def first(key):
@@ -34,13 +51,44 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         try: self.serve()
         except (BrokenPipeError, ConnectionResetError): self.note("client closed")
-    def error(self, code):
-        self.note(code); body = b"<html>no</html>"
-        self.send_response(code); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def error(self, code, **headers):
+        self.note(f"{code} {headers.get('Retry_After', '')}"); body = b"<html>no</html>"
+        self.send_response(code); self.send_header("Content-Length", str(len(body)))
+        for k, v in headers.items(): self.send_header(k.replace("_", "-"), str(v))
+        self.end_headers(); self.wfile.write(body)
+    def say(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def push(self, sc, data):
+        """Sends one block at the speed this scenario allows."""
+        if sc == "shared":
+            with lock:
+                line[0] = max(line[0], time.time()) + len(data) / SHARED; wait = line[0] - time.time()
+            time.sleep(max(0, wait))
+        self.wfile.write(data); self.wfile.flush()
+        with lock: stats["sent"] += len(data); stats["since_mark"] += len(data)
+        if sc != "shared": time.sleep(len(data) / RATES.get(sc, RATE))
+    def version(self, sc, name, blob):
+        """The file this scenario serves right now, and its ETag."""
+        if name != "file.bin": return blob, f'"{name}-{len(blob)}"'
+        if sc in ("changed", "grown"):
+            with lock:
+                if stats["sent"] > 8 << 20 and sc not in switched: switched[sc] = True; print("=== NEW VERSION", flush=True)
+            if switched.get(sc): return (SECOND, '"v2"') if sc == "changed" else (LONGER, '"v2"')
+            return BLOB, '"v1"'
+        if sc == "nodes": return BLOB, f'"node{self.client_address[1] % 2}"'
+        if sc == "relinked": return BLOB, '"fresh"'
+        if sc == "other": return SECOND, '"other"'
+        return BLOB, f'"{name}-{len(BLOB)}"'
     def serve(self):
+        if self.path == "/stats": return self.say(stats)
+        if self.path == "/mark":
+            with lock: stats["since_mark"] = stats["requests_since_mark"] = 0
+            print("=== MARK", flush=True); return self.say(stats)
         m = re.match(r"/(\w+)/(?:t(\d+)/)?([\w.\-]+)", self.path)
         if not m: return self.error(404)
         sc, tok, name = m.groups()
+        with lock: stats["requests"] += 1; stats["requests_since_mark"] += 1
         if name.endswith(".m3u8"):
             text = open(os.path.join(MEDIA, name)).read()
             if name == "media.m3u8":
@@ -50,32 +98,58 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "application/vnd.apple.mpegurl")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         blob = BLOB if name == "file.bin" else open(os.path.join(MEDIA, name), "rb").read()
+        blob, etag = self.version(sc, name, blob)
+        ranges = sc not in ("once", "flaky")
         a, b, status = 0, len(blob) - 1, 200
         r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-        if r: a = int(r[1]); b = min(b, int(r[2]) if r[2] else b); status = 206
-        probe = self.command == "HEAD" or b - a < 4096 or (not name.endswith(".ts") and not r)
+        if r and not ranges:
+            # The check before starting: this server knows nothing about ranges.
+            self.note("range ignored"); r = None; small = True
+        else: small = False
+        wanted = self.headers.get("If-Range")
+        if r and wanted and wanted != etag: self.note(f"If-Range {wanted} is not {etag}: whole file"); r = None
+        if r:
+            if int(r[1]) >= len(blob): return self.error(416)
+            a = int(r[1]); b = min(b, int(r[2]) if r[2] else b); status = 206
+        probe = self.command == "HEAD" or b - a < 4096 or small or (ranges and not name.endswith(".ts") and not r and not wanted)
         n = int(re.search(r"(\d+)", name)[1]) if name.endswith(".ts") else a // (1 << 20)
         fault = None
+        if sc in ("busy", "busydate") and (status == 206 or name.endswith(".ts")):
+            now = time.time(); late = wait = 0
+            with lock:
+                if sc not in busy and stats["sent"] > (2 << 20 if name.endswith(".ts") else 6 << 20): busy[sc] = (now, now + 20); print("=== BUSY for 20 s", flush=True)
+                if sc in busy and now < busy[sc][1] - 0.3:
+                    wait = busy[sc][1] - now
+                    if now > busy[sc][0] + 3: stats["early"] += 1; late = 1
+            if wait:
+                if late: self.note("EARLY")
+                return self.error(429, Retry_After=email.utils.formatdate(busy[sc][1] + 1, usegmt=True) if sc == "busydate" else int(wait) + 1)
         if not probe:
             if sc == "expire" and name.endswith(".ts"):
                 cur, born = token[sc]
                 if int(tok or 0) != cur or time.time() - born > 9: return self.error(403)
             if sc in ("hang", "silent", "drop", "hiccup") and n % 4 == 2 and first((sc, name, n)): fault = sc
+            if sc == "once":
+                with lock:
+                    if sc not in busy: busy[sc] = (time.time(), time.time() + 8)
+                    early = time.time() < busy[sc][1] - 0.3; again = early and time.time() > busy[sc][0] + 0.5
+                    if again: stats["early"] += 1
+                if early: return self.error(503, Retry_After=8)
+            if sc == "flaky" and seen.get(sc, 0) < 2: first(sc); return self.error(503)
         if fault == "hiccup": return self.error(503 if n % 8 == 2 else 403)
         if fault == "silent": self.note("SILENT"); time.sleep(900); return
         data = blob[a:b + 1]
         self.send_response(status); self.send_header("Content-Type", "video/mp2t" if name.endswith(".ts") else "application/octet-stream")
-        self.send_header("Accept-Ranges", "bytes"); self.send_header("ETag", f'"{name}-{len(blob)}"')
+        if ranges: self.send_header("Accept-Ranges", "bytes"); self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(data)))
         if status == 206: self.send_header("Content-Range", f"bytes {a}-{b}/{len(blob)}")
         self.end_headers()
         if self.command == "HEAD": return
         stop = len(data) // 2 if fault else len(data); step = 32768
-        for i in range(0, stop, step):
-            self.wfile.write(data[i:min(i + step, stop)]); self.wfile.flush(); time.sleep(step / RATES.get(sc, RATE))
+        for i in range(0, stop, step): self.push(sc, data[i:min(i + step, stop)])
         if fault == "hang": self.note("HANG"); time.sleep(900); return
         if fault == "drop": self.note("DROP"); self.connection.close(); self.close_connection = True; return
-        self.note(f"ok {len(data)}")
+        self.note(f"ok {status} {len(data)}")
 
 class S(http.server.ThreadingHTTPServer): daemon_threads = True; request_queue_size = 64
 S(("127.0.0.1", PORT), H).serve_forever()

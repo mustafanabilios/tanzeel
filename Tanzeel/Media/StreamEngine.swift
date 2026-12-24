@@ -451,6 +451,8 @@ final class StreamEngine: NSObject {
         return busy.count
     }
 
+    var extraConnections: Int { fast.values.reduce(0) { $0 + $1.count } }
+
     func stopFastLane(_ id: UUID? = nil) {
         for key in id.map({ [$0] }) ?? Array(fast.keys) {
             fast.removeValue(forKey: key)?.values.forEach { task in

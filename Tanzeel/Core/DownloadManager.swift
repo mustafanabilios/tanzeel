@@ -1576,6 +1576,9 @@ final class DownloadManager {
         }
     }
 
+    /// Extra connections running right now, for all files and streams together.
+    var extraConnections: Int { fastTasks.values.reduce(0) { $0 + $1.count } + StreamEngine.shared.extraConnections }
+
     private func stopFastLane() {
         StreamEngine.shared.stopFastLane()
         for id in fastTasks.keys { stopFastPieces(id) }

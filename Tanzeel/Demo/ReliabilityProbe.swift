@@ -11,6 +11,16 @@ enum ReliabilityProbe {
         UserDefaults.standard.bool(forKey: "ReliabilityForeground") ? .default : .background(withIdentifier: identifier)
     }
 
+    private nonisolated(unsafe) static var diskHasRoom = false
+    /// Called while the parts are joined: makes it slow enough to close the app in the middle, or
+    /// pretends the phone ran out of space at the given part.
+    nonisolated static func whileJoining(part: Int) throws {
+        let slow = UserDefaults.standard.double(forKey: "ReliabilitySlowMerge")
+        if slow > 0 { Thread.sleep(forTimeInterval: slow) }
+        let full = UserDefaults.standard.integer(forKey: "ReliabilityDiskFull")
+        if full > 0, part >= full, !diskHasRoom { throw POSIXError(.ENOSPC) }
+    }
+
     static func runIfAsked() async {
         // iOS can bring the app back by itself, without the launch arguments: `ReliabilityWatch`
         // is remembered from the first run and means "just watch what it does".
@@ -47,7 +57,11 @@ enum ReliabilityProbe {
             } catch { write("state=failed inspect \(error)"); return }
         } else {
             _ = manager.add(urls: [url], customName: "reliability." + url.pathExtension)
+            if defaults.bool(forKey: "ReliabilityTwo") {
+                _ = manager.add(urls: [URL(string: url.absoluteString + "?2")!], customName: "second." + url.pathExtension)
+            }
         }
+        var refresh = continuing ? nil : defaults.string(forKey: "ReliabilityRefresh").flatMap(URL.init(string:))
         var full = 0
         while !Task.isCancelled {
             if let item = manager.items.first {
@@ -62,8 +76,26 @@ enum ReliabilityProbe {
                         if full > 6 { center.close(); write("CLOSED") }
                     }
                 }
+                if let fresh = refresh, item.fraction > 0.4 {
+                    refresh = nil
+                    manager.pause(item.id)
+                    try? await Task.sleep(for: .seconds(2))
+                    let outcome = await manager.refreshLink(item.id, with: fresh)
+                    write("REFRESH outcome=\(String(describing: outcome).prefix { $0 != "(" })")
+                    if case .refreshed = outcome {} else { manager.resume(item.id) }
+                    continue
+                }
+                if item.state == .failed, defaults.integer(forKey: "ReliabilityDiskFull") > 0 {
+                    if diskHasRoom { write("GAVE UP"); return }
+                    write("FULL error=\(item.errorMessage ?? "-")")
+                    _ = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8099/mark")!)
+                    diskHasRoom = true
+                    manager.resume(item.id)
+                }
+                write("extras=\(manager.extraConnections)")
+                if manager.items.count > 1, manager.items.allSatisfy({ $0.state == .completed }) { write("ALL DONE") }
                 write("state=\(item.state) percent=\(String(format: "%.1f", item.fraction * 100)) bytes=\(item.bytesWritten) speed=\(Int(manager.speeds[item.id] ?? 0)) lane=\(item.connectionLimit ?? 0) expired=\(item.linkExpired == true) note=\(item.note ?? "-") error=\(item.errorMessage ?? "-") file=\(item.localURL?.path ?? "-")")
-                if item.state == .completed { defaults.set(false, forKey: "ReliabilityWatch"); return }
+                if item.state == .completed, manager.items.allSatisfy({ $0.state == .completed }) { defaults.set(false, forKey: "ReliabilityWatch"); return }
             }
             try? await Task.sleep(for: .seconds(1))
         }

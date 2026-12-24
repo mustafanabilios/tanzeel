@@ -3,6 +3,10 @@
 # modes: bg     leave the app for 40 s mid-transfer, then come back
 #        kill   close the app mid-transfer (as iOS does), open it 25 s later
 #        pro    Pro, 8 connections       turbo  Pro with Turbo       play  watch while it arrives
+#        two    two files together, with Turbo
+#        mergekill  close the app while it joins the parts, open it again
+#        full   the phone runs out of space while the parts are joined, then has room again
+#        refresh=<scenario>  at 40 %, continue from the same file on that scenario's link
 set -u
 APP="$1"; MEDIA="$2"; FULL="$3"; LIMIT="${4:-240}"; BID=com.mustafanabil.tanzeel; HERE=$(dirname "$0")
 S="${FULL%%#*}"; MODE=""; [ "$FULL" != "$S" ] && MODE="${FULL##*#}"
@@ -21,6 +25,10 @@ case "$MODE" in
   pro) ARGS+=(-pro.unlocked YES);;
   turbo) ARGS+=(-pro.unlocked YES -settings.turbo YES);;
   play) ARGS+=(-ReliabilityPlay YES);;
+  two) ARGS+=(-pro.unlocked YES -settings.turbo YES -ReliabilityTwo YES);;
+  mergekill) ARGS+=(-ReliabilitySlowMerge 0.8);;
+  full) ARGS+=(-ReliabilityDiskFull 5);;
+  refresh=*) ARGS+=(-ReliabilityRefresh "http://127.0.0.1:8099/${MODE#refresh=}/file.bin");;
 esac
 xcrun simctl launch "$UDID" "$BID" "${ARGS[@]}" >/dev/null
 reached() { python3 - "$SUP/reliability.log" "$1" <<'PY'
@@ -45,10 +53,20 @@ if [ "$MODE" = bg ] || [ "$MODE" = kill ]; then
     sleep 15; echo "pid 15 s after opening: [$(pid)]" | tee -a kill.log
   fi
 fi
+if [ "$MODE" = mergekill ]; then
+  for i in $(seq 1 240); do grep -q "note=Merging" "$SUP/reliability.log" && break; sleep 0.5; done
+  sleep 4; pkill -9 -f "Tanzeel.app/Tanzeel"; sleep 2; curl -s http://127.0.0.1:8099/mark >/dev/null
+  echo "=== KILLED WHILE JOINING" >> server.log; echo "AWAY" >> "$SUP/reliability.log"; echo "BACK" >> "$SUP/reliability.log"
+  ls -la "$SUP/Staging" "$SUP/Staging/"*/ | head -20
+  xcrun simctl launch "$UDID" "$BID" "${ARGS[@]}" -ReliabilitySlowMerge 0 -ReliabilityContinue YES >/dev/null
+fi
 if [ "$MODE" = play ]; then sleep 45; xcrun simctl io "$UDID" screenshot play.png >/dev/null 2>&1; fi
+END="state=completed\|state=failed"; [ "$MODE" = full ] && END="state=completed\|GAVE UP"
+[ "$MODE" = two ] && END="ALL DONE"
 for i in $(seq 1 "$LIMIT"); do
-  grep -q "state=completed\|state=failed" "$SUP/reliability.log" 2>/dev/null && break; sleep 1
+  grep -q "$END" "$SUP/reliability.log" 2>/dev/null && break; sleep 1
 done
+curl -s http://127.0.0.1:8099/stats > stats.json
 echo "===== $FULL"; cp "$SUP/reliability.log" rel.log 2>/dev/null
 python3 "$HERE/judge.py" "$SUP/reliability.log" "$S" "$MEDIA" "$MODE"; CODE=$?
 [ "$MODE" = play ] && grep -E "PLAY|OPENED|CLOSED" "$SUP/reliability.log" | awk 'NR%4==1' | head -40

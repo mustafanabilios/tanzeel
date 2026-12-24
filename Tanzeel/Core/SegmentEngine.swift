@@ -284,7 +284,10 @@ enum PieceMerger {
             defer { try? output.close() }
             try output.seekToEnd()
 
-            for piece in ordered.dropFirst() {
+            for (step, piece) in ordered.dropFirst().enumerated() {
+                #if DEBUG
+                try ReliabilityProbe.whileJoining(part: step + 1)
+                #endif
                 let pieceURL = DownloadPaths.pieceURL(for: id, index: piece.index)
                 let input = try FileHandle(forReadingFrom: pieceURL)
                 while true {

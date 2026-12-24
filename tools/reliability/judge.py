@@ -1,6 +1,9 @@
-import hashlib, os, re, sys
+import hashlib, json, os, re, sys
 log, scenario, media, mode = sys.argv[1:5]
-rows, marks, plays = [], {}, []
+rows, marks, plays, extras = [], {}, [], 0
+text = open(log, errors="ignore").read()
+try: stats = json.load(open("stats.json"))
+except (OSError, ValueError): stats = {}
 relaunched = False
 for line in open(log, errors="ignore"):
     if line.strip() in ("AWAY", "BACK"): marks[line.strip()] = len(rows); continue
@@ -8,6 +11,8 @@ for line in open(log, errors="ignore"):
     if m:
         if m[3] != "nan": plays.append((int(m[1]), m[2], float(m[3]), len(rows)))
         continue
+    m = re.search(r"extras=(\d+)", line)
+    if m: extras = max(extras, int(m[1]))
     m = re.match(r"(\d+) state=(\w+)(?: percent=([\d.]+) bytes=(-?\d+) speed=(\d+))?(.*)", line)
     if line.startswith("0 RELAUNCHED") or "RELAUNCHED" in line: relaunched = True
     if m: rows.append((int(m[1]), m[2], float(m[3] or 0), int(m[5] or 0), m[6]))
@@ -22,16 +27,32 @@ for n, (t, state, pct, speed, rest) in enumerate(rows):
 t, state, pct, _, rest = rows[-1]
 ok = state == "completed"; check = "-"
 if ok:
-    path = rest.split(" file=", 1)[1].strip(); name = scenario.split("/")[1]
+    path = rest.split(" file=", 1)[1].strip(); kind, name = scenario.split("/")
     if not name.endswith("m3u8"):
-        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, name.split(".")[0] + ".sha256")).read()
+        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, (kind if kind in ("changed", "grown") else name.split(".")[0]) + ".sha256")).read()
         check = "bytes identical" if ok else "BYTES DIFFER"
     else: check = f"{os.path.getsize(path)} bytes"
 extra = ""
-if "AWAY" in marks:
+if ok and stats and not name.endswith("m3u8"):
+    size = os.path.getsize(path) * (2 if mode == "two" else 1)
+    extra += f" sent={stats['sent'] / size:.2f}x"
+if extras: extra += f" extras_max={extras}"
+if scenario.startswith(("busy", "once")):
+    extra += f" asked_too_early={stats.get('early')}"
+    if stats.get("early"): ok = False
+if mode == "two" and extras > 16: ok = False
+if mode in ("mergekill", "full"):
+    extra += f" sent_again={stats.get('since_mark')} bytes"
+    if stats.get("since_mark", 1) or (mode == "mergekill" and not relaunched) or (mode == "full" and "FULL" not in text): ok = False
+if mode.startswith("refresh"):
+    said = re.search(r"REFRESH outcome=(\w+)", text); said = said[1] if said else "none"
+    extra += f" refresh={said}"
+    if said != ("refreshed" if mode == "refresh=relinked" else "differentFile"): ok = False
+    if mode == "refresh=relinked" and stats.get("sent", 0) > 1.4 * os.path.getsize(path): ok = False
+if "AWAY" in marks and mode != "mergekill":
     before = rows[marks["AWAY"] - 1][2]; after = rows[min(marks["BACK"], len(rows) - 1)][2]
     settled = max(r[2] for r in rows[marks["BACK"]:marks["BACK"] + 6]) if rows[marks["BACK"]:] else after
-    extra = f" left_at={before}% first_seen_back={after}% after_5s={settled}%"
+    extra += f" left_at={before}% first_seen_back={after}% after_5s={settled}%"
     if mode == "kill":
         extra += f" reopened={relaunched}"
         ok = ok and relaunched and marks["BACK"] < len(rows)
@@ -41,7 +62,7 @@ if mode == "play":
     first = moving[0][3] if moving else None
     early = first is not None and rows[max(0, first - 1)][2] < 90
     top = max((p[2] for p in plays), default=0)
-    extra = f" played_to={top:.0f}s first_picture_at={rows[max(0, first-1)][2] if first else '-'}%_arrived unplayable={any(p[1]=='unplayable' for p in plays)}"
+    extra += f" played_to={top:.0f}s first_picture_at={rows[max(0, first-1)][2] if first else '-'}%_arrived unplayable={any(p[1]=='unplayable' for p in plays)}"
     if not early or top < 15: ok = False
 print(f"RESULT {scenario}{'#' + mode if mode else ''} {'PASS' if ok else 'FAIL'} state={state} at={pct}% time={t}s longest_freeze={stall}s zero_speed={zero}s went_back={back} {check}{extra}")
 if not ok: print("   last:", rest.strip()[:300])
