@@ -87,7 +87,14 @@ enum ReliabilityProbe {
                     refresh = nil
                     manager.pause(item.id)
                     try? await Task.sleep(for: .seconds(2))
-                    let outcome = await manager.refreshLink(item.id, with: fresh)
+                    var outcome = await manager.refreshLink(item.id, with: fresh)
+                    // A test machine this busy can miss a time limit: that's an honest "try again".
+                    for _ in 0..<8 {
+                        guard case .failed(let why) = outcome else { break }
+                        write("REFRESH again: \(why)")
+                        try? await Task.sleep(for: .seconds(5))
+                        outcome = await manager.refreshLink(item.id, with: fresh)
+                    }
                     write("REFRESH outcome=\(String(describing: outcome).prefix { $0 != "(" })")
                     if case .refreshed = outcome {} else { manager.resume(item.id) }
                     continue

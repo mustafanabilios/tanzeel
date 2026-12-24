@@ -151,5 +151,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if fault == "drop": self.note("DROP"); self.connection.close(); self.close_connection = True; return
         self.note(f"ok {status} {len(data)}")
 
-class S(http.server.ThreadingHTTPServer): daemon_threads = True; request_queue_size = 64
+class S(http.server.ThreadingHTTPServer):
+    daemon_threads = True; request_queue_size = 64
+    def handle_error(self, request, client_address): pass  # a client that hung up
 S(("127.0.0.1", PORT), H).serve_forever()

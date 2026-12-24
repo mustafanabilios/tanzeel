@@ -14,6 +14,8 @@ python3 "$HERE/server.py" "$MEDIA" 8099 > server.log 2>&1 & SRV=$!
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:[int(p) for p in x['version'].split('.')])[-1]['identifier'])")
 DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Pro' in x['name'] and 'iPhone' in x['name']];print(sorted(d,key=lambda x:x['name'])[-1]['identifier'])")
 UDID=$(xcrun simctl create reliability "$DTYPE" "$RUNTIME"); xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+# A fresh simulator keeps itself busy for a while; wait until it calms down.
+for _ in $(seq 24); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 40 ] && break; sleep 10; done
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BID" -onboarding.completed YES >/dev/null; sleep 15
 xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1; sleep 2
