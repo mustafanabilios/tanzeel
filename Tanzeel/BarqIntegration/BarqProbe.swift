@@ -122,13 +122,19 @@ enum BarqProbe {
 
     private static func send(_ host: BarqHost) async {
         guard let item else { return write("FAILED no item") }
+        // Tanzeel itself moves Inbox files into My Files when it becomes active. Let that pass first,
+        // so whatever happens to this file afterwards is Barq's doing.
+        _ = await wait(20, until: { UIApplication.shared.applicationState == .active })
+        await pause(2)
         let kept = plantInInbox()
+        check("a file waits in Documents/Inbox", FileManager.default.fileExists(atPath: kept.path))
         host.open(sending: item)
         let ready = await wait(30, until: { host.stage == .transfer && host.flow?.screen == .sendWho })
         check("opened on Who gets it", ready)
         write("ready to send \(host.flow?.selection.files.map(\.name) ?? [])")
         check("the original is still there", FileManager.default.fileExists(atPath: item.path))
-        check("Documents/Inbox was not touched", FileManager.default.fileExists(atPath: kept.path))
+        let moved = FileManager.default.fileExists(atPath: DownloadPaths.documents.appendingPathComponent("keep.txt").path)
+        check("Documents/Inbox was not touched (moved to My Files: \(moved))", FileManager.default.fileExists(atPath: kept.path))
         let port = UInt16(UserDefaults.standard.integer(forKey: "barqPort"))
         if let flow = host.flow, port > 0 {
             let peer = PeerDevice(id: "R", name: "Receiver", endpoint: NWEndpointBox(endpoint: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!)))
