@@ -11,7 +11,10 @@ shared     all connections together get one slow line (a router limit: Turbo can
 expire     segment links stop working after a while; the playlist hands out new ones
 changed    a third of the way in, the file is replaced by another version of the same size
 grown      … by a longer version
-nodes      two mirrors with the same file but different ETags
+nodes      two mirrors taking turns: the same file, different ETags
+noisy      a new ETag with every answer
+plain      no ETag and no date at all
+nameless   the same, and the file is replaced by another version on the way
 relinked   the same file as clean, on a new link with another ETag
 other      a different file of the same size
 busy       "429, come back in 20 seconds" in the middle; busydate says it as a date
@@ -71,12 +74,12 @@ class H(http.server.BaseHTTPRequestHandler):
     def version(self, sc, name, blob):
         """The file this scenario serves right now, and its ETag."""
         if name != "file.bin": return blob, f'"{name}-{len(blob)}"'
-        if sc in ("changed", "grown"):
+        if sc in ("changed", "grown", "nameless"):
             with lock:
                 if stats["sent"] > 8 << 20 and sc not in switched: switched[sc] = True; print("=== NEW VERSION", flush=True)
-            if switched.get(sc): return (SECOND, '"v2"') if sc == "changed" else (LONGER, '"v2"')
+            if switched.get(sc): return (LONGER, '"v2"') if sc == "grown" else (SECOND, '"v2"')
             return BLOB, '"v1"'
-        if sc == "nodes": return BLOB, f'"node{self.client_address[1] % 2}"'
+        if sc in ("nodes", "noisy"): return BLOB, f'"node{stats["requests"] % (2 if sc == "nodes" else 10**9)}"'
         if sc == "relinked": return BLOB, '"fresh"'
         if sc == "other": return SECOND, '"other"'
         return BLOB, f'"{name}-{len(BLOB)}"'
@@ -140,7 +143,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if fault == "silent": self.note("SILENT"); time.sleep(900); return
         data = blob[a:b + 1]
         self.send_response(status); self.send_header("Content-Type", "video/mp2t" if name.endswith(".ts") else "application/octet-stream")
-        if ranges: self.send_header("Accept-Ranges", "bytes"); self.send_header("ETag", etag)
+        if ranges: self.send_header("Accept-Ranges", "bytes")
+        if ranges and sc not in ("plain", "nameless"): self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(data)))
         if status == 206: self.send_header("Content-Range", f"bytes {a}-{b}/{len(blob)}")
         self.end_headers()

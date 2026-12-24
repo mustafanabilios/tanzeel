@@ -29,7 +29,7 @@ ok = state == "completed"; check = "-"
 if ok:
     path = rest.split(" file=", 1)[1].strip(); kind, name = scenario.split("/")
     if not name.endswith("m3u8"):
-        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, (kind if kind in ("changed", "grown") else name.split(".")[0]) + ".sha256")).read()
+        ok = hashlib.sha256(open(path, "rb").read()).hexdigest() == open(os.path.join(media, ({"changed": "changed", "nameless": "changed", "grown": "grown"}.get(kind) or name.split(".")[0]) + ".sha256")).read()
         check = "bytes identical" if ok else "BYTES DIFFER"
     else: check = f"{os.path.getsize(path)} bytes"
 extra = ""
