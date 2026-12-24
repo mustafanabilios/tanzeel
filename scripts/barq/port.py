@@ -34,6 +34,11 @@ RENAMES = {
     "ProgressRing": "BarqProgressRing",
 }
 
+SENDABLE = [
+    ("Core/NetworkKit.swift", "final class OnceFlag {", "final class OnceFlag: @unchecked Sendable {"),
+    ("Engine/ReceiveSession.swift", "final class ReceiveSession {", "final class ReceiveSession: @unchecked Sendable {"),
+]
+
 # Words that must never reach the screen (App Review), in the languages Tanzeel ships.
 FORBIDDEN = re.compile(r"download|airdrop|تنزيل|تحميل|حمّل|télécharg|herunterlad|descarg|baixar|unduh|\bindir", re.I)
 
@@ -148,14 +153,25 @@ def adapt(root):
          '                RoundButton(symbol: "questionmark", label: "Help") { BarqHost.shared.replayTour() }\n'
          '                RoundButton(symbol: "gearshape", label: "Settings") { sheet = .settings }\n', "the right of the home header")
 
-    # 7. Everywhere: names that clash, and text in the language chosen inside Tanzeel.
+    # 7. Compiler warnings under iOS 26. Both classes guard their state with a lock.
+    for name, old, new in SENDABLE:
+        swap(root, name, old, new, "a class to mark as Sendable")
+    swap(root, "UI/Pickers.swift", "        guard let typeID = pickType(provider) else { return nil }\n",
+         "        guard let typeID = pickType(provider) else { return nil }\n        let suggestedName = provider.suggestedName\n",
+         "the name of a picked photo")
+    swap(root, "UI/Pickers.swift", "var name = provider.suggestedName ?? url", "var name = suggestedName ?? url", "the name of a picked photo")
+    swap(root, "UI/Theme.swift", "static let isSmall = UIScreen.main.bounds.height < 700",
+         "static let isSmall = ((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? 800) < 700",
+         "the screen height")
+
+    # 8. Everywhere: names that clash, and text in the language chosen inside Tanzeel.
     for file in sorted(root.rglob("*.swift")):
         text = read(file)
         for old, new in RENAMES.items():
             text = re.sub(rf"\b{old}\b", new, text)
         text = re.sub(r'String\(localized: ("(?:[^"\\]|\\.)*")\)', r"BarqL10n.text(\1)", text)
         if "String(localized:" in text:
-            problems.append(f"{file.name}: a String(localized:) in a new form (port.py, step 7)")
+            problems.append(f"{file.name}: a String(localized:) in a new form (port.py, step 8)")
         file.write_text(text, encoding="utf-8")
 
 
@@ -266,6 +282,8 @@ then build and run the `Barq interop` workflow.
 - The Wi-Fi monitor can be stopped, so nothing runs while Barq is closed.
 - The home header has two more buttons: close, and the tour again.
 - `String(localized:)` became `BarqL10n.text`, which follows the language chosen inside Tanzeel.
+- Four compiler warnings fixed (`@unchecked Sendable` on two lock-guarded classes, the picked photo's
+  name, the screen height). Nothing changes in what they do.
 - `Resources/index.html`: the link to Barq for Android is removed; Indonesian added.
 - Barq's strings are written to `Tanzeel/<language>.lproj/Localizable.strings` (Indonesian comes from
   `scripts/barq/id.strings`).
@@ -280,11 +298,13 @@ def protocol(root):
     """The parts other phones depend on must be exactly Barq's."""
     for name in ("Core/WireProtocol.swift", "Core/NetworkKit.swift", "Engine/SendSession.swift", "Engine/ReceiveSession.swift", "Web/HTTP.swift"):
         ours, theirs = read(root / name), read(BARQ / "Barq" / name)
+        for _, old, new in SENDABLE:
+            ours = ours.replace(new, old)
         for old, new in RENAMES.items():
             ours = re.sub(rf"\b{new}\b", old, ours)
         ours = re.sub(r"BarqL10n\.text\((\"(?:[^\"\\]|\\.)*\")\)", r"String(localized: \1)", ours)
         if ours != theirs:
-            problems.append(f"{name}: differs from Barq beyond renames")
+            problems.append(f"{name}: differs from Barq beyond names and Sendable")
 
 
 def main():

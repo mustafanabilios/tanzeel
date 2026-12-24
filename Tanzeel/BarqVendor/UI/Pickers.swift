@@ -97,13 +97,14 @@ enum PickLoader {
 
     private static func loadOne(_ provider: NSItemProvider, into folder: URL) async -> OutgoingFile? {
         guard let typeID = pickType(provider) else { return nil }
+        let suggestedName = provider.suggestedName
         return await withCheckedContinuation { (cont: CheckedContinuation<OutgoingFile?, Never>) in
             provider.loadFileRepresentation(forTypeIdentifier: typeID) { url, _ in
                 guard let url else {
                     cont.resume(returning: nil)
                     return
                 }
-                var name = provider.suggestedName ?? url.deletingPathExtension().lastPathComponent
+                var name = suggestedName ?? url.deletingPathExtension().lastPathComponent
                 let fileExt = url.pathExtension.isEmpty
                     ? (UTType(typeID)?.preferredFilenameExtension ?? "")
                     : url.pathExtension

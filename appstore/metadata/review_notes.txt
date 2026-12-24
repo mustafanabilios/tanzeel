@@ -1,36 +1,41 @@
-Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. Files live in the app's folder in the Files app. No login or account.
+Tanzeel is a file organizer and in-app browser for iPhone. Users paste or share a link, or browse in the built-in browser and save a file they have the right to keep. No login or account.
 
-WHAT'S NEW IN 1.5.0
-- Watch while it arrives: a play button on a video that is still transferring opens Apple's AVPlayer. It reads the parts already saved, through a server inside the app bound to 127.0.0.1 only and running only while the player is open. Formats: MP4/MOV and HLS. The host blocklist below applies as before: blocked media can't be transferred, so it can't be played here either.
-- Turbo (Pro, Settings): up to 16 extra connections while the app is open; the background URLSession stays in charge otherwise.
-- Reliability: silent connections are replaced, expired stream segment links are read again from the same playlist.
-- A "What's New" sheet, once after an update.
+NEW IN 2.0: BARQ (Pro)
+Barq moves files straight between two phones: iPhone to iPhone, or iPhone and Android. No account, no server.
+- Local Network: finds nearby phones (_barq._tcp) and sends files to them.
+- Camera: only reads the code on the other phone's screen. Websites in the browser never get it.
+- Hotspot Configuration: joins the temporary Wi-Fi an Android phone makes. iOS asks the user first.
+- Add to Photos: only if the user turns that on. Received files go to My Files > Received.
+- Android is named because sending to it is a working feature (2.3.10). The app has no link to Android software.
+- Nothing of Barq runs while its screen is closed.
+Test with one iPhone and a computer on the same Wi-Fi: buy Pro (sandbox) > My Files > "Move files with Barq" > type a name > Send > Files > "It's an Android phone" > "No app? Use the browser". Type the address shown in the computer's browser, then tap Yes on the iPhone.
+Test with two iPhones: open Barq on both. On A tap Receive; on B tap Send, pick files, tap A's name; on A tap "Yes, get it".
 
 TANZEEL PRO (in-app purchases, since 1.2)
 Free: background transfers, resume, Live Activity, the browser, Safari extension, share action, ZIP extraction, up to 4 connections per file, 2 files at once.
-Pro: up to 16 connections per file, Turbo, more files at once, reordering and Transfer first, scheduled / Wi-Fi-only transfers, a Face ID private folder, automatic sorting, continuing an expired link. Saving streamed media is NOT a paid feature.
-Products (StoreKit 2): Pro Yearly (7-day free trial), Pro Monthly, Pro Lifetime, Pro Lifetime B. Each new install is randomly placed in group A (yearly / monthly / lifetime) or group B (one lifetime purchase, shown after the welcome tour). Both screens show the price, renewal terms, Restore Purchases, Terms of Use (Apple standard EULA) and the privacy policy. In group B any sandbox purchase unlocks the app.
+Pro: Barq, up to 16 connections per file, Turbo, more files at once, reordering and Transfer first, scheduled / Wi-Fi-only transfers, a Face ID private folder, automatic sorting, continuing an expired link. Saving streamed media is NOT a paid feature.
+Products (StoreKit 2): Pro Yearly (7-day free trial), Pro Monthly, Pro Lifetime, Pro Lifetime B. New installs are randomly in group A (yearly / monthly / lifetime) or B (one lifetime purchase, shown after the welcome tour). Both screens show price, renewal terms, Restore Purchases, Terms of Use (Apple EULA) and privacy policy. In group B any sandbox purchase unlocks the app.
 
 FEATURES
-1. Faster transfers: with byte-range support, a large file is fetched in parts over several connections in the background URLSession, then joined and verified.
+1. Faster transfers: a large file is fetched in parts over several connections in the background URLSession, then joined and verified.
 2. Continue an expired link: paste a fresh link (or reopen the page) to the same file; matched by size.
 3. Safari Web Extension and a share-sheet action ("Save with Tanzeel").
-4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A after the user picks a quality. DRM-protected and live streams are refused.
+4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A. DRM-protected and live streams are refused.
+5. Watch while it arrives: AVPlayer reads the parts already saved through a server inside the app, bound to 127.0.0.1 and only while the player is open.
 
 GUIDELINE 2.3.7
-The name and subtitle describe real features: file management, ZIP extraction, saving links and resuming large files. The Home Screen name stays "Tanzeel".
+The name and subtitle describe real features: file management, ZIP extraction, saving links, resuming large files.
 
 GUIDELINE 5.2.3
-Content comes only from a URL or page the user opens, pastes or shares. The app does not include, promote or special-case any video or streaming platform and does not bypass DRM. A built-in host blocklist applies to the browser, the Safari extension, the share action and pasted links: media from YouTube, Vimeo, Netflix, Spotify, Disney+, Prime Video, Hulu, TikTok, Instagram, Facebook, SoundCloud and Apple Music is never caught or saved (those sites still browse normally). Users are asked to save only content they own or are authorized to keep.
+Content comes only from a URL or page the user opens, pastes or shares. The app doesn't promote or special-case any streaming platform or bypass DRM. A built-in host blocklist applies to the browser, the Safari extension, the share action and pasted links: media from YouTube, Vimeo, Netflix, Spotify, Disney+, Prime Video, Hulu, TikTok, Instagram, Facebook, SoundCloud and Apple Music is never caught or saved (those sites still browse normally). Users are asked to save only content they may keep.
 
 HOW TO TEST
 1. Open the app (welcome tour: Skip or Continue).
-2. Tap + and paste this public test file: https://proof.ovh.net/files/100Mb.dat — the row shows parts fetched in parallel.
-3. Lock the device: the transfer continues in the background with a Live Activity and a notification at the end.
-4. ZIP: paste https://github.com/mustafanabilios/tanzeel/archive/refs/heads/main.zip, then long-press the finished file › Unzip (no purchase needed); the new folder opens in My Files.
-5. Watch while it arrives: paste any direct .mp4 link (over 16 MB), then tap the teal play button on its row.
+2. Tap + and paste this public test file: https://proof.ovh.net/files/100Mb.dat.
+3. Lock the device: the transfer continues, with a Live Activity.
+4. ZIP (free): paste https://github.com/mustafanabilios/tanzeel/archive/refs/heads/main.zip, then long-press the finished file > Unzip.
 
 TECHNICAL
-- Background mode "processing" is only for the iOS 26 BGContinuedProcessingTask during a user-started transfer. No audio/location/VoIP modes.
+- Background mode "processing" is only for BGContinuedProcessingTask during a user-started transfer (links or Barq). No audio/location/VoIP modes.
 - NSAllowsArbitraryLoads is enabled because users fetch files from arbitrary links they choose.
 - No data is collected (App Privacy: Data Not Collected).

@@ -7,7 +7,7 @@ struct NWEndpointBox {
 }
 
 /// Runs a block at most once, from any thread.
-final class OnceFlag {
+final class OnceFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var fired = false
 

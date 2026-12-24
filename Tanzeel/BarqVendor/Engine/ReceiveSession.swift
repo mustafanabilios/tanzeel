@@ -3,7 +3,7 @@ import Network
 
 /// Receives one batch of files. Files are saved as they finish, and a dropped link is not the
 /// end: the sender reconnects and only sends what is missing.
-final class ReceiveSession {
+final class ReceiveSession: @unchecked Sendable {
     enum Event {
         case reconnecting(Bool)
         case finished(photos: Int, files: Int)

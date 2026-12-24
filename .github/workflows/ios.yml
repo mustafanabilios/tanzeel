@@ -20,6 +20,9 @@ on:
       capture_set:
         description: "Regex of capture names to record (empty = all)"
         default: ""
+      upload:
+        description: "false = signed archive and export only, nothing goes to TestFlight"
+        default: "true"
       runner:
         description: "macOS runner image (macos-15 = Apple silicon, macos-15-intel when arm64 runners are busy)"
         default: "macos-15"
@@ -338,6 +341,7 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/export.plist" | tee "$RUNNER_TEMP/export.log" | tail -30
           ls "$RUNNER_TEMP/export"
       - name: Upload to TestFlight (no review submission)
+        if: ${{ inputs.upload != 'false' }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

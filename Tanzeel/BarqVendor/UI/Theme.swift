@@ -13,7 +13,7 @@ enum Theme {
     static let inverse = Color(uiColor: .systemBackground)
 
     /// iPhone SE and mini sizes: everything gets a bit smaller so each screen fits without scrolling.
-    @MainActor static let isSmall = UIScreen.main.bounds.height < 700
+    @MainActor static let isSmall = ((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? 800) < 700
     @MainActor static func size(_ normal: CGFloat) -> CGFloat { isSmall ? (normal * 0.76).rounded() : normal }
 }
 

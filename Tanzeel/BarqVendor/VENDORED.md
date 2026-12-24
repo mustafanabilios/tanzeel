@@ -23,6 +23,8 @@ then build and run the `Barq interop` workflow.
 - The Wi-Fi monitor can be stopped, so nothing runs while Barq is closed.
 - The home header has two more buttons: close, and the tour again.
 - `String(localized:)` became `BarqL10n.text`, which follows the language chosen inside Tanzeel.
+- Four compiler warnings fixed (`@unchecked Sendable` on two lock-guarded classes, the picked photo's
+  name, the screen height). Nothing changes in what they do.
 - `Resources/index.html`: the link to Barq for Android is removed; Indonesian added.
 - Barq's strings are written to `Tanzeel/<language>.lproj/Localizable.strings` (Indonesian comes from
   `scripts/barq/id.strings`).
