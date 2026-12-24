@@ -126,6 +126,8 @@ final class DownloadManager {
     @ObservationIgnored private var tickCount = 0
     /// Comparing the finished pieces with what the server has now; nothing new starts meanwhile.
     @ObservationIgnored private var verifying: Set<UUID> = []
+    /// Pieces that arrived with an unknown ETag: kept aside until the comparison is done.
+    @ObservationIgnored private var parked: [UUID: [(piece: Int, task: Int, arrival: PieceArrival)]] = [:]
     /// Comparisons that found the same file although the server's answer suggested otherwise.
     @ObservationIgnored private var checksPassed: [UUID: Int] = [:]
     /// Files without ETags whose pieces were compared before joining.
@@ -918,11 +920,12 @@ final class DownloadManager {
         ensureTicker()
     }
 
-    func handlePieceArrival(id: UUID, index pieceIndex: Int, taskIdentifier: Int, arrival: PieceArrival) {
+    /// `wasParked`: judged again after the comparison it waited for.
+    func handlePieceArrival(id: UUID, index pieceIndex: Int, taskIdentifier: Int, arrival: PieceArrival, wasParked: Bool = false) {
         let incoming = arrival.incoming
         let fm = FileManager.default
         let tracked = Self.isFast(taskIdentifier) ? fastTasks[id]?[pieceIndex] : pieceTasks[id]?[pieceIndex]
-        if restarted.contains(id), tracked?.laneKey != taskIdentifier {
+        if restarted.contains(id), !wasParked, tracked?.laneKey != taskIdentifier {
             try? fm.removeItem(at: incoming) // an answer to a request from before starting over
             return
         }
@@ -942,10 +945,13 @@ final class DownloadManager {
                 return
             }
             let verdict = items[index].judge(arrival, for: piece)
+            if verdict == .otherVersion {
+                park(id, piece: pieceIndex, task: taskIdentifier, arrival: arrival)
+                return
+            }
             guard verdict == .good, arrival.contentRange?.start == piece.start else {
                 try? fm.removeItem(at: incoming)
                 if arrival.statusCode != 206 { extraRefused(id) }
-                if verdict == .otherVersion { checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag) }
                 return
             }
             manners[id, default: FastLaneManners()].accepted()
@@ -1026,9 +1032,7 @@ final class DownloadManager {
                 fail(id, message: tr("تعذّر حفظ جزء من الملف — تحقق من المساحة المتاحة", "Couldn't save part of the file — check available storage"))
             }
         } else if verdict == .otherVersion {
-            try? fm.removeItem(at: incoming)
-            pieceProgress[id]?[pieceIndex] = nil
-            checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag)
+            park(id, piece: pieceIndex, task: taskIdentifier, arrival: arrival)
         } else {
             // Wrong bytes: throw them away and fetch this piece again, cleanly.
             try? fm.removeItem(at: incoming)
@@ -1047,6 +1051,33 @@ final class DownloadManager {
             }
         }
         didChange(forceActivity: false)
+    }
+
+    /// Bytes that may be from another version aren't used, nor thrown away, until we know.
+    private func park(_ id: UUID, piece pieceIndex: Int, task: Int, arrival: PieceArrival) {
+        guard let index = index(of: id), items[index].state.isActive, !merging.contains(id),
+              arrival.contentRange?.total == items[index].totalBytes else {
+            // Another size: there is nothing to wait for.
+            try? FileManager.default.removeItem(at: arrival.incoming)
+            pieceProgress[id]?[pieceIndex] = nil
+            checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag)
+            return
+        }
+        parked[id, default: []].append((pieceIndex, task, arrival))
+        checkVersion(id, piece: pieceIndex, status: arrival.statusCode, tag: arrival.tag)
+        // No comparison can run now (the server asked for a break): the piece is asked for again.
+        if !verifying.contains(id) { settleParked(id, use: false) }
+    }
+
+    private func settleParked(_ id: UUID, use: Bool) {
+        for (pieceIndex, task, arrival) in parked.removeValue(forKey: id) ?? [] {
+            if use {
+                handlePieceArrival(id: id, index: pieceIndex, taskIdentifier: task, arrival: arrival, wasParked: true)
+            } else {
+                try? FileManager.default.removeItem(at: arrival.incoming)
+                pieceProgress[id]?[pieceIndex] = nil
+            }
+        }
     }
 
     /// What a good piece tells about the version it came from.
@@ -2065,8 +2096,12 @@ final class DownloadManager {
         }
         guard ServerWait.until(items[index].url) == nil else { startPieces(id); return }
         compare(id) { [weak self] answer in
-            guard let self, let index = self.index(of: id), self.items[index].state.isActive,
-                  self.items[index].pieces != nil else { return }
+            guard let self else { return }
+            guard let index = self.index(of: id), self.items[index].state.isActive, self.items[index].pieces != nil else {
+                self.settleParked(id, use: false)
+                return
+            }
+            if case .same = answer {} else { self.settleParked(id, use: false) }
             switch answer {
             case .same(let tags):
                 // Mirrors that name the same file differently: trust the names we compared.
@@ -2074,11 +2109,13 @@ final class DownloadManager {
                 self.checksPassed[id] = passed
                 let known = Set(self.items[index].trustedTags ?? []).union(tags)
                 self.items[index].trustedTags = Array(known)
-                if let tag, passed > 1, !self.items[index].knownTags.contains(tag) || known.count > 6 {
+                let stillUnknown = tag.map { !self.items[index].knownTags.contains($0) } ?? false
+                if known.count > 4 || (passed > 1 && stillUnknown) {
                     self.items[index].tagsUnreliable = true
                     self.items[index].unproven = true
                 }
                 self.stopIfRange(id)
+                self.settleParked(id, use: true)
                 if status == 416 || passed > 3 { self.stepAside(id, pieceIndex: pieceIndex, status: status) } else { self.startPieces(id) }
             case .different:
                 self.restartForNewVersion(id)
@@ -2127,6 +2164,7 @@ final class DownloadManager {
         items[index].tagsUnreliable = nil
         items[index].unproven = nil
         checksPassed[items[index].id] = nil
+        settleParked(items[index].id, use: false)
         proven.remove(items[index].id)
     }
 
