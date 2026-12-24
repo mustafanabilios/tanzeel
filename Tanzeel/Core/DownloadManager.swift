@@ -1614,7 +1614,8 @@ final class DownloadManager {
         var running = pieceTasks[id] ?? [:]
         let useResumeData = !unreliableResume.contains(id)
         // (Not while they're being joined: the note next to the file counts on this plan.)
-        if !FileManager.default.fileExists(atPath: DownloadPaths.joinNoteURL(for: id).path), let refined = PiecePlanner.refine(items[index].pieces ?? [], total: items[index].totalBytes, keep: { piece in
+        if !FileManager.default.fileExists(atPath: DownloadPaths.joinNoteURL(for: id).path),
+           let refined = PiecePlanner.refine(items[index].pieces ?? [], total: items[index].totalBytes, keep: { piece in
             running[piece.index] != nil
                 || FileManager.default.fileExists(atPath: DownloadPaths.pieceResumeURL(for: id, index: piece.index).path)
         }) {
@@ -1834,7 +1835,7 @@ final class DownloadManager {
 
     /// Once a second with Turbo: is each extra connection still worth it?
     private func steerTurbo() {
-        guard AppSettings.turboEnabled, TransferHealth.inFront else { return }
+        guard AppSettings.turboEnabled, !NetworkWatch.shared.isConstrained, TransferHealth.inFront else { return }
         var seen: [UUID: Int64] = [:], hosts: Set<String> = []
         for item in items where item.state.isActive && !item.isQueued {
             let bytes = item.isStream ? StreamEngine.shared.usefulBytes(item.id) : item.bytesWritten
@@ -1936,6 +1937,7 @@ final class DownloadManager {
     private func cancelPieceTasks(_ id: UUID, keepResumeData: Bool, then: (@MainActor () -> Void)? = nil) {
         stopFastPieces(id)
         piecePulse[id] = nil
+        movedBack[id] = nil
         guard let running = pieceTasks[id], !running.isEmpty else {
             pieceTasks[id] = nil
             then?()
@@ -2051,6 +2053,11 @@ final class DownloadManager {
     /// compare the oldest, newest and some other pieces with what it has now.
     private func compareBeforeJoining(_ id: UUID) {
         guard let index = index(of: id) else { return }
+        guard ServerWait.until(items[index].url) == nil else {
+            proven.insert(id) // it wouldn't answer anyway
+            mergeIfComplete(id)
+            return
+        }
         items[index].note = tr("بنتأكد من الملف…", "Checking the file…")
         compare(id) { [weak self] answer in
             guard let self, let index = self.index(of: id), self.items[index].state.isActive else { return }
@@ -2084,8 +2091,8 @@ final class DownloadManager {
         }
     }
 
-    /// An answer that may come from another version of the file. Its bytes were dropped; the
-    /// finished pieces are compared with the server before anything else is asked for.
+    /// An answer that may come from another version of the file. Its bytes wait aside while the
+    /// finished pieces are compared with the server; nothing else is asked for meanwhile.
     private func checkVersion(_ id: UUID, piece pieceIndex: Int, status: Int, tag: String?) {
         guard let index = index(of: id), items[index].state.isActive, !verifying.contains(id), !merging.contains(id) else { return }
         DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): maybe another version (HTTP \(status), tag=\(tag != nil)) on piece \(pieceIndex)")
