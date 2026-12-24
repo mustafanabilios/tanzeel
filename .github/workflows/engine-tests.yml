@@ -1,0 +1,17 @@
+name: Engine tests
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/engine-tests/**", "Tanzeel/Core/PartJoiner.swift", "Tanzeel/Core/ServerWait.swift", "Tanzeel/Core/TurboGovernor.swift", ".github/workflows/engine-tests.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          which swiftc || { ls /usr/share/swift/usr/bin | head; export PATH=/usr/share/swift/usr/bin:$PATH; }
+          swiftc --version
+          swiftc -O tools/engine-tests/main.swift Tanzeel/Core/PartJoiner.swift Tanzeel/Core/ServerWait.swift Tanzeel/Core/TurboGovernor.swift -o engine-tests
+          sudo mkdir /tiny && sudo mount -t tmpfs -o size=6M,mode=777 tmpfs /tiny
+          SMALL_DISK=/tiny ./engine-tests
