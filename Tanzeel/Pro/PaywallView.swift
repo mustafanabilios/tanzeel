@@ -38,7 +38,7 @@ struct PaywallView: View {
                 VStack(spacing: 20) {
                     Group {
                         if reason == .barq {
-                            BarqPhones(right: "smartphone", size: 112)
+                            BarqPhones(right: "smartphone", size: 86)
                         } else {
                             SpeedDuelHero(accent: gold, lang: lang, active: appeared, compact: true)
                         }

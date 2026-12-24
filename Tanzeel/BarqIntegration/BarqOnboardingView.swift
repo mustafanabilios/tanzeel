@@ -132,7 +132,7 @@ struct BarqOnboardingView: View {
         slide(title: tr("آيفون ↔ آيفون بلمستين", "iPhone ↔ iPhone in two taps"),
               text: tr("يعمل مع تطبيق برق على الآيفون وعلى الأندرويد، ومع أي آيفون عليه Tanzeel.",
                        "Works with the Barq app on iPhone and on Android, and with any iPhone that has Tanzeel.")) {
-            BarqPhones(size: 104, beat: page)
+            BarqPhones(size: 86, beat: page)
         } rows: {
             step(1, tr("افتحوا برق على الجهازين", "Open Barq on both phones"))
             step(2, tr("اختار ملفاتك", "Pick your files"))
@@ -143,7 +143,7 @@ struct BarqOnboardingView: View {
     private var android: some View {
         slide(title: tr("آيفون ↔ أندرويد مباشرة", "iPhone ↔ Android, directly"),
               text: tr("الجهاز الثاني بيستخدم تطبيق برق للأندرويد.", "The other phone uses the Barq app for Android.")) {
-            BarqPhones(right: "smartphone", size: 104, beat: page)
+            BarqPhones(right: "smartphone", size: 86, beat: page)
         } rows: {
             row("qrcode.viewfinder", tr("امسح الرمز الظاهر على شاشة الأندرويد", "Scan the code on the Android's screen"))
             row("wifi", tr("بيتصلوا عبر واي فاي مباشر وبينقلوا بأقصى سرعة", "They connect over direct Wi‑Fi and move files at full speed"))
