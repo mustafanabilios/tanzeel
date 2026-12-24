@@ -173,6 +173,12 @@ struct AppShell: View {
         .task { await ReliabilityProbe.runIfAsked() }
         .task { await BarqProbe.runIfAsked() }
         #endif
+        // Sheets and covers take their direction from the window, not from the view that opens them.
+        .onChange(of: lang, initial: true) { _, lang in
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.traitOverrides.layoutDirection = L10n.direction(for: lang) == .rightToLeft ? .rightToLeft : .leftToRight
+            }
+        }
         .onChange(of: languageChoice) { _, _ in
             DownloadManager.shared.appDidBecomeActive() // re-render the Live Activity in the new language
         }

@@ -5,6 +5,7 @@ on:
       runner: { description: "macOS runner image", default: "macos-15-intel" }
       scenarios: { description: "JSON list", default: '["tanzeel-to-tanzeel","barq-to-tanzeel","tanzeel-to-barq","myfiles","android","web","gate"]' }
       shots: { description: "JSON list of language groups to picture", default: '["ar en","es pt fr","de tr id"]' }
+      shots_only: { description: "Only pictures whose name matches", default: "" }
       barq_ref: { description: "Barq branch, tag or commit to test against", default: "main" }
   push:
     # Registers the workflow for this branch; the runs that matter are started by hand.
@@ -79,7 +80,7 @@ jobs:
         run: |
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           mkdir apps && tar xzf apps.tgz -C apps
-          tools/barq/shots.sh "$PWD/apps/Tanzeel.app" shots "${{ matrix.languages }}" 2
+          tools/barq/shots.sh "$PWD/apps/Tanzeel.app" shots "${{ matrix.languages }}" "${{ contains(inputs.runner, 'intel') && '3' || '1.3' }}" "${{ inputs.shots_only }}"
       - id: name
         run: echo "id=$(echo '${{ matrix.languages }}' | tr ' ' '-')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

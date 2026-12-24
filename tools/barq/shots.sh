@@ -1,9 +1,9 @@
 #!/bin/bash
 # Pictures of every place Barq shows up in Tanzeel, in every language.
 # The simulator itself stays in Arabic, so a screen that follows the phone instead of Tanzeel's own setting shows.
-# usage: shots.sh <Tanzeel.app> <out folder> "<languages>" [scale of the waits]
+# usage: shots.sh <Tanzeel.app> <out folder> "<languages>" [scale of the waits] [only names matching this]
 set -u
-APP="$1"; OUT="$2"; LANGS="$3"; SLOW="${4:-1}"; ID=com.mustafanabil.tanzeel
+APP="$1"; OUT="$2"; LANGS="$3"; SLOW="${4:-1}"; ONLY="${5:-}"; ID=com.mustafanabil.tanzeel
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:[int(p) for p in x['version'].split('.')])[-1]['identifier'])")
 DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPhone 17')];print(d[0])")
 D=$(xcrun simctl create shots "$DTYPE" "$RUNTIME"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b >/dev/null
@@ -12,6 +12,7 @@ xcrun simctl install "$D" "$APP"; mkdir -p "$OUT"
 xcrun simctl launch "$D" "$ID" -TanzeelDemo YES >/dev/null; sleep 25
 shot() { # language, name, wait, arguments…
   local lang="$1" name="$2" wait="$3"; shift 3
+  if [ -n "$ONLY" ] && ! echo "$name" | grep -Eq "$ONLY"; then return; fi
   # The phone is in Arabic, except for the Arabic pictures: there it is in English.
   local phone=ar; [ "$lang" = ar ] && phone=en
   xcrun simctl terminate "$D" "$ID" >/dev/null 2>&1; sleep 0.7

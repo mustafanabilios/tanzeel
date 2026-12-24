@@ -64,7 +64,7 @@ struct BarqHeroCard: View {
                     Text(BarqStyle.subtitle)
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.86))
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -101,16 +101,21 @@ struct BarqSettingsRow: View {
                     .background(BarqStyle.gradient, in: .rect(cornerRadius: 10))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
+                    if BarqHost.isNew || !pro.isPro {
+                        HStack(spacing: 6) {
+                            if BarqHost.isNew { NewBadge() }
+                            if !pro.isPro { ProBadge() }
+                        }
+                    }
                     Text(BarqStyle.title)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(tr("أسرع طريقة بين الآيفون والأندرويد", "The fastest way between iPhone and Android"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                if BarqHost.isNew { NewBadge() }
-                if !pro.isPro { ProBadge() }
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(.vertical, 4)
