@@ -159,6 +159,15 @@ def adapt(root):
         file.write_text(text, encoding="utf-8")
 
 
+def rename_files(root):
+    """Two files with one name can't be built into the same app, so Barq's gets a prefix."""
+    taken = {f.name for folder in ("Tanzeel", "Localization", "Shared", "SharedGroup") for f in (REPO / folder).rglob("*.swift")
+             if DEST not in f.parents}
+    for file in sorted(root.rglob("*.swift")):
+        if file.name in taken:
+            file.rename(file.with_name("Barq" + file.name))
+
+
 def web_page(root):
     """The page for the other phone's browser: no link to Android software, plus Indonesian."""
     name = "Resources/index.html"
@@ -248,7 +257,8 @@ then build and run the `Barq interop` workflow.
 
 - `App/BarqApp.swift`: `@main BarqApp` and `AppDelegate` removed; the root screen takes its `Flow` from
   Tanzeel; files opened from other apps go to Tanzeel; help and privacy links are Tanzeel's.
-- Renamed because Tanzeel has the same names: {renames}.
+- Renamed because Tanzeel has the same names: {renames}. A file whose name Tanzeel also uses gets the
+  prefix `Barq` (`BarqAppSettings.swift`).
 - Settings keys start with `barq.`; the history file is `barq-history.json`.
 - Received photos and videos go to files (My Files › Received) unless the person turns on saving to Photos.
 - "See the files" and "Open received files" open My Files at the Received folder.
@@ -287,6 +297,7 @@ def main():
         tables = strings()
         check(root, tables)
         protocol(root)
+        rename_files(root)
         if problems:
             print("\nBarq changed in a way this script doesn't know yet. Nothing in Tanzeel was changed.\n")
             for problem in problems:

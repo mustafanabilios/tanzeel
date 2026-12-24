@@ -4,6 +4,7 @@ on:
     inputs:
       runner: { description: "macOS runner image", default: "macos-15-intel" }
       scenarios: { description: "JSON list", default: '["tanzeel-to-tanzeel","barq-to-tanzeel","tanzeel-to-barq","myfiles","android","web","gate"]' }
+      shots: { description: "JSON list of language groups to picture", default: '["ar en","es pt fr","de tr id"]' }
       barq_ref: { description: "Barq branch, tag or commit to test against", default: "main" }
   push:
     # Registers the workflow for this branch; the runs that matter are started by hand.
@@ -63,3 +64,24 @@ jobs:
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           mkdir apps && tar xzf apps.tgz -C apps
           tools/barq/interop.sh "${{ matrix.scenario }}" "$PWD/apps/Tanzeel.app" "$PWD/apps/Barq.app" "$PWD/barq"
+  shots:
+    needs: [build]
+    strategy:
+      fail-fast: false
+      matrix: { languages: "${{ fromJSON(inputs.shots || '[]') }}" }
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apps }
+      - name: Pictures
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          mkdir apps && tar xzf apps.tgz -C apps
+          tools/barq/shots.sh "$PWD/apps/Tanzeel.app" shots "${{ matrix.languages }}" 2
+      - id: name
+        run: echo "id=$(echo '${{ matrix.languages }}' | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ steps.name.outputs.id }}", path: shots }

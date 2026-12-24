@@ -14,7 +14,8 @@ then build and run the `Barq interop` workflow.
 
 - `App/BarqApp.swift`: `@main BarqApp` and `AppDelegate` removed; the root screen takes its `Flow` from
   Tanzeel; files opened from other apps go to Tanzeel; help and privacy links are Tanzeel's.
-- Renamed because Tanzeel has the same names: `RootView` → `BarqRootView`, `SettingsView` → `BarqSettingsView`, `AppSettings` → `BarqSettings`, `SpeedMeter` → `BarqSpeedMeter`, `ProgressRing` → `BarqProgressRing`.
+- Renamed because Tanzeel has the same names: `RootView` → `BarqRootView`, `SettingsView` → `BarqSettingsView`, `AppSettings` → `BarqSettings`, `SpeedMeter` → `BarqSpeedMeter`, `ProgressRing` → `BarqProgressRing`. A file whose name Tanzeel also uses gets the
+  prefix `Barq` (`BarqAppSettings.swift`).
 - Settings keys start with `barq.`; the history file is `barq-history.json`.
 - Received photos and videos go to files (My Files › Received) unless the person turns on saving to Photos.
 - "See the files" and "Open received files" open My Files at the Received folder.
