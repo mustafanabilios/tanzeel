@@ -46,3 +46,5 @@ for L in $LANGS; do
   fi
 done
 ls "$OUT" | wc -l
+# What is written on every screen, for the log.
+swiftc -O -o /tmp/readscreens "$(dirname "$0")/readscreens.swift" && /tmp/readscreens "$OUT"
