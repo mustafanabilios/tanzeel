@@ -11,6 +11,10 @@ set -uo pipefail
 SCENARIO="$1"; TANZEEL="$2"; BARQ="$3"; SRC="$4"
 TID=com.mustafanabil.tanzeel; BID=com.mustafanabil.barq
 W="$(mktemp -d)"; FAILS=0
+T0=$(date +%s)
+say() { echo "[$(( $(date +%s) - T0 )) s] $*"; }
+# simctl sometimes never returns on a busy machine.
+sim() { perl -e 'alarm shift; exec @ARGV' 120 xcrun simctl "$@"; }
 ok() { echo "OK $*"; }
 bad() { echo "FAILED $*"; FAILS=$((FAILS + 1)); }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
@@ -18,7 +22,7 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:[int(p) for p in x['version'].split('.')])[-1]['identifier'])")
 DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Pro' in x['name'] and 'iPhone' in x['name']];print(sorted(d,key=lambda x:x['name'])[-1]['identifier'])")
 phone() { # name → boots a fresh simulator, prints its id
-  local id; id=$(xcrun simctl create "$1" "$DTYPE" "$RUNTIME"); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
+  local id; id=$(xcrun simctl create "$1" "$DTYPE" "$RUNTIME"); xcrun simctl boot "$id"; perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$id" -b >/dev/null
   # A fresh simulator keeps itself busy for a while; wait until it calms down.
   for _ in $(seq 9); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 40 ] && break; sleep 10; done
   echo "$id"
@@ -29,8 +33,8 @@ ports() { lsof -nP -a -p "$(pid "$1" "$2")" -iTCP -sTCP:LISTEN 2>/dev/null | awk
 TARGS=(-onboarding.completed YES -pro.legacyUser YES -barqHasPro YES -AppleLanguages "(en)")
 run() { # device, bundle id, arguments…
   local d="$1" id="$2"; shift 2
-  xcrun simctl terminate "$d" "$id" >/dev/null 2>&1
-  if [ "$id" = "$TID" ]; then xcrun simctl launch "$d" "$id" "${TARGS[@]}" "$@" >/dev/null; else xcrun simctl launch "$d" "$id" "$@" >/dev/null; fi
+  sim terminate "$d" "$id" >/dev/null 2>&1
+  if [ "$id" = "$TID" ]; then sim launch "$d" "$id" "${TARGS[@]}" "$@" >/dev/null; else sim launch "$d" "$id" "$@" >/dev/null; fi
 }
 waitfor() { # file, text, seconds
   for _ in $(seq "$3"); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 1; done; return 1
@@ -62,30 +66,36 @@ finish_probe() { # name
 }
 
 two_phones() { # sender app, sender id, receiver app, receiver id
-  local R S RD SD FIRST="" ROUNDS=4
+  local R S RD SD FIRST="" ROUNDS="${ROUNDS:-4}"
   R=$(phone receiver); S=$(phone sender)
-  xcrun simctl install "$R" "$3"; xcrun simctl install "$S" "$1"
+  sim install "$R" "$3"; sim install "$S" "$1"
   clang -o "$W/reclaim" "$SRC/interop/c/reclaim.c" 2>/dev/null
+  # If the machine is too slow, say how far it got instead of vanishing.
+  ( sleep 2400; echo "TOO SLOW, so far:"; cat "$(home "$S" "$2")/Documents/auto.log" "$(home "$R" "$4")/Documents/auto.log"; kill $$ ) & local DOG=$!
+  say "phones are up"
   begin "$R" "$4" receive || return
+  say "receiver ready"
   # The Mac sees what the simulator announces to phones nearby.
   dns-sd -B _barq._tcp local > "$W/bonjour" 2>&1 & local B=$!; sleep 8; kill $B; wait $B 2>/dev/null
   check "it announces itself as _barq._tcp" "grep -q 'Add.*_barq._tcp.*Barq-' '$W/bonjour'"
   begin "$S" "$2" send || return
+  say "sender ready"
   RD="$(home "$R" "$4")/Documents"; SD="$(home "$S" "$2")/Documents"
   for round in $(seq $ROUNDS); do
     local RP PORT; RP=$(pid "$R" "$4"); PORT=$(ports "$R" "$4" | grep -x 47810 || ports "$R" "$4" | head -1)
-    echo "round $round: the receiver listens on ${PORT:-nothing}"
+    say "round $round: the receiver listens on ${PORT:-nothing}"
     [ "$round" = 1 ] && check "it listens on Barq's fixed port 47810" "[ \"$PORT\" = 47810 ]"
     FIRST="${FIRST:-$PORT}"; echo "$FIRST" > "$SD/go.tmp"; mv "$SD/go.tmp" "$SD/go$round"
     waitfor "$SD/auto.log" "round $round " 120
     if [ "$round" -ne "$ROUNDS" ]; then
       # Leave for another app, as when looking at what arrived, then come back. `reclaim` closes the
       # sockets the way iOS does to an app that was away for a while.
-      xcrun simctl launch "$R" com.apple.Preferences >/dev/null; sleep 1
+      sim launch "$R" com.apple.Preferences >/dev/null; sleep 1
       [ -n "$RP" ] && [ -x "$W/reclaim" ] && sudo -n "$W/reclaim" "$RP"
-      sleep $((round * 4)); xcrun simctl launch "$R" "$4" >/dev/null; sleep 2
+      sleep $((round * 4)); sim launch "$R" "$4" >/dev/null; sleep 2
     fi
   done
+  kill $DOG 2>/dev/null
   sed 's/^/  sender: /' "$SD/auto.log"; sed 's/^/  receiver: /' "$RD/auto.log"
   check "$ROUNDS of $ROUNDS sends arrived" "[ $(grep -c ' OK ' "$SD/auto.log") = $ROUNDS ]"
   python3 - "$RD/Received" $ROUNDS <<'PY' || FAILS=$((FAILS + 1))
@@ -106,13 +116,13 @@ tanzeel-to-tanzeel) two_phones "$TANZEEL" $TID "$TANZEEL" $TID;;
 barq-to-tanzeel) two_phones "$BARQ" $BID "$TANZEEL" $TID;;
 tanzeel-to-barq) two_phones "$TANZEEL" $TID "$BARQ" $BID;;
 gate)
-  P=$(phone tanzeel); xcrun simctl install "$P" "$TANZEEL"
+  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
   TARGS=(-onboarding.completed YES -pro.legacyUser YES -AppleLanguages "(en)")
   probe gate && waitfor "$(probe_log)" END 90 || bad "gate did not finish"
   sed 's/^/  /' "$(probe_log)"; FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)")));;
 myfiles)
   P=$(phone tanzeel); R=$(phone receiver)
-  xcrun simctl install "$P" "$TANZEEL"; xcrun simctl install "$R" "$BARQ"
+  sim install "$P" "$TANZEEL"; sim install "$R" "$BARQ"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D/Trip photos/Day 1"
   dd if=/dev/urandom of="$D/محاضرة 1.mp4" bs=1048576 count=60 2>/dev/null
   for i in 1 2 3; do dd if=/dev/urandom of="$D/Trip photos/Day 1/IMG_$i.jpg" bs=1024 count=$((900 * i)) 2>/dev/null; done
@@ -123,7 +133,7 @@ myfiles)
     PORT=$(ports "$R" $BID | head -1); echo "sending: $item (to port ${PORT:-none})"
     probe send -barqItem "$item" -barqPort "${PORT:-1}" && finish_probe "$item"
     # Barq's test stays on Done until the app is left and opened again.
-    xcrun simctl launch "$R" com.apple.Preferences >/dev/null; sleep 2; xcrun simctl launch "$R" $BID >/dev/null; sleep 3
+    sim launch "$R" com.apple.Preferences >/dev/null; sleep 2; sim launch "$R" $BID >/dev/null; sleep 3
   done
   ls -la "$RD"
   check "the file arrived identical" "cmp '$RD/محاضرة 1.mp4' '$W/before/محاضرة 1.mp4'"
@@ -131,7 +141,7 @@ myfiles)
   check "the folder arrived as a zip with the same photos" "diff -r '$W/unzipped/Trip photos' '$W/before/Trip photos'"
   check "the originals are untouched" "cmp '$D/محاضرة 1.mp4' '$W/before/محاضرة 1.mp4' && diff -r '$D/Trip photos' '$W/before/Trip photos'";;
 android)
-  P=$(phone tanzeel); xcrun simctl install "$P" "$TANZEEL"
+  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D" "$W/classes" "$W/back"
   dd if=/dev/urandom of="$D/to android.mov" bs=1048576 count=80 2>/dev/null
   dd if=/dev/urandom of="$W/back/صورة.jpg" bs=1000 count=3457 2>/dev/null
@@ -147,7 +157,7 @@ android)
   check "the Android got the file identical" "cmp '$W/got/to android.mov' '$D/to android.mov'"
   check "its files are in My Files › Received, photos and videos too" "diff -r '$W/back' '$D/Received'";;
 web)
-  P=$(phone tanzeel); xcrun simctl install "$P" "$TANZEEL"
+  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D"
   dd if=/dev/urandom of="$D/to browser.bin" bs=1048576 count=50 2>/dev/null
   dd if=/dev/urandom of="$W/up.mov" bs=1048576 count=40 2>/dev/null
