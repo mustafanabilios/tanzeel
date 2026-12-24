@@ -162,15 +162,19 @@ enum SameFile {
         var chosen = [place.first!, age.first!, age.last!, place.last!]
         for step in 1...count { chosen.append(age[(age.count - 1) * step / count]) }
         var seen: Set<Int> = []
-        return chosen.filter { seen.insert($0.index).inserted }.prefix(count).compactMap { piece in
+        chosen = chosen.filter { seen.insert($0.index).inserted }
+        // Only a few parts so far: look at several places in each.
+        let places = (0..<count).map { (piece: chosen[$0 % chosen.count], again: $0 >= chosen.count) }
+        return places.compactMap { piece, again in
             let disk = DownloadPaths.bytesOnDisk(for: id, piece: piece)
             guard let handle = try? FileHandle(forReadingFrom: disk.url) else { return nil }
             defer { try? handle.close() }
             let size = min(Int64(length), piece.length)
+            guard !again || piece.length > size else { return nil }
             var best: (start: Int64, bytes: Data)?
             for attempt in 0..<4 {
                 // The very beginning of the file differs most often between versions.
-                let inside = piece.start == 0 && attempt == 0 ? 0 : Int64.random(in: 0...(piece.length - size))
+                let inside = piece.start == 0 && attempt == 0 && !again ? 0 : Int64.random(in: 0...(piece.length - size))
                 try? handle.seek(toOffset: UInt64(disk.offset + inside))
                 guard let bytes = try? handle.read(upToCount: Int(size)), bytes.count == Int(size) else { continue }
                 best = (piece.start + inside, bytes)
