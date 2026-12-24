@@ -18,7 +18,10 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:[int(p) for p in x['version'].split('.')])[-1]['identifier'])")
 DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Pro' in x['name'] and 'iPhone' in x['name']];print(sorted(d,key=lambda x:x['name'])[-1]['identifier'])")
 phone() { # name → boots a fresh simulator, prints its id
-  local id; id=$(xcrun simctl create "$1" "$DTYPE" "$RUNTIME"); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null; echo "$id"
+  local id; id=$(xcrun simctl create "$1" "$DTYPE" "$RUNTIME"); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
+  # A fresh simulator keeps itself busy for a while; wait until it calms down.
+  for _ in $(seq 24); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 40 ] && break; sleep 10; done
+  echo "$id"
 }
 home() { xcrun simctl get_app_container "$1" "$2" data; }
 pid() { xcrun simctl spawn "$1" launchctl list 2>/dev/null | awk -v id="UIKitApplication:$2" 'index($0,id){print $1; exit}'; }
@@ -38,6 +41,15 @@ begin() { # device, id, role: starts Barq's own two-phone test and waits until i
   bad "$3 never started"; return 1
 }
 probe_log() { echo "$(home "$P" $TID)/Library/Application Support/barq-probe.log"; }
+probe() { # scenario, arguments…: a busy machine sometimes needs a second try
+  rm -f "$(probe_log)"
+  for try in 1 2 3 4; do
+    run "$P" $TID -barqProbe "$@"
+    waitfor "$(probe_log)" "scenario $1" 75 && return 0
+    echo "try $try: no sign of the app (process: $(pid "$P" $TID)), load $(uptime | sed 's/.*averages*: //')"
+  done
+  bad "the app never started"; return 1
+}
 nothing_open() { # after the probe wrote CLOSED
   local open; open="$(ports "$P" $TID | tr '\n' ' ')"
   check "closed: no port is open (found: ${open:-none})" "[ -z \"$open\" ]"
@@ -46,7 +58,7 @@ finish_probe() { # name
   waitfor "$(probe_log)" CLOSED "${2:-120}" && nothing_open
   waitfor "$(probe_log)" END 30 || bad "$1 did not finish"
   sed "s/^/  $1: /" "$(probe_log)"
-  FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)")))
+  FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)" || true)))
 }
 
 two_phones() { # sender app, sender id, receiver app, receiver id
@@ -92,8 +104,7 @@ tanzeel-to-barq) two_phones "$TANZEEL" $TID "$BARQ" $BID;;
 gate)
   P=$(phone tanzeel); xcrun simctl install "$P" "$TANZEEL"
   TARGS=(-onboarding.completed YES -pro.legacyUser YES -AppleLanguages "(en)")
-  run "$P" $TID -barqProbe gate
-  waitfor "$(probe_log)" END 90 || bad "gate did not finish"
+  probe gate && waitfor "$(probe_log)" END 90 || bad "gate did not finish"
   sed 's/^/  /' "$(probe_log)"; FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)")));;
 myfiles)
   P=$(phone tanzeel); R=$(phone receiver)
@@ -106,8 +117,7 @@ myfiles)
   RD="$(home "$R" $BID)/Documents/Received"
   for item in "محاضرة 1.mp4" "Trip photos"; do
     PORT=$(ports "$R" $BID | head -1); echo "sending: $item (to port ${PORT:-none})"
-    run "$P" $TID -barqProbe send -barqItem "$item" -barqPort "${PORT:-1}"
-    waitfor "$(probe_log)" "scenario send" 60; finish_probe "$item"
+    probe send -barqItem "$item" -barqPort "${PORT:-1}" && finish_probe "$item"
     # Barq's test stays on Done until the app is left and opened again.
     xcrun simctl launch "$R" com.apple.Preferences >/dev/null; sleep 2; xcrun simctl launch "$R" $BID >/dev/null; sleep 3
   done
@@ -127,8 +137,8 @@ android)
   javac -d "$W/classes" "$SRC"/android/app/src/main/java/com/mustafanabil/barq/engine/*.java $(find "$SRC/interop/java" -name '*.java')
   java -Dsun.jnu.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp "$W/classes" Peer serve 47811 "$W/got" "$W/back" > "$W/java.log" 2>&1 &
   sleep 2
-  run "$P" $TID -barqProbe android -barqItem "to android.mov" -barqCode "barq://l?s=&p=&a=127.0.0.1&o=47811&k=interop-token&n=Android"
-  waitfor "$(probe_log)" "scenario android" 60; finish_probe android 180
+  probe android -barqItem "to android.mov" -barqCode "barq://l?s=&p=&a=127.0.0.1&o=47811&k=interop-token&n=Android"
+  finish_probe android 180
   cat "$W/java.log"; ls -la "$D/Received"
   check "the Android got the file identical" "cmp '$W/got/to android.mov' '$D/to android.mov'"
   check "its files are in My Files › Received, photos and videos too" "diff -r '$W/back' '$D/Received'";;
@@ -137,7 +147,7 @@ web)
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D"
   dd if=/dev/urandom of="$D/to browser.bin" bs=1048576 count=50 2>/dev/null
   dd if=/dev/urandom of="$W/up.mov" bs=1048576 count=40 2>/dev/null
-  run "$P" $TID -barqProbe web -barqItem "to browser.bin"
+  probe web -barqItem "to browser.bin" || exit 1
   waitfor "$(probe_log)" "URL http" 90; U=$(awk '/URL/{print $3}' "$(probe_log)")
   KEY="${U##*k=}"; BASE="http://127.0.0.1:$(echo "$U" | sed -E 's#.*:([0-9]+)/.*#\1#')"; Q="k=$KEY&c=ci"; echo "page: $U"
   curl -s "$BASE/?k=$KEY" > "$W/page.html"

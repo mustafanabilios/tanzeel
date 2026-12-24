@@ -48,7 +48,6 @@ enum BarqProbe {
     static func runIfAsked() async {
         guard isActive else { return }
         let host = BarqHost.shared
-        await ProStore.shared.refreshEntitlements()
         guard let scenario else {
             // `-auto`: Barq's own test takes over as soon as its screen appears.
             UserDefaults.standard.set(true, forKey: "barq.onboardingSeen")
