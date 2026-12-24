@@ -3,6 +3,7 @@
 import AppKit
 import Vision
 
+setvbuf(stdout, nil, _IOLBF, 0)
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 let codes = ["ar": "ar-SA", "en": "en-US", "es": "es-ES", "pt": "pt-BR", "fr": "fr-FR", "de": "de-DE", "tr": "tr-TR", "id": "id-ID"]
 let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
