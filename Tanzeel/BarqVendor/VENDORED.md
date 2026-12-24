@@ -1,0 +1,31 @@
+# Barq inside Tanzeel
+
+These files come from https://github.com/mustafanabilios/Barq and are written by `scripts/sync_barq.sh`.
+Don't edit them here: the next sync replaces the whole folder. Tanzeel's own Barq code (My Files card,
+tour, Pro gate, the bridge) is in `Tanzeel/BarqIntegration` and is never touched by a sync.
+
+- Commit: `fac9e48454728c0f0609fa8c60b7365e7d8ae178`
+- Commit date: 2026-12-23
+
+To bring in a newer Barq: `scripts/sync_barq.sh` (or `scripts/sync_barq.sh <branch, tag or commit>`),
+then build and run the `Barq interop` workflow.
+
+## What the sync changes in Barq's files (all in `scripts/barq/port.py`)
+
+- `App/BarqApp.swift`: `@main BarqApp` and `AppDelegate` removed; the root screen takes its `Flow` from
+  Tanzeel; files opened from other apps go to Tanzeel; help and privacy links are Tanzeel's.
+- Renamed because Tanzeel has the same names: `RootView` → `BarqRootView`, `SettingsView` → `BarqSettingsView`, `AppSettings` → `BarqSettings`, `SpeedMeter` → `BarqSpeedMeter`, `ProgressRing` → `BarqProgressRing`.
+- Settings keys start with `barq.`; the history file is `barq-history.json`.
+- Received photos and videos go to files (My Files › Received) unless the person turns on saving to Photos.
+- "See the files" and "Open received files" open My Files at the Received folder.
+- The cleanup never touches `Documents/Inbox`, and no empty Received folder is made at the start.
+- The Wi-Fi monitor can be stopped, so nothing runs while Barq is closed.
+- The home header has two more buttons: close, and the tour again.
+- `String(localized:)` became `BarqL10n.text`, which follows the language chosen inside Tanzeel.
+- `Resources/index.html`: the link to Barq for Android is removed; Indonesian added.
+- Barq's strings are written to `Tanzeel/<language>.lproj/Localizable.strings` (Indonesian comes from
+  `scripts/barq/id.strings`).
+- Not copied: the asset catalog, the privacy manifest, `Config`, `android`, `docs`, `store`, `interop`.
+
+Unchanged on purpose, so Tanzeel talks to Barq on iPhone and Android: `_barq._tcp`, protocol version 2,
+port 47810, `WireProtocol.swift` and the `barq://l?…` code.

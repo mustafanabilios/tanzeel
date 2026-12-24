@@ -57,7 +57,7 @@ struct ContentView: View {
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
             }
-            .sheet(isPresented: $showSettings) {
+            .sheet(isPresented: $showSettings, onDismiss: { BarqHost.shared.openIfAsked() }) {
                 SettingsView()
             }
             .sheet(item: $refreshing) { item in

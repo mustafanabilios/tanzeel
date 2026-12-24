@@ -182,6 +182,26 @@ enum DemoDirector {
             if let movie = manager.items.first(where: { manager.items.first?.id == $0.id }) { PlaybackCenter.shared.open(movie) }
         case "whatsnew":
             break // the sheet shows itself
+        case "barq-tour":
+            // `-demoPage 0…2`
+            router.tab = .files
+            for key in ["barq.onboardingSeen", "barq.tourShown"] { UserDefaults.standard.removeObject(forKey: key) }
+            await wait(0.6)
+            BarqHost.shared.open()
+        case "barq":
+            // Barq's own demo screens: `-demo what | who | receive | progress | done | web | …`
+            router.tab = .files
+            UserDefaults.standard.set(true, forKey: "barq.onboardingSeen")
+            await wait(0.6)
+            BarqHost.shared.open()
+        case "barq-paywall":
+            router.tab = .files
+            await wait(0.4)
+            ProStore.shared.demoOverride(variant: .a)
+            ProStore.shared.presentedReason = .barq
+        case "barq-empty":
+            clearFiles()
+            router.tab = .files
         case "files", "unzipped":
             seedFiles()
             await wait(0.4)
@@ -203,6 +223,13 @@ enum DemoDirector {
     }
 }
 extension DemoDirector {
+    static func clearFiles() {
+        let root = DownloadPaths.documents
+        for url in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// Sample files for the My Files shots. Sparse files: real sizes on screen, no disk used.
     static func seedFiles() {
         let fm = FileManager.default

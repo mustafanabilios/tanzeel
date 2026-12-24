@@ -1,0 +1,65 @@
+name: Barq interop
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: "macOS runner image", default: "macos-15-intel" }
+      scenarios: { description: "JSON list", default: '["tanzeel-to-tanzeel","barq-to-tanzeel","tanzeel-to-barq","myfiles","android","web","gate"]' }
+      barq_ref: { description: "Barq branch, tag or commit to test against", default: "main" }
+  push:
+    # Registers the workflow for this branch; the runs that matter are started by hand.
+    branches: ["1.5.0"]
+    paths: [".github/workflows/barq-interop.yml"]
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syncing the recorded Barq again changes nothing
+        run: |
+          scripts/sync_barq.sh "$(sed -n 's/^- Commit: `\(.*\)`$/\1/p' Tanzeel/BarqVendor/VENDORED.md)"
+          git add -A; git diff --cached --stat; git diff --cached --quiet
+      - run: python3 tools/strings/missing.py
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: mustafanabilios/Barq, ref: "${{ inputs.barq_ref }}", path: barq }
+      - name: Build both apps for the simulator
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          mkdir -p "$RUNNER_TEMP/apps"
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_STYLE=Manual > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
+          echo "== warnings from Barq's folders"; grep -E "warning:" sim.log | grep -E "BarqVendor|BarqIntegration" | sed 's/.*Tanzeel\/Barq/Barq/' | sort -u
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" "$RUNNER_TEMP/apps/"
+          ls "$RUNNER_TEMP/apps/Tanzeel.app" | grep -iE "index|VENDORED|lproj"
+          brew install xcodegen >/dev/null; cd barq && xcodegen generate >/dev/null
+          xcodebuild build -project Barq.xcodeproj -scheme Barq -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd2" CODE_SIGNING_ALLOWED=NO > barq.log 2>&1 || { grep -E "error:" barq.log | sort -u | head; exit 1; }
+          cp -R "$RUNNER_TEMP/dd2/Build/Products/Debug-iphonesimulator/Barq.app" "$RUNNER_TEMP/apps/"
+          tar czf "$GITHUB_WORKSPACE/apps.tgz" -C "$RUNNER_TEMP/apps" .
+      - uses: actions/upload-artifact@v4
+        with: { name: apps, path: apps.tgz }
+  test:
+    needs: [build]
+    strategy:
+      fail-fast: false
+      matrix: { scenario: "${{ fromJSON(inputs.scenarios || '[]') }}" }
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: mustafanabilios/Barq, ref: "${{ inputs.barq_ref }}", path: barq }
+      - uses: actions/download-artifact@v4
+        with: { name: apps }
+      - name: Run
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          mkdir apps && tar xzf apps.tgz -C apps
+          tools/barq/interop.sh "${{ matrix.scenario }}" "$PWD/apps/Tanzeel.app" "$PWD/apps/Barq.app" "$PWD/barq"

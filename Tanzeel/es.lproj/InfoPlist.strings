@@ -1,2 +1,5 @@
 "CFBundleDisplayName" = "Tanzeel";
 "NSFaceIDUsageDescription" = "Face ID abre tu carpeta privada.";
+"NSLocalNetworkUsageDescription" = "Tanzeel usa la red local para encontrar teléfonos cercanos y pasarles archivos directamente con Barq.";
+"NSCameraUsageDescription" = "Tanzeel usa la cámara para leer el código que aparece en la pantalla del otro teléfono.";
+"NSPhotoLibraryAddUsageDescription" = "Tanzeel guarda en tu fototeca las fotos y los vídeos que recibes.";

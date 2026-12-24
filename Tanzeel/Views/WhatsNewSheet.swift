@@ -17,27 +17,21 @@ final class WhatsNew {
     }
 
     var isShowing = false
+    /// The big new feature leads the sheet, once.
+    private(set) var showsBarq = false
 
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
     static var items: [Item] {
         [
-            Item(symbol: "play.circle.fill", tint: .teal,
-                 title: tr("احضر والملف لسا بيوصل", "Watch while it arrives"),
-                 text: tr("اضغط زر التشغيل على أي فيديو قيد النقل، والباقي بيوصل وانت بتحضر.",
-                          "Tap play on a video that's still transferring; the rest arrives while you watch.")),
-            Item(symbol: "flame.fill", tint: .orange,
-                 title: tr("نمط Turbo", "Turbo"),
-                 text: tr("اتصالات إضافية بتاخد أكبر حصة ممكنة من خطك طول ما التطبيق مفتوح. من الإعدادات، ضمن Pro.",
-                          "Extra connections take the biggest share of your line while the app is open. In Settings, with Pro.")),
-            Item(symbol: "arrow.triangle.2.circlepath", tint: .green,
-                 title: tr("نقل ما بيوقف", "Transfers that keep going"),
-                 text: tr("إذا علّق الاتصال أو انقطع النت، بيكمّل لحاله من نفس المكان.",
-                          "When a connection hangs or the internet drops, it carries on from the same place.")),
+            Item(symbol: "paperplane.fill", tint: .teal,
+                 title: tr("أرسل أي ملف بضغطة مطوّلة", "Send any file with a long press"),
+                 text: tr("اضغط مطوّلاً على ملف أو مجلد في «ملفاتي» واختار «أرسل بواسطة برق». ضمن Pro.",
+                          "Press and hold a file or folder in My Files, then choose Send with Barq. Part of Pro.")),
             Item(symbol: "folder.fill", tint: .blue,
-                 title: tr("ملفاتي وفك ZIP", "My Files and ZIP"),
-                 text: tr("تصفّح ملفاتك، وافتح أي ملف ZIP من واتساب أو البريد بـ Tanzeel.",
-                          "Browse your files, and open any ZIP from WhatsApp or Mail with Tanzeel.")),
+                 title: tr("كل شي بيوصلك بمكانه", "Everything lands in My Files"),
+                 text: tr("الملفات اللي بتستلمها بتلاقيها بمجلد Received داخل «ملفاتي».",
+                          "What you receive is waiting in the Received folder in My Files.")),
             Item(symbol: "sparkles", tint: .purple,
                  title: tr("لمسات أخيرة", "Polish"),
                  text: tr("لمسات أخيرة لتجربة مثالية.", "Polishing up the app to the perfect experience."))
@@ -45,12 +39,15 @@ final class WhatsNew {
     }
 
     /// People who just installed the app get the welcome tour instead.
-    func markSeen() { UserDefaults.standard.set(Self.version, forKey: Self.key) }
+    func markSeen() {
+        UserDefaults.standard.set(Self.version, forKey: Self.key)
+        BarqSpotlightBanner.markSeen()
+    }
 
     var isDue: Bool {
         #if DEBUG
         if DemoDirector.isActive { return DemoDirector.scene == "whatsnew" }
-        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil { return false }
+        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive { return false }
         #endif
         return UserDefaults.standard.string(forKey: Self.key) != Self.version
     }
@@ -62,7 +59,9 @@ final class WhatsNew {
             try? await Task.sleep(for: .seconds(0.9))
             let pro = ProStore.shared
             guard isDue, !pro.needsHardPaywall, pro.presentedReason == nil, ReviewPrompter.shared.card == nil,
-                  DownloadManager.shared.pendingStream == nil, PlaybackCenter.shared.playing == nil else { return }
+                  DownloadManager.shared.pendingStream == nil, PlaybackCenter.shared.playing == nil,
+                  !BarqHost.shared.isOpen else { return }
+            showsBarq = BarqSpotlightBanner.isDue
             markSeen()
             isShowing = true
         }
@@ -83,6 +82,8 @@ struct WhatsNewSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.top, 34)
+
+                if WhatsNew.shared.showsBarq { BarqSpotlightBanner() }
 
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(WhatsNew.items) { item in
@@ -111,17 +112,28 @@ struct WhatsNewSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
-            Button { dismiss() } label: {
-                Text(tr("يلا نبلّش", "Continue"))
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            VStack(spacing: 6) {
+                Button {
+                    if WhatsNew.shared.showsBarq { BarqHost.shared.openOnceDismissed() }
+                    dismiss()
+                } label: {
+                    Text(WhatsNew.shared.showsBarq ? tr("اكتشف برق", "Discover Barq") : tr("يلا نبلّش", "Continue"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .tint(.teal)
+                if WhatsNew.shared.showsBarq {
+                    Button(tr("لاحقاً", "Later")) { dismiss() }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(8)
+                }
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .tint(.teal)
             .padding(.horizontal, 26)
-            .padding(.bottom, 14)
+            .padding(.bottom, WhatsNew.shared.showsBarq ? 4 : 14)
         }
     }
 }

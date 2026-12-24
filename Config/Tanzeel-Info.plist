@@ -4,6 +4,16 @@
 <dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID opens your private folder.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Tanzeel uses the local network to find nearby phones and move files to them directly with Barq.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_barq._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Tanzeel uses the camera to read the code shown on the other phone's screen.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Tanzeel saves photos and videos you receive to your library.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -26,6 +36,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).transfer</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>

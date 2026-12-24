@@ -77,7 +77,7 @@ final class ProStore {
     func start() {
         #if DEBUG
         // Store-capture mode: no StoreKit calls (they'd ask the simulator to sign in).
-        if DemoDirector.isActive { isPro = true; ProAccess.set(true); return }
+        if DemoDirector.isActive { isPro = !DemoDirector.args.bool(forKey: "demoNoPro"); ProAccess.set(isPro); return }
         #endif
         detectLegacyUser()
         updates = Task.detached { [weak self] in
@@ -167,7 +167,7 @@ final class ProStore {
             unlocked = true
         }
         #if DEBUG
-        if DemoDirector.isActive { unlocked = true }
+        if (DemoDirector.isActive && !DemoDirector.args.bool(forKey: "demoNoPro")) || BarqProbe.hasPro { unlocked = true }
         #endif
         let changed = unlocked != isPro
         isPro = unlocked
@@ -223,7 +223,7 @@ final class ProStore {
 
 /// Why the paywall opened — sets its headline.
 enum PaywallReason: String, Identifiable {
-    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess, queue
+    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess, queue, barq
     var id: String { rawValue }
 
     var headline: String {
@@ -236,6 +236,7 @@ enum PaywallReason: String, Identifiable {
         case .autoSort: return tr("ملفاتك مرتبة لحالها", "Files that sort themselves")
         case .refreshLink: return tr("الرابط انتهى؟ كمّل من مكانك", "Link expired? Keep going")
         case .queue: return tr("ملفاتك بالترتيب اللي بدك", "Your files, in your order")
+        case .barq: return tr("انقل الملفات بأقصى سرعة مع برق", "Move files at full speed with Barq")
         case .onboarding, .settings: return tr("Tanzeel Pro", "Tanzeel Pro")
         }
     }

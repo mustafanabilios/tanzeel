@@ -453,6 +453,10 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         webView.reload()
     }
 
+    // Tanzeel's camera permission is only for reading Barq's code, never for websites.
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
+
     // target="_blank" / window.open → open in the same view (so downloads are still caught).
     func webView(_ webView: WKWebView,
                  createWebViewWith configuration: WKWebViewConfiguration,

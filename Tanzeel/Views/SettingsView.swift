@@ -32,6 +32,13 @@ struct SettingsView: View {
                 proSection
 
                 Section {
+                    BarqSettingsRow {
+                        BarqHost.shared.openOnceDismissed()
+                        dismiss()
+                    }
+                }
+
+                Section {
                     Picker(selection: $languageChoice) {
                         Text(tr("لغة الجهاز", "System")).tag(AppLanguage.system.rawValue)
                         ForEach(AppLanguage.allCases.filter { $0 != .system }) { language in

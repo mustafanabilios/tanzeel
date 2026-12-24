@@ -58,7 +58,8 @@ struct RootView: View {
                                        set: { if $0 == nil { PlaybackCenter.shared.close() } })) { session in
             PlayerScreen(session: session)
         }
-        .sheet(isPresented: Bindable(WhatsNew.shared).isShowing) {
+        .barqPresenter()
+        .sheet(isPresented: Bindable(WhatsNew.shared).isShowing, onDismiss: { BarqHost.shared.openIfAsked() }) {
             WhatsNewSheet()
                 .presentationDetents([.large])
         }
@@ -69,7 +70,7 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active else { return }
+            guard phase == .active, !BarqHost.shared.isOpen else { return }
             WhatsNew.shared.showIfDue()
             if !WhatsNew.shared.isDue { review.appBecameActive() }
         }

@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Barq</title>
+<style>
+  :root{--bg:#fff;--fg:#000;--muted:#6b6b6b;--line:#e6e6e6;--card:#f4f4f4;--inv:#fff}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--muted:#9a9a9a;--line:#262626;--card:#141414;--inv:#000}}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--fg)}
+  body{font:16px/1.45 -apple-system,"Segoe UI",Roboto,"Noto Sans Arabic","Noto Sans",system-ui,sans-serif;
+       padding:max(20px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin:4px 0 22px}
+  .logo{width:44px;height:44px;border-radius:12px;background:var(--fg);display:grid;place-items:center;flex:none}
+  .logo svg{width:22px;height:22px;fill:var(--inv)}
+  h1{font-size:22px;margin:0;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px;margin:0}
+  .card{background:var(--card);border-radius:20px;padding:18px;margin:0 0 14px}
+  .row{display:flex;align-items:center;gap:12px}
+  .grow{flex:1;min-width:0}
+  .title{font-weight:650;font-size:17px;margin:0 0 4px}
+  .muted{color:var(--muted);font-size:14px}
+  .btn{appearance:none;border:0;border-radius:16px;font:inherit;font-weight:650;width:100%;padding:16px;cursor:pointer;
+       background:var(--fg);color:var(--inv);font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}
+  .btn:active{opacity:.75}
+  .btn.ghost{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--fg)}
+  .btn.small{width:auto;padding:10px 14px;font-size:15px;border-radius:12px}
+  .btn[disabled]{opacity:.35}
+  .bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:14px 0 10px}
+  .bar>i{display:block;height:100%;width:0;background:var(--fg);border-radius:8px;transition:width .25s linear}
+  .stats{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted)}
+  .big{font-size:34px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .file{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+  .file:first-child{border-top:0}
+  .ico{width:40px;height:40px;border-radius:10px;background:var(--bg);display:grid;place-items:center;flex:none;font-size:12px;font-weight:700;color:var(--muted)}
+  .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550}
+  .center{text-align:center}
+  .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--fg);animation:s 1s linear infinite;margin:6px auto 14px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .hidden{display:none!important}
+  .tip{font-size:13px;color:var(--muted);text-align:center;margin:18px 0 0}
+  section h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:22px 4px 8px;font-weight:650}
+  [dir=rtl] section h2{letter-spacing:0}
+  .check{width:22px;height:22px}
+  .num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6z"/></svg></div>
+  <div class="grow">
+    <h1>Barq</h1>
+    <p class="sub" id="peer"></p>
+  </div>
+</header>
+
+<div id="waiting" class="card center">
+  <div class="spin"></div>
+  <p class="title" data-t="waitTitle"></p>
+  <p class="muted" data-t="waitBody"></p>
+</div>
+
+<div id="blocked" class="card center hidden">
+  <p class="title" id="blockedTitle"></p>
+  <p class="muted" id="blockedBody"></p>
+</div>
+
+<main id="main" class="hidden">
+  <section>
+    <h2 data-t="sendHeader"></h2>
+    <div class="card">
+      <input id="picker" type="file" multiple class="hidden">
+      <div id="sendIdle">
+        <button class="btn" id="choose">
+          <svg class="check" viewBox="0 0 24 24" fill="currentColor"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>
+          <span data-t="choose"></span>
+        </button>
+        <p class="muted center" style="margin:12px 0 0" data-t="chooseHint"></p>
+      </div>
+      <div id="sendBusy" class="hidden">
+        <div class="row"><div class="grow"><div class="big" id="pct">0%</div><div class="muted" id="sendLabel"></div></div>
+          <button class="btn ghost small" id="cancel" data-t="cancel"></button></div>
+        <div class="bar"><i id="barFill"></i></div>
+        <div class="stats"><span id="sizes" class="num"></span><span id="speed" class="num"></span><span id="eta"></span></div>
+      </div>
+      <div id="sendDone" class="hidden center">
+        <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.2-4.3-4.3 1.4-1.4 2.9 2.9 6.1-6.1 1.4 1.4z"/></svg>
+        <p class="title" id="doneTitle"></p>
+        <p class="muted" id="doneBody"></p>
+        <button class="btn ghost" id="again" data-t="sendMore"></button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-t="receiveHeader"></h2>
+    <div class="card">
+      <div id="emptyFiles" class="muted center" data-t="noFiles"></div>
+      <div id="files"></div>
+      <button class="btn hidden" id="all" style="margin-top:12px" data-t="all"></button>
+    </div>
+  </section>
+  <p class="tip" data-t="keepOpen"></p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var LANG = (navigator.language || "en").toLowerCase().slice(0, 2), AR = LANG === "ar";
+  var T = {
+    en: {
+      waitTitle: "Waiting for the iPhone", waitBody: "Tap Yes on the iPhone to connect.",
+      sendHeader: "Send to iPhone", choose: "Choose files", chooseHint: "Photos, videos, documents — any size.",
+      cancel: "Cancel", sendMore: "Send more", receiveHeader: "From iPhone",
+      noFiles: "Files the iPhone shares will appear here.", all: "Save all",
+      save: "Save", keepOpen: "Keep this page open until the transfer finishes.",
+      sending: "Sending %n files", sendingOne: "Sending 1 file", left: "left",
+      doneTitle: "Sent", doneBody: "%n files are on the iPhone.", doneBodyOne: "1 file is on the iPhone.",
+      deniedTitle: "Not allowed", deniedBody: "The iPhone declined this connection.",
+      expiredTitle: "Link expired", expiredBody: "Scan the QR code on the iPhone again.",
+      lostTitle: "Can’t reach the iPhone", lostBody: "Keep Barq open on the iPhone and stay on the same Wi‑Fi or hotspot.",
+      failed: "Some files didn’t arrive. Try again.", space: "The iPhone doesn’t have enough free space.",
+      leave: "A transfer is still running.", connectedTo: "Connected to %s"
+    },
+    ar: {
+      waitTitle: "بانتظار الآيفون", waitBody: "اضغط «نعم» على الآيفون للاتصال.",
+      sendHeader: "إرسال إلى الآيفون", choose: "اختر الملفات", chooseHint: "صور، فيديو، مستندات — بأي حجم.",
+      cancel: "إلغاء", sendMore: "إرسال المزيد", receiveHeader: "من الآيفون",
+      noFiles: "الملفات التي يشاركها الآيفون ستظهر هنا.", all: "حفظ الكل",
+      save: "حفظ", keepOpen: "أبقِ هذه الصفحة مفتوحة حتى ينتهي النقل.",
+      sending: "جارٍ إرسال %n ملفات", sendingOne: "جارٍ إرسال ملف واحد", left: "متبقٍ",
+      doneTitle: "تم الإرسال", doneBody: "وصلت %n ملفات إلى الآيفون.", doneBodyOne: "وصل ملف واحد إلى الآيفون.",
+      deniedTitle: "غير مسموح", deniedBody: "رفض الآيفون هذا الاتصال.",
+      expiredTitle: "انتهت صلاحية الرابط", expiredBody: "امسح رمز QR على الآيفون مرة أخرى.",
+      lostTitle: "تعذّر الوصول إلى الآيفون", lostBody: "أبقِ تطبيق برق مفتوحًا على الآيفون وابقَ على نفس الواي فاي أو نقطة الاتصال.",
+      failed: "لم تصل بعض الملفات. حاول مرة أخرى.", space: "لا توجد مساحة كافية على الآيفون.",
+      leave: "ما زال النقل جاريًا.", connectedTo: "متصل بـ %s"
+    },
+    id: {"waitTitle": "Menunggu iPhone", "waitBody": "Ketuk Ya di iPhone untuk terhubung.", "sendHeader": "Kirim ke iPhone", "choose": "Pilih file", "chooseHint": "Foto, video, dokumen, ukuran berapa pun.", "cancel": "Batal", "sendMore": "Kirim lagi", "receiveHeader": "Dari iPhone", "noFiles": "File dari iPhone akan muncul di sini.", "all": "Simpan semua", "save": "Simpan", "keepOpen": "Biarkan halaman ini terbuka sampai transfer selesai.", "sending": "Mengirim %n file", "sendingOne": "Mengirim 1 file", "left": "lagi", "doneTitle": "Terkirim", "doneBody": "%n file sudah ada di iPhone.", "doneBodyOne": "1 file sudah ada di iPhone.", "deniedTitle": "Tidak diizinkan", "deniedBody": "iPhone menolak koneksi ini.", "expiredTitle": "Tautan kedaluwarsa", "expiredBody": "Pindai lagi kode QR di iPhone.", "lostTitle": "iPhone tidak terjangkau", "lostBody": "Biarkan Barq terbuka di iPhone dan tetap di Wi‑Fi yang sama.", "failed": "Beberapa file tidak sampai. Coba lagi.", "space": "Ruang di iPhone tidak cukup.", "leave": "Transfer masih berjalan.", "connectedTo": "Terhubung ke %s"},
+    es: {"waitTitle": "Esperando al iPhone", "waitBody": "Toca Sí en el iPhone para conectar.", "sendHeader": "Enviar al iPhone", "choose": "Elegir archivos", "chooseHint": "Fotos, vídeos y documentos de cualquier tamaño.", "cancel": "Cancelar", "sendMore": "Enviar más", "receiveHeader": "Del iPhone", "noFiles": "Aquí aparecerán los archivos del iPhone.", "all": "Guardar todo", "save": "Guardar", "keepOpen": "No cierres esta página hasta que termine.", "sending": "Enviando %n archivos", "sendingOne": "Enviando 1 archivo", "left": "restantes", "doneTitle": "Enviado", "doneBody": "%n archivos están en el iPhone.", "doneBodyOne": "1 archivo está en el iPhone.", "deniedTitle": "No permitido", "deniedBody": "El iPhone rechazó la conexión.", "expiredTitle": "El enlace caducó", "expiredBody": "Escanea otra vez el código del iPhone.", "lostTitle": "No se encuentra el iPhone", "lostBody": "Deja Barq abierto en el iPhone y usa la misma red Wi‑Fi.", "failed": "Algunos archivos no llegaron. Inténtalo de nuevo.", "space": "No hay espacio suficiente en el iPhone.", "leave": "El envío sigue en curso.", "connectedTo": "Conectado a %s"},
+    fr: {"waitTitle": "En attente de l’iPhone", "waitBody": "Touche Oui sur l’iPhone pour te connecter.", "sendHeader": "Envoyer à l’iPhone", "choose": "Choisir des fichiers", "chooseHint": "Photos, vidéos et documents de toute taille.", "cancel": "Annuler", "sendMore": "Envoyer d’autres fichiers", "receiveHeader": "Depuis l’iPhone", "noFiles": "Les fichiers de l’iPhone apparaîtront ici.", "all": "Tout enregistrer", "save": "Enregistrer", "keepOpen": "Garde cette page ouverte jusqu’à la fin.", "sending": "Envoi de %n fichiers", "sendingOne": "Envoi de 1 fichier", "left": "restantes", "doneTitle": "Envoyé", "doneBody": "%n fichiers sont sur l’iPhone.", "doneBodyOne": "1 fichier est sur l’iPhone.", "deniedTitle": "Refusé", "deniedBody": "L’iPhone a refusé la connexion.", "expiredTitle": "Lien expiré", "expiredBody": "Scanne à nouveau le code sur l’iPhone.", "lostTitle": "iPhone introuvable", "lostBody": "Garde Barq ouvert sur l’iPhone et reste sur le même Wi‑Fi.", "failed": "Certains fichiers ne sont pas arrivés. Réessaie.", "space": "Pas assez d’espace sur l’iPhone.", "leave": "Un transfert est en cours.", "connectedTo": "Connecté à %s"},
+    de: {"waitTitle": "Warten auf das iPhone", "waitBody": "Tippe auf dem iPhone auf Ja.", "sendHeader": "An iPhone senden", "choose": "Dateien auswählen", "chooseHint": "Fotos, Videos und Dokumente jeder Größe.", "cancel": "Abbrechen", "sendMore": "Mehr senden", "receiveHeader": "Vom iPhone", "noFiles": "Hier erscheinen Dateien vom iPhone.", "all": "Alle speichern", "save": "Speichern", "keepOpen": "Lass diese Seite offen, bis alles fertig ist.", "sending": "%n Dateien werden gesendet", "sendingOne": "1 Datei wird gesendet", "left": "übrig", "doneTitle": "Gesendet", "doneBody": "%n Dateien sind auf dem iPhone.", "doneBodyOne": "1 Datei ist auf dem iPhone.", "deniedTitle": "Abgelehnt", "deniedBody": "Das iPhone hat die Verbindung abgelehnt.", "expiredTitle": "Link abgelaufen", "expiredBody": "Scanne den Code auf dem iPhone noch einmal.", "lostTitle": "iPhone nicht erreichbar", "lostBody": "Lass Barq auf dem iPhone offen und bleib im selben WLAN.", "failed": "Einige Dateien kamen nicht an. Versuch es noch einmal.", "space": "Auf dem iPhone ist nicht genug Platz.", "leave": "Es läuft noch eine Übertragung.", "connectedTo": "Verbunden mit %s"},
+    pt: {"waitTitle": "Esperando o iPhone", "waitBody": "Toque em Sim no iPhone para conectar.", "sendHeader": "Enviar para o iPhone", "choose": "Escolher arquivos", "chooseHint": "Fotos, vídeos e documentos de qualquer tamanho.", "cancel": "Cancelar", "sendMore": "Enviar mais", "receiveHeader": "Do iPhone", "noFiles": "Os arquivos do iPhone aparecem aqui.", "all": "Salvar tudo", "save": "Salvar", "keepOpen": "Deixe esta página aberta até terminar.", "sending": "Enviando %n arquivos", "sendingOne": "Enviando 1 arquivo", "left": "restantes", "doneTitle": "Enviado", "doneBody": "%n arquivos estão no iPhone.", "doneBodyOne": "1 arquivo está no iPhone.", "deniedTitle": "Não permitido", "deniedBody": "O iPhone recusou a conexão.", "expiredTitle": "Link expirado", "expiredBody": "Escaneie de novo o código no iPhone.", "lostTitle": "iPhone não encontrado", "lostBody": "Deixe o Barq aberto no iPhone e fique no mesmo Wi‑Fi.", "failed": "Alguns arquivos não chegaram. Tente de novo.", "space": "Não há espaço suficiente no iPhone.", "leave": "A transferência ainda está em andamento.", "connectedTo": "Conectado a %s"},
+    tr: {"waitTitle": "iPhone bekleniyor", "waitBody": "Bağlanmak için iPhone’da Evet’e dokun.", "sendHeader": "iPhone’a gönder", "choose": "Dosya seç", "chooseHint": "Her boyutta fotoğraf, video ve belge.", "cancel": "Vazgeç", "sendMore": "Daha fazla gönder", "receiveHeader": "iPhone’dan", "noFiles": "iPhone’daki dosyalar burada görünecek.", "all": "Tümünü kaydet", "save": "Kaydet", "keepOpen": "Bitene kadar bu sayfayı açık tut.", "sending": "%n dosya gönderiliyor", "sendingOne": "1 dosya gönderiliyor", "left": "kaldı", "doneTitle": "Gönderildi", "doneBody": "%n dosya iPhone’da.", "doneBodyOne": "1 dosya iPhone’da.", "deniedTitle": "İzin verilmedi", "deniedBody": "iPhone bağlantıyı reddetti.", "expiredTitle": "Bağlantının süresi doldu", "expiredBody": "iPhone’daki kodu tekrar tara.", "lostTitle": "iPhone’a ulaşılamıyor", "lostBody": "iPhone’da Barq açık kalsın ve aynı Wi‑Fi’de kal.", "failed": "Bazı dosyalar ulaşmadı. Tekrar dene.", "space": "iPhone’da yeterli yer yok.", "leave": "Aktarım sürüyor.", "connectedTo": "%s ile bağlı"},
+    ru: {"waitTitle": "Ждём iPhone", "waitBody": "Нажмите «Да» на iPhone.", "sendHeader": "Отправить на iPhone", "choose": "Выбрать файлы", "chooseHint": "Фото, видео и документы любого размера.", "cancel": "Отмена", "sendMore": "Отправить ещё", "receiveHeader": "С iPhone", "noFiles": "Здесь появятся файлы с iPhone.", "all": "Сохранить все", "save": "Сохранить", "keepOpen": "Не закрывайте страницу до конца передачи.", "sending": "Отправляем файлов: %n", "sendingOne": "Отправляем 1 файл", "left": "осталось", "doneTitle": "Отправлено", "doneBody": "Файлов на iPhone: %n.", "doneBodyOne": "1 файл уже на iPhone.", "deniedTitle": "Отклонено", "deniedBody": "iPhone отклонил подключение.", "expiredTitle": "Ссылка устарела", "expiredBody": "Отсканируйте код на iPhone ещё раз.", "lostTitle": "Нет связи с iPhone", "lostBody": "Держите Barq открытым на iPhone и оставайтесь в той же сети Wi‑Fi.", "failed": "Часть файлов не дошла. Попробуйте ещё раз.", "space": "На iPhone недостаточно места.", "leave": "Передача ещё идёт.", "connectedTo": "Подключено: %s"},
+    ja: {"waitTitle": "iPhoneを待っています", "waitBody": "iPhoneで「はい」をタップしてください。", "sendHeader": "iPhoneに送る", "choose": "ファイルを選ぶ", "chooseHint": "写真、ビデオ、書類。サイズは自由です。", "cancel": "キャンセル", "sendMore": "さらに送る", "receiveHeader": "iPhoneから", "noFiles": "iPhoneからのファイルがここに表示されます。", "all": "すべて保存", "save": "保存", "keepOpen": "完了するまでこのページを開いたままにしてください。", "sending": "%n個のファイルを送信中", "sendingOne": "1個のファイルを送信中", "left": "残り", "doneTitle": "送信しました", "doneBody": "%n個のファイルがiPhoneに届きました。", "doneBodyOne": "1個のファイルがiPhoneに届きました。", "deniedTitle": "許可されませんでした", "deniedBody": "iPhoneで接続が拒否されました。", "expiredTitle": "リンクの期限切れ", "expiredBody": "iPhoneのコードをもう一度読み取ってください。", "lostTitle": "iPhoneに接続できません", "lostBody": "iPhoneでBarqを開いたまま、同じWi‑Fiに接続してください。", "failed": "一部のファイルが届きませんでした。もう一度お試しください。", "space": "iPhoneの空き容量が足りません。", "leave": "まだ転送中です。", "connectedTo": "%sに接続済み"},
+    ko: {"waitTitle": "iPhone을 기다리는 중", "waitBody": "iPhone에서 ‘예’를 탭하세요.", "sendHeader": "iPhone으로 보내기", "choose": "파일 선택", "chooseHint": "사진, 비디오, 문서. 크기 제한 없음.", "cancel": "취소", "sendMore": "더 보내기", "receiveHeader": "iPhone에서", "noFiles": "iPhone에서 보낸 파일이 여기에 나타나요.", "all": "모두 저장", "save": "저장", "keepOpen": "끝날 때까지 이 페이지를 열어 두세요.", "sending": "파일 %n개 보내는 중", "sendingOne": "파일 1개 보내는 중", "left": "남음", "doneTitle": "보냈어요", "doneBody": "파일 %n개가 iPhone에 도착했어요.", "doneBodyOne": "파일 1개가 iPhone에 도착했어요.", "deniedTitle": "허용되지 않음", "deniedBody": "iPhone에서 연결을 거절했어요.", "expiredTitle": "링크 만료됨", "expiredBody": "iPhone의 코드를 다시 스캔하세요.", "lostTitle": "iPhone에 연결할 수 없음", "lostBody": "iPhone에서 Barq을 열어 두고 같은 Wi‑Fi를 사용하세요.", "failed": "일부 파일이 도착하지 않았어요. 다시 시도하세요.", "space": "iPhone의 저장 공간이 부족해요.", "leave": "아직 전송 중이에요.", "connectedTo": "%s에 연결됨"},
+    zh: {"waitTitle": "正在等待 iPhone", "waitBody": "请在 iPhone 上轻点“好”。", "sendHeader": "发送到 iPhone", "choose": "选择文件", "chooseHint": "照片、视频、文档，大小不限。", "cancel": "取消", "sendMore": "继续发送", "receiveHeader": "来自 iPhone", "noFiles": "来自 iPhone 的文件会显示在这里。", "all": "全部保存", "save": "保存", "keepOpen": "传输完成前请不要关闭此页面。", "sending": "正在发送 %n 个文件", "sendingOne": "正在发送 1 个文件", "left": "剩余", "doneTitle": "已发送", "doneBody": "%n 个文件已到达 iPhone。", "doneBodyOne": "1 个文件已到达 iPhone。", "deniedTitle": "未获允许", "deniedBody": "iPhone 拒绝了此连接。", "expiredTitle": "链接已失效", "expiredBody": "请重新扫描 iPhone 上的二维码。", "lostTitle": "无法连接 iPhone", "lostBody": "请在 iPhone 上保持 Barq 打开，并使用同一 Wi‑Fi。", "failed": "部分文件未送达。请重试。", "space": "iPhone 存储空间不足。", "leave": "传输仍在进行。", "connectedTo": "已连接 %s"},
+    hi: {"waitTitle": "iPhone का इंतज़ार", "waitBody": "जुड़ने के लिए iPhone पर ‘हाँ’ दबाएँ।", "sendHeader": "iPhone को भेजें", "choose": "फ़ाइलें चुनें", "chooseHint": "फ़ोटो, वीडियो, दस्तावेज़, किसी भी साइज़ के।", "cancel": "रद्द करें", "sendMore": "और भेजें", "receiveHeader": "iPhone से", "noFiles": "iPhone की फ़ाइलें यहाँ दिखेंगी।", "all": "सभी सहेजें", "save": "सहेजें", "keepOpen": "पूरा होने तक यह पेज खुला रखें।", "sending": "%n फ़ाइलें जा रही हैं", "sendingOne": "1 फ़ाइल जा रही है", "left": "बाकी", "doneTitle": "भेज दिया", "doneBody": "%n फ़ाइलें iPhone पर पहुँच गईं।", "doneBodyOne": "1 फ़ाइल iPhone पर पहुँच गई।", "deniedTitle": "अनुमति नहीं मिली", "deniedBody": "iPhone ने कनेक्शन मना कर दिया।", "expiredTitle": "लिंक पुराना हो गया", "expiredBody": "iPhone का कोड फिर से स्कैन करें।", "lostTitle": "iPhone तक नहीं पहुँच सके", "lostBody": "iPhone पर Barq खुला रखें और उसी Wi‑Fi पर रहें।", "failed": "कुछ फ़ाइलें नहीं पहुँचीं। फिर से कोशिश करें।", "space": "iPhone में जगह कम है।", "leave": "ट्रांसफ़र अभी चल रहा है।", "connectedTo": "%s से जुड़ा"}
+  };
+  var L = T[LANG] || T.en;
+  if (T[LANG]) document.documentElement.lang = LANG;
+  if (AR) { document.documentElement.lang = "ar"; document.documentElement.dir = "rtl"; document.querySelector("h1").textContent = "برق"; }
+  function t(key) { return L[key] || T.en[key] || key; }
+  document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t(el.getAttribute("data-t")); });
+
+  function $(id) { return document.getElementById(id); }
+  function show(el, on) { el.classList.toggle("hidden", !on); }
+
+  var params = new URLSearchParams(location.search);
+  var KEY = params.get("k") || "";
+  var CLIENT = localStorage.getItem("barq.client");
+  if (!CLIENT) {
+    var r = new Uint8Array(12); crypto.getRandomValues(r);
+    CLIENT = Array.prototype.map.call(r, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    localStorage.setItem("barq.client", CLIENT);
+  }
+  function api(path, extra) {
+    return path + "?k=" + encodeURIComponent(KEY) + "&c=" + CLIENT + (extra || "");
+  }
+
+  function fmtBytes(n) {
+    if (n < 1000) return n + " B";
+    var u = ["KB", "MB", "GB", "TB"], i = -1;
+    do { n /= 1000; i++; } while (n >= 1000 && i < u.length - 1);
+    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
+  }
+  function fmtSpeed(bps) { return bps > 0 ? fmtBytes(bps) + "/s" : ""; }
+  function fmtTime(s) {
+    if (!isFinite(s) || s <= 0) return "";
+    s = Math.round(s);
+    if (s < 60) return s + "s";
+    if (s < 3600) return Math.floor(s / 60) + "m " + ("0" + (s % 60)).slice(-2) + "s";
+    return Math.floor(s / 3600) + "h " + ("0" + Math.floor((s % 3600) / 60)).slice(-2) + "m";
+  }
+  function ext(name) {
+    var i = name.lastIndexOf(".");
+    return i > 0 ? name.slice(i + 1, i + 5).toUpperCase() : "FILE";
+  }
+
+  // ---------- state polling ----------
+  var status = "", offeredKey = "", failures = 0;
+
+  function setBlocked(title, body) {
+    $("blockedTitle").textContent = title; $("blockedBody").textContent = body;
+    show($("blocked"), true); show($("waiting"), false); show($("main"), false);
+  }
+
+  function poll() {
+    fetch(api("/api/state"), { cache: "no-store" }).then(function (res) {
+      return res.json().then(function (j) { return { code: res.status, body: j }; });
+    }).then(function (r) {
+      failures = 0;
+      var s = r.body.status;
+      if (r.body.name) $("peer").textContent = t("connectedTo").replace("%s", r.body.name);
+      if (s === "expired") { setBlocked(t("expiredTitle"), t("expiredBody")); return; }
+      if (s === "denied") { setBlocked(t("deniedTitle"), t("deniedBody")); return; }
+      if (s === "pending") { show($("waiting"), true); show($("main"), false); show($("blocked"), false); schedule(1000); return; }
+      if (status !== "approved") { show($("waiting"), false); show($("blocked"), false); show($("main"), true); }
+      status = s;
+      renderFiles(r.body.files || []);
+      schedule(1500);
+    }).catch(function () {
+      failures++;
+      if (failures >= 3 && !uploading) setBlocked(t("lostTitle"), t("lostBody"));
+      schedule(2000);
+    });
+  }
+  var pollTimer = null;
+  function schedule(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); }
+
+  // ---------- iPhone → browser ----------
+  var offered = [];
+  function renderFiles(files) {
+    var key = files.map(function (f) { return f.id; }).join(",");
+    if (key === offeredKey) return;
+    offeredKey = key; offered = files;
+    var box = $("files"); box.innerHTML = "";
+    files.forEach(function (f) {
+      var row = document.createElement("div"); row.className = "file";
+      var ico = document.createElement("div"); ico.className = "ico"; ico.textContent = ext(f.name);
+      var mid = document.createElement("div"); mid.className = "grow";
+      var nm = document.createElement("div"); nm.className = "name"; nm.textContent = f.name;
+      var sz = document.createElement("div"); sz.className = "muted"; var szn = document.createElement("span"); szn.className = "num"; szn.textContent = fmtBytes(f.size); sz.appendChild(szn);
+      mid.appendChild(nm); mid.appendChild(sz);
+      var a = document.createElement("a"); a.className = "btn small"; a.textContent = t("save");
+      a.href = fileURL(f); a.setAttribute("download", f.name); a.style.textDecoration = "none";
+      row.appendChild(ico); row.appendChild(mid); row.appendChild(a);
+      box.appendChild(row);
+    });
+    show($("emptyFiles"), files.length === 0);
+    show($("all"), files.length > 1);
+  }
+  function fileURL(f) { return api("/api/file/" + f.id); }
+  $("all").addEventListener("click", function () {
+    offered.forEach(function (f, i) {
+      setTimeout(function () {
+        var a = document.createElement("a"); a.href = fileURL(f); a.setAttribute("download", f.name);
+        document.body.appendChild(a); a.click(); a.remove();
+      }, i * 800);
+    });
+  });
+
+  // ---------- browser → iPhone ----------
+  var CHUNK = 8 * 1024 * 1024, WORKERS = 4;
+  var uploading = false, cancelled = false, xhrs = [];
+
+  $("choose").addEventListener("click", function () { $("picker").click(); });
+  $("again").addEventListener("click", function () { show($("sendDone"), false); show($("sendIdle"), true); });
+  $("picker").addEventListener("change", function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = "";
+    if (files.length) upload(files);
+  });
+  $("cancel").addEventListener("click", function () {
+    cancelled = true; xhrs.forEach(function (x) { try { x.abort(); } catch (e) {} });
+  });
+  window.addEventListener("beforeunload", function (e) {
+    if (uploading) { e.preventDefault(); e.returnValue = t("leave"); return t("leave"); }
+  });
+
+  function post(path, body) {
+    return fetch(api(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var err = new Error(j.error || "http"); err.code = j.error; throw err; } return j; }); });
+  }
+
+  function upload(files) {
+    uploading = true; cancelled = false; xhrs = [];
+    var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+    var loaded = new Array(files.length).fill(0);
+    var chunkLoaded = {};
+    show($("sendIdle"), false); show($("sendDone"), false); show($("sendBusy"), true);
+    $("sendLabel").textContent = files.length === 1 ? t("sendingOne") : t("sending").replace("%n", files.length);
+    var started = Date.now(), lastT = started, lastB = 0, speed = 0;
+
+    function sent() {
+      var s = 0; for (var k in chunkLoaded) s += chunkLoaded[k]; return s;
+    }
+    function paint() {
+      var b = Math.min(sent(), total);
+      var now = Date.now(), dt = (now - lastT) / 1000;
+      if (dt >= 0.4) { var inst = (b - lastB) / dt; speed = speed ? speed * 0.7 + inst * 0.3 : inst; lastT = now; lastB = b; }
+      var pct = total ? Math.floor((b / total) * 100) : 100;
+      $("pct").textContent = pct + "%";
+      $("barFill").style.width = (total ? (b / total) * 100 : 100) + "%";
+      $("sizes").textContent = fmtBytes(b) + " / " + fmtBytes(total);
+      $("speed").textContent = fmtSpeed(speed);
+      var rest = speed > 0 ? (total - b) / speed : 0;
+      $("eta").textContent = rest > 0 ? fmtTime(rest) + " " + t("left") : "";
+    }
+    var painter = setInterval(paint, 250);
+
+    post("/api/upload", { files: files.map(function (f) { return { name: f.name, size: f.size }; }) })
+      .then(function (res) {
+        var ids = res.ids;
+        var queue = [], remainingChunks = files.map(function () { return 0; });
+        files.forEach(function (f, i) {
+          if (f.size === 0) return;
+          for (var off = 0; off < f.size; off += CHUNK) {
+            queue.push({ i: i, off: off, end: Math.min(f.size, off + CHUNK) });
+            remainingChunks[i]++;
+          }
+        });
+        var finished = files.map(function () { return false; });
+        function finishFile(i) {
+          if (finished[i]) return Promise.resolve();
+          finished[i] = true;
+          return post("/api/upload/" + ids[i] + "/done");
+        }
+        var zeroDone = files.map(function (f, i) { return f.size === 0 ? finishFile(i) : null; }).filter(Boolean);
+
+        function sendChunk(c, attempt) {
+          return new Promise(function (resolve, reject) {
+            if (cancelled) { reject(new Error("cancelled")); return; }
+            var key = c.i + ":" + c.off;
+            var x = new XMLHttpRequest(); xhrs.push(x);
+            x.open("PUT", api("/api/upload/" + ids[c.i], "&offset=" + c.off));
+            x.upload.onprogress = function (e) { chunkLoaded[key] = e.loaded; };
+            x.onload = function () {
+              if (x.status >= 200 && x.status < 300) { chunkLoaded[key] = c.end - c.off; resolve(); }
+              else retry();
+            };
+            x.onerror = retry; x.onabort = function () { reject(new Error("cancelled")); };
+            function retry() {
+              chunkLoaded[key] = 0;
+              if (cancelled) { reject(new Error("cancelled")); return; }
+              if (attempt >= 4) { reject(new Error("failed")); return; }
+              setTimeout(function () { sendChunk(c, attempt + 1).then(resolve, reject); }, 600 * (attempt + 1));
+            }
+            x.send(files[c.i].slice(c.off, c.end));
+          });
+        }
+
+        function worker() {
+          var c = queue.shift();
+          if (!c) return Promise.resolve();
+          return sendChunk(c, 0).then(function () {
+            remainingChunks[c.i]--;
+            var p = remainingChunks[c.i] === 0 ? finishFile(c.i) : Promise.resolve();
+            return p.then(worker);
+          });
+        }
+        var ws = []; for (var w = 0; w < WORKERS; w++) ws.push(worker());
+        return Promise.all(ws.concat(zeroDone));
+      })
+      .then(function () {
+        clearInterval(painter); paint(); uploading = false;
+        show($("sendBusy"), false); show($("sendDone"), true);
+        $("doneTitle").textContent = t("doneTitle");
+        $("doneBody").textContent = files.length === 1 ? t("doneBodyOne") : t("doneBody").replace("%n", files.length);
+      })
+      .catch(function (err) {
+        var wasCancelled = cancelled;
+        cancelled = true;
+        xhrs.forEach(function (x) { try { x.abort(); } catch (e) {} });
+        clearInterval(painter); uploading = false;
+        show($("sendBusy"), false); show($("sendIdle"), true);
+        if (!wasCancelled) alert(err && err.code === "space" ? t("space") : t("failed"));
+      });
+  }
+
+  poll();
+})();
+</script>
+</body>
+</html>

@@ -168,7 +168,10 @@ jobs:
           install_profile "$PROFILE_WIDGETS_B64" "$RUNNER_TEMP/widgets.mobileprovision"
           install_profile "$PROFILE_SHARE_B64" "$RUNNER_TEMP/share.mobileprovision"
           ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-      - name: Register Action and Safari extensions and create their profiles (App Store Connect API)
+      - name: Create the app, Action and Safari profiles (App Store Connect API)
+        # The app itself: turns on Hotspot Configuration for com.mustafanabil.tanzeel (Barq joins the Wi-Fi
+        # network an Android phone makes) and creates a fresh profile, "TanzeelApp_gha". The older profile in
+        # PROFILE_B64 was made without that capability and is no longer used for signing.
         # Creates com.mustafanabil.tanzeel.action / .safari if missing, then a fresh App Store
         # profile ("TanzeelAction_gha" / "TanzeelSafari_gha") for the distribution certificate
         # imported above, and installs it. Both extensions only use a keychain access group
@@ -185,8 +188,10 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
           import jwt
 
-          TARGETS = [("com.mustafanabil.tanzeel.action", "Tanzeel Action", "TanzeelAction_gha"),
+          TARGETS = [("com.mustafanabil.tanzeel", "Tanzeel", "TanzeelApp_gha"),
+                     ("com.mustafanabil.tanzeel.action", "Tanzeel Action", "TanzeelAction_gha"),
                      ("com.mustafanabil.tanzeel.safari", "Tanzeel Safari", "TanzeelSafari_gha")]
+          CAPABILITIES = {"com.mustafanabil.tanzeel": ["HOT_SPOT"]}
           API = "https://api.appstoreconnect.apple.com/v1"
 
           k = os.environ["ASC_PRIVATE_KEY"].replace("\r\n", "\n").replace("\r", "\n").replace("\\n", "\n").strip()
@@ -231,6 +236,16 @@ jobs:
                       "identifier": BUNDLE, "name": APP_NAME, "platform": "IOS"}}})["data"]["id"]
                   print("bundle id created:", BUNDLE)
 
+              # Capabilities the profile must carry
+              for kind in CAPABILITIES.get(BUNDLE, []):
+                  enabled = {c["attributes"]["capabilityType"]
+                             for c in call("GET", "/bundleIds/%s/bundleIdCapabilities" % bundle_id)["data"]}
+                  if kind not in enabled:
+                      call("POST", "/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+                          "attributes": {"capabilityType": kind, "settings": []},
+                          "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_id}}}}})
+                      print("turned on", kind, "for", BUNDLE)
+
               # 2. Fresh App Store profile with a fixed name
               for old in call("GET", "/profiles?filter[name]=%s&limit=200" % PROFILE_NAME)["data"]:
                   call("DELETE", "/profiles/" + old["id"])
@@ -257,7 +272,7 @@ jobs:
               if "com.mustafanabil.tanzeel.widgets;" in block: return "TanzeelWidgets_gha"
               if "com.mustafanabil.tanzeel.share;" in block: return "TanzeelShare_gha"
               if "com.mustafanabil.tanzeel.action;" in block: return "TanzeelAction_gha"
-              if "com.mustafanabil.tanzeel;" in block: return "Tanzeel_gha"
+              if "com.mustafanabil.tanzeel;" in block: return "TanzeelApp_gha"
               return None
           out=[]; i=0
           while True:
@@ -290,6 +305,14 @@ jobs:
             CODE_SIGN_IDENTITY="Apple Distribution" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" | tee "$RUNNER_TEMP/archive.log" | tail -60
           test -d "$RUNNER_TEMP/Tanzeel.xcarchive"
+      - name: Check the signed app
+        run: |
+          APP="$RUNNER_TEMP/Tanzeel.xcarchive/Products/Applications/Tanzeel.app"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert xml1 -o - - | grep -A1 -E "Hotspot|application-groups|keychain"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q HotspotConfiguration
+          plutil -extract NSBonjourServices xml1 -o - "$APP/Info.plist" | grep _barq
+          plutil -extract BGTaskSchedulerPermittedIdentifiers xml1 -o - "$APP/Info.plist" | grep string
+          ls "$APP" | grep -iE "vendored|index.html" || true
       - name: Export IPA
         run: |
           cat > "$RUNNER_TEMP/export.plist" <<EOF
@@ -301,7 +324,7 @@ jobs:
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
             <key>provisioningProfiles</key><dict>
-              <key>com.mustafanabil.tanzeel</key><string>Tanzeel_gha</string>
+              <key>com.mustafanabil.tanzeel</key><string>TanzeelApp_gha</string>
               <key>com.mustafanabil.tanzeel.widgets</key><string>TanzeelWidgets_gha</string>
               <key>com.mustafanabil.tanzeel.share</key><string>TanzeelShare_gha</string>
               <key>com.mustafanabil.tanzeel.safari</key><string>TanzeelSafari_gha</string>

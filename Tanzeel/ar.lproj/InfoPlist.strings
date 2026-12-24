@@ -2,3 +2,6 @@
 "CFBundleDisplayName" = "Tanzeel";
 
 "NSFaceIDUsageDescription" = "يُستخدم Face ID لفتح مجلدك الخاص.";
+"NSLocalNetworkUsageDescription" = "يستخدم Tanzeel الشبكة المحلية ليجد الهواتف القريبة وينقل إليها الملفات مباشرة بواسطة برق.";
+"NSCameraUsageDescription" = "يستخدم Tanzeel الكاميرا ليقرأ الرمز الظاهر على شاشة الهاتف الآخر.";
+"NSPhotoLibraryAddUsageDescription" = "يحفظ Tanzeel الصور والفيديوهات التي تستلمها في مكتبتك.";

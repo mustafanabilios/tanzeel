@@ -38,6 +38,7 @@ struct TanzeelApp: App {
     private func handle(_ url: URL) {
         // "Open in Tanzeel" / "Copy to Tanzeel" from WhatsApp, Mail, the Files app…
         if url.isFileURL {
+            BarqHost.shared.makeRoom()
             FileImport.receive([url])
             return
         }
@@ -87,7 +88,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ = DownloadManager.shared      // also recreates the video-stream session
         _ = LiveActivityController.shared
         ProStore.shared.start()
+        // Barq only runs while it is open; iOS just wants to hear about its background task at launch.
+        BackgroundActivity.registerHandlers()
         return true
+    }
+
+    /// Barq's screens are made for an upright phone.
+    @MainActor static var portraitOnly = false {
+        didSet {
+            guard portraitOnly != oldValue else { return }
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                if portraitOnly { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+            }
+        }
+    }
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.portraitOnly ? .portrait : .allButUpsideDown
     }
 
     /// iOS relaunched the app in the background because transfers finished.
@@ -153,6 +171,7 @@ struct AppShell: View {
         #if DEBUG
         .task { await DemoDirector.run(router: AppRouter.shared) }
         .task { await ReliabilityProbe.runIfAsked() }
+        .task { await BarqProbe.runIfAsked() }
         #endif
         .onChange(of: languageChoice) { _, _ in
             DownloadManager.shared.appDidBecomeActive() // re-render the Live Activity in the new language

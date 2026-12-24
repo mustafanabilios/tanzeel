@@ -312,6 +312,7 @@ struct FolderView: View {
         }
         .onDisappear { watcher.stop() }
         .onChange(of: manager.snapshot.lastFinishedName) { _, _ in reload() }
+        .onChange(of: BarqHost.shared.filesVersion) { _, _ in reload() }
         .refreshable { reload() }
     }
 
@@ -321,6 +322,12 @@ struct FolderView: View {
         List {
             if isRoot, let storage {
                 StorageCapsule(used: storage.used, free: storage.free)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if isRoot, search.isEmpty {
+                BarqHeroCard()
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -372,6 +379,9 @@ struct FolderView: View {
             Button { Unzipper.run(entry.url) } label: { Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper") }
         }
         ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+        Button { BarqHost.shared.open(sending: entry.url) } label: {
+            Label(tr("أرسل بواسطة برق", "Send with Barq"), systemImage: "bolt.fill")
+        }
         Button {
             renameText = entry.name
             renaming = entry
@@ -438,6 +448,9 @@ struct FolderView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top) {
+            if isRoot { BarqHeroCard().padding(.horizontal, 16).padding(.top, 4) }
+        }
     }
 
     // MARK: Actions

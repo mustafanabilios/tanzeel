@@ -36,7 +36,13 @@ struct PaywallView: View {
 
             ScrollView {
                 VStack(spacing: 20) {
-                    SpeedDuelHero(accent: gold, lang: lang, active: appeared, compact: true)
+                    Group {
+                        if reason == .barq {
+                            BarqPhones(right: "smartphone", size: 112)
+                        } else {
+                            SpeedDuelHero(accent: gold, lang: lang, active: appeared, compact: true)
+                        }
+                    }
                         .frame(height: 196)
                         .padding(.top, 34)
                         .paywallReveal(appeared, 0.0)
@@ -94,7 +100,9 @@ struct PaywallView: View {
                 .foregroundStyle(LinearGradient(colors: [.white, gold], startPoint: .top, endPoint: .bottom))
                 .minimumScaleFactor(0.7)
                 .lineLimit(2)
-            Text(variant == .a
+            Text(reason == .barq
+                 ? tr("بين آيفون وآيفون، أو آيفون وأندرويد. مباشرة، وبدون إنترنت.", "Between iPhones, or iPhone and Android. Direct, no internet needed.")
+                 : variant == .a
                  ? tr("نفس الملف، بأربع أضعاف الطرق. وكل أدوات Pro معه.", "Same file, four times the lanes. Every Pro tool included.")
                  : tr("دفعة واحدة، وTanzeel كامل إلك للأبد.", "One payment. All of Tanzeel, yours for good."))
                 .font(.system(size: 16, weight: .medium, design: .rounded))
@@ -222,7 +230,7 @@ struct PaywallView: View {
                     passIcon("bolt.horizontal.fill", "×16")
                     passIcon("clock.badge.checkmark.fill", tr("جدولة", "Schedule"))
                     passIcon("faceid", "Face ID")
-                    passIcon("doc.zipper", "ZIP")
+                    passIcon("bolt.fill", tr("برق", "Barq"))
                 }
             }
             .padding(22)
@@ -365,7 +373,8 @@ private struct AbilityReel: View {
     }
 
     private var rowA: [Item] {
-        [Item(symbol: "bolt.horizontal.fill", text: tr("حتى ×16 اتصال", "Up to ×16 lanes")),
+        [Item(symbol: "bolt.fill", text: tr("برق بين الأجهزة", "Barq phone to phone")),
+         Item(symbol: "bolt.horizontal.fill", text: tr("حتى ×16 اتصال", "Up to ×16 lanes")),
          Item(symbol: "clock.badge.checkmark.fill", text: tr("جدولة بالليل", "Schedule overnight")),
          Item(symbol: "flame.fill", text: tr("نمط Turbo", "Turbo mode")),
          Item(symbol: "square.stack.3d.up.fill", text: tr("ملفات بلا حد", "Unlimited files"))]
