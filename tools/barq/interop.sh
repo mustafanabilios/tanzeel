@@ -20,7 +20,7 @@ DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for 
 phone() { # name → boots a fresh simulator, prints its id
   local id; id=$(xcrun simctl create "$1" "$DTYPE" "$RUNTIME"); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
   # A fresh simulator keeps itself busy for a while; wait until it calms down.
-  for _ in $(seq 24); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 40 ] && break; sleep 10; done
+  for _ in $(seq 9); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 40 ] && break; sleep 10; done
   echo "$id"
 }
 home() { xcrun simctl get_app_container "$1" "$2" data; }
