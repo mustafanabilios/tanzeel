@@ -496,5 +496,17 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "«%@» se conserva hasta aquí: abre Tanzeel y actualiza el enlace para continuar.",
 "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app.": "• No cierres la app desde el selector de apps durante una transferencia: iOS la detiene al forzar el cierre. Se reanuda automáticamente donde se quedó al volver a abrirla.",
 "• Share a file link from Safari or Telegram to Tanzeel Files using the share sheet.": "• Comparte el enlace de un archivo desde Safari o Telegram a Tanzeel Files con el menú Compartir.",
-"• Shortcuts link: tanzeel://add?url=LINK": "• Enlace para Atajos: tanzeel://add?url=LINK"
+"• Shortcuts link: tanzeel://add?url=LINK": "• Enlace para Atajos: tanzeel://add?url=LINK",
+"Couldn't compare the new link with the saved parts — try again": "No se pudo comparar el nuevo enlace con las partes guardadas. Inténtalo de nuevo",
+"Checking it's the same file…": "Comprobando que es el mismo archivo…",
+"A different file": "Un archivo distinto",
+"This isn't the same as “%@” — it transfers as a new file, and the saved parts are kept": "No es el mismo que «%@»: se transfiere como archivo nuevo y las partes guardadas se conservan",
+"Checking the file…": "Comprobando el archivo…",
+"The file changed on the site": "El archivo cambió en el sitio",
+"“%@” starts again with the new version": "«%@» empieza de nuevo con la nueva versión",
+"Not enough space to put the file together — every part is kept. Free up some space, then resume.": "No hay espacio suficiente para unir el archivo; se conservan todas las partes. Libera espacio y reanuda.",
+"The site asked for a short break — continues by itself": "El sitio pidió una breve pausa; continúa solo",
+"The site asked us to wait — continues by itself at %@": "El sitio pidió esperar; continúa solo a las %@",
+"It must be the exact same file: it's compared with the saved parts before continuing.": "Tiene que ser exactamente el mismo archivo: se compara con las partes guardadas antes de continuar.",
+"That's a different file: same size, other content. The saved parts weren't touched.": "Es un archivo distinto: mismo tamaño, otro contenido. Las partes guardadas no se han tocado."
 }

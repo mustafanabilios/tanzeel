@@ -66,7 +66,7 @@ enum ServerWait {
         entries[name] = Entry(until: max(until, old ?? until))
         UserDefaults.standard.set(try? JSONEncoder().encode(entries.filter { $0.value.until > Date() }), forKey: key)
         guard let old else { return .new }
-        if old > Date() { return .known }
+        if old > Date() { return until.timeIntervalSince(old) > 2 ? .new : .known }
         return Date().timeIntervalSince(old) < 60 ? .again : .new
     }
 

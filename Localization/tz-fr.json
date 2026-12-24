@@ -497,5 +497,17 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "« %@ » est conservé jusqu’ici — ouvrez Tanzeel et actualisez le lien pour continuer.",
 "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app.": "• Ne fermez pas l'app depuis le sélecteur d'apps pendant un transfert — iOS l'arrête en cas de fermeture forcée. Il reprend automatiquement là où il s'était arrêté à la réouverture.",
 "• Share a file link from Safari or Telegram to Tanzeel Files using the share sheet.": "• Partagez le lien d'un fichier depuis Safari ou Telegram vers Tanzeel Files avec le menu Partager.",
-"• Shortcuts link: tanzeel://add?url=LINK": "• Lien Raccourcis : tanzeel://add?url=LINK"
+"• Shortcuts link: tanzeel://add?url=LINK": "• Lien Raccourcis : tanzeel://add?url=LINK",
+"Couldn't compare the new link with the saved parts — try again": "Impossible de comparer le nouveau lien aux parties enregistrées. Réessayez",
+"Checking it's the same file…": "Vérification qu’il s’agit du même fichier…",
+"A different file": "Un autre fichier",
+"This isn't the same as “%@” — it transfers as a new file, and the saved parts are kept": "Ce n’est pas le même que « %@ » : il est transféré comme nouveau fichier et les parties enregistrées sont conservées",
+"Checking the file…": "Vérification du fichier…",
+"The file changed on the site": "Le fichier a changé sur le site",
+"“%@” starts again with the new version": "« %@ » recommence avec la nouvelle version",
+"Not enough space to put the file together — every part is kept. Free up some space, then resume.": "Pas assez d’espace pour assembler le fichier ; toutes les parties sont conservées. Libérez de l’espace, puis reprenez.",
+"The site asked for a short break — continues by itself": "Le site a demandé une courte pause ; la suite est automatique",
+"The site asked us to wait — continues by itself at %@": "Le site a demandé d’attendre ; reprise automatique à %@",
+"It must be the exact same file: it's compared with the saved parts before continuing.": "Ce doit être exactement le même fichier : il est comparé aux parties enregistrées avant de continuer.",
+"That's a different file: same size, other content. The saved parts weren't touched.": "C’est un autre fichier : même taille, contenu différent. Les parties enregistrées n’ont pas été modifiées."
 }

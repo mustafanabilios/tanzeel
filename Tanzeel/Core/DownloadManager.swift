@@ -926,6 +926,12 @@ final class DownloadManager {
             try? fm.removeItem(at: incoming) // an answer to a request from before starting over
             return
         }
+        if let index = index(of: id), items[index].finishedPieces.isEmpty, let tag = arrival.tag, arrival.statusCode == 206,
+           arrival.contentRange?.total == items[index].totalBytes, !items[index].knownTags.isEmpty, !items[index].knownTags.contains(tag) {
+            // Nothing is here yet, so nothing can be mixed: the first piece names the version.
+            items[index].validator = tag
+            items[index].trustedTags = nil
+        }
         if Self.isFast(taskIdentifier) {
             // An extra copy never decides anything about the transfer: good bytes or nothing.
             if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
@@ -963,6 +969,7 @@ final class DownloadManager {
         }
         let piece = pieces[position]
         guard !piece.done else {
+            wastedBytes += max(0, arrival.fileSize)
             try? fm.removeItem(at: incoming)
             return
         }
@@ -1480,8 +1487,10 @@ final class DownloadManager {
         probing.insert(id)
         items[index].note = tr("بنتأكد إنه نفس الملف…", "Checking it's the same file…")
         Task { @MainActor in
-            let answer: SameFile.Answer = finished.isEmpty ? .same(tags: [])
-                : await SameFile.check(request, id: target, pieces: finished, total: probe.totalBytes)
+            var answer = SameFile.Answer.same(tags: [])
+            if !finished.isEmpty {
+                answer = await SameFile.check(request, id: target, pieces: finished, total: probe.totalBytes)
+            }
             self.probing.remove(id)
             guard let index = self.index(of: id), self.items[index].state == .waiting else { return }
             guard case .same(let tags) = answer, let old = self.items.first(where: { $0.id == target }),
@@ -1614,8 +1623,10 @@ final class DownloadManager {
             try? FileManager.default.removeItem(at: resumeURL)
             task.taskDescription = TaskTag(id: id, piece: piece.index, lane: lane).description
             if let begin { task.earliestBeginDate = begin }
-            // Earlier pieces first, so the file fills in roughly from the start.
-            task.priority = position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
+            // Earlier pieces first, so the file fills in roughly from the start. (One that an extra
+            // copy is already bringing can wait.)
+            task.priority = fastTasks[id]?[piece.index] != nil ? URLSessionTask.lowPriority
+                : (position < firstBatch ? URLSessionTask.highPriority : URLSessionTask.defaultPriority)
             position += 1
             pieceQueuedAt[id, default: [:]][piece.index] = Self.uptime + (begin.map { max(0, $0.timeIntervalSinceNow) } ?? 0)
             if inBackground || begin != nil, !resumedTasks.contains(task.laneKey) { heldBack[id, default: []].insert(piece.index) }
@@ -1952,7 +1963,7 @@ final class DownloadManager {
         if let notBefore, notBefore > (task.earliestBeginDate ?? .distantPast) { task.earliestBeginDate = notBefore }
         let wait = ServerWait.until(items[index].url)
         if let wait, wait > (task.earliestBeginDate ?? .distantPast) { task.earliestBeginDate = wait }
-        items[index].note = wait.map(ServerWait.text) ?? items[index].note
+        items[index].note = wait.map { ServerWait.text($0) } ?? items[index].note
         tasks[id] = task
         items[index].state = items[index].bytesWritten > 0 ? .downloading : .waiting
         items[index].errorMessage = nil
@@ -2068,7 +2079,7 @@ final class DownloadManager {
                     self.items[index].unproven = true
                 }
                 self.stopIfRange(id)
-                if status == 416 { self.stepAside(id, pieceIndex: pieceIndex, status: status) } else { self.startPieces(id) }
+                if status == 416 || passed > 3 { self.stepAside(id, pieceIndex: pieceIndex, status: status) } else { self.startPieces(id) }
             case .different:
                 self.restartForNewVersion(id)
             case .noRanges:
@@ -2378,7 +2389,7 @@ final class DownloadManager {
         // Queued now, started by the system after the back-off — works while the app is suspended.
         startTask(for: id, notBefore: Date().addingTimeInterval(delay))
         items[index].state = .waiting
-        items[index].note = ServerWait.until(items[index].url).map(ServerWait.text) ?? message
+        items[index].note = ServerWait.until(items[index].url).map { ServerWait.text($0) } ?? message
     }
 
     /// Pieces queued from the background that haven't started yet: queue them again now that the

@@ -497,5 +497,17 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "„%@“ ist bis hierher gesichert – öffne Tanzeel und aktualisiere den Link, um weiterzumachen.",
 "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app.": "• Wische die App während einer Übertragung nicht aus dem App-Umschalter – iOS stoppt sie beim erzwungenen Beenden. Beim nächsten Öffnen geht es automatisch dort weiter, wo es aufgehört hat.",
 "• Share a file link from Safari or Telegram to Tanzeel Files using the share sheet.": "• Teile einen Dateilink aus Safari oder Telegram über das Teilen-Menü mit Tanzeel Files.",
-"• Shortcuts link: tanzeel://add?url=LINK": "• Kurzbefehle-Link: tanzeel://add?url=LINK"
+"• Shortcuts link: tanzeel://add?url=LINK": "• Kurzbefehle-Link: tanzeel://add?url=LINK",
+"Couldn't compare the new link with the saved parts — try again": "Der neue Link konnte nicht mit den gespeicherten Teilen verglichen werden. Bitte erneut versuchen",
+"Checking it's the same file…": "Prüfe, ob es dieselbe Datei ist…",
+"A different file": "Eine andere Datei",
+"This isn't the same as “%@” — it transfers as a new file, and the saved parts are kept": "Das ist nicht dieselbe wie „%@“ – sie wird als neue Datei übertragen, die gespeicherten Teile bleiben erhalten",
+"Checking the file…": "Datei wird geprüft…",
+"The file changed on the site": "Die Datei wurde auf der Website geändert",
+"“%@” starts again with the new version": "„%@“ beginnt mit der neuen Version von vorn",
+"Not enough space to put the file together — every part is kept. Free up some space, then resume.": "Nicht genug Speicherplatz, um die Datei zusammenzusetzen – alle Teile bleiben erhalten. Platz schaffen und dann fortsetzen.",
+"The site asked for a short break — continues by itself": "Die Website bittet um eine kurze Pause – geht von selbst weiter",
+"The site asked us to wait — continues by itself at %@": "Die Website bittet zu warten – geht um %@ von selbst weiter",
+"It must be the exact same file: it's compared with the saved parts before continuing.": "Es muss genau dieselbe Datei sein: Sie wird vor dem Fortsetzen mit den gespeicherten Teilen verglichen.",
+"That's a different file: same size, other content. The saved parts weren't touched.": "Das ist eine andere Datei: gleiche Größe, anderer Inhalt. Die gespeicherten Teile wurden nicht verändert."
 }

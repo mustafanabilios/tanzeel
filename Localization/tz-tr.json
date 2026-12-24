@@ -497,5 +497,17 @@
 "“%@” is kept so far — open Tanzeel and refresh the link to continue.": "“%@” buraya kadar saklandı — devam etmek için Tanzeel'i açıp bağlantıyı yenileyin.",
 "• Don't swipe the app away from the app switcher during a transfer — iOS stops it on force-quit. It resumes automatically from where it stopped when you reopen the app.": "• Aktarım sırasında uygulamayı uygulama değiştiriciden kaydırıp kapatmayın — iOS zorla kapatmada aktarımı durdurur. Uygulamayı yeniden açtığınızda kaldığı yerden otomatik devam eder.",
 "• Share a file link from Safari or Telegram to Tanzeel Files using the share sheet.": "• Safari veya Telegram'dan bir dosya bağlantısını paylaşma menüsüyle Tanzeel Files'a gönderin.",
-"• Shortcuts link: tanzeel://add?url=LINK": "• Kestirmeler bağlantısı: tanzeel://add?url=LINK"
+"• Shortcuts link: tanzeel://add?url=LINK": "• Kestirmeler bağlantısı: tanzeel://add?url=LINK",
+"Couldn't compare the new link with the saved parts — try again": "Yeni bağlantı kayıtlı parçalarla karşılaştırılamadı. Tekrar deneyin",
+"Checking it's the same file…": "Aynı dosya mı kontrol ediliyor…",
+"A different file": "Farklı bir dosya",
+"This isn't the same as “%@” — it transfers as a new file, and the saved parts are kept": "Bu, “%@” ile aynı değil; yeni dosya olarak aktarılıyor ve kayıtlı parçalar korunuyor",
+"Checking the file…": "Dosya kontrol ediliyor…",
+"The file changed on the site": "Dosya sitede değişti",
+"“%@” starts again with the new version": "“%@” yeni sürümle baştan başlıyor",
+"Not enough space to put the file together — every part is kept. Free up some space, then resume.": "Dosyayı birleştirmek için yeterli alan yok; tüm parçalar korunuyor. Yer açıp devam edin.",
+"The site asked for a short break — continues by itself": "Site kısa bir ara istedi; kendiliğinden devam eder",
+"The site asked us to wait — continues by itself at %@": "Site beklememizi istedi; saat %@ itibarıyla kendiliğinden devam eder",
+"It must be the exact same file: it's compared with the saved parts before continuing.": "Tam olarak aynı dosya olmalı: devam etmeden önce kayıtlı parçalarla karşılaştırılır.",
+"That's a different file: same size, other content. The saved parts weren't touched.": "Bu farklı bir dosya: aynı boyut, başka içerik. Kayıtlı parçalara dokunulmadı."
 }
