@@ -74,7 +74,7 @@ finish_probe() { # name
 }
 
 two_phones() { # sender app, sender id, receiver app, receiver id
-  local R S RD SD FIRST="" ROUNDS="${ROUNDS:-8}"
+  local R S RD SD FIRST="" ROUNDS="${ROUNDS:-5}" # Barq measures speed with other files after five
   # A small screen: these machines draw without a graphics chip, and Barq 1.2 draws a lot.
   local SMALL; SMALL=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith(('iPhone SE (3', 'iPhone 16e', 'iPhone 17e'))];print(d[0] if d else '')")
   DTYPE="${SMALL:-$DTYPE}"
