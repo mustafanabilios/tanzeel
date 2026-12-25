@@ -16,6 +16,13 @@ T0=$(date +%s)
 say() { echo "[$(( $(date +%s) - T0 )) s] $*"; }
 # simctl sometimes never returns on a busy machine.
 sim() { perl -e 'alarm shift; exec @ARGV' 120 xcrun simctl "$@"; }
+put() { # device, app: installs it, and makes sure it is really there
+  for try in 1 2 3 4 5; do
+    perl -e 'alarm shift; exec @ARGV' 400 xcrun simctl install "$1" "$2" && return 0
+    echo "install: try $try did not finish"; sleep 10
+  done
+  bad "could not install $(basename "$2")"; return 1
+}
 ok() { echo "OK $*"; }
 bad() { echo "FAILED $*"; FAILS=$((FAILS + 1)); }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
@@ -69,7 +76,7 @@ finish_probe() { # name
 two_phones() { # sender app, sender id, receiver app, receiver id
   local R S RD SD FIRST="" ROUNDS="${ROUNDS:-4}"
   R=$(phone receiver); S=$(phone sender)
-  sim install "$R" "$3"; sim install "$S" "$1"
+  put "$R" "$3"; put "$S" "$1"
   clang -o "$W/reclaim" "$SRC/interop/c/reclaim.c" 2>/dev/null
   # If the machine is too slow, say how far it got instead of vanishing.
   ( sleep 2400; echo "TOO SLOW, so far:"; cat "$(home "$S" "$2")/Documents/auto.log" "$(home "$R" "$4")/Documents/auto.log"; kill $$ ) & local DOG=$!
@@ -117,16 +124,16 @@ tanzeel-to-tanzeel) two_phones "$TANZEEL" $TID "$TANZEEL" $TID;;
 barq-to-tanzeel) two_phones "$BARQ" $BID "$TANZEEL" $TID;;
 tanzeel-to-barq) two_phones "$TANZEEL" $TID "$BARQ" $BID;;
 gate)
-  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
+  P=$(phone tanzeel); put "$P" "$TANZEEL"
   TARGS=(-onboarding.completed YES -pro.legacyUser YES -AppleLanguages "(en)")
   probe gate && waitfor "$(probe_log)" END 90 || bad "gate did not finish"
   sed 's/^/  /' "$(probe_log)"; FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)")));;
 screens)
-  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
+  P=$(phone tanzeel); put "$P" "$TANZEEL"
   probe screens && finish_probe screens 180;;
 myfiles)
   P=$(phone tanzeel); R=$(phone receiver)
-  sim install "$P" "$TANZEEL"; sim install "$R" "$BARQ"
+  put "$P" "$TANZEEL"; put "$R" "$BARQ"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D/Trip photos/Day 1"
   dd if=/dev/urandom of="$D/محاضرة 1.mp4" bs=1048576 count=60 2>/dev/null
   for i in 1 2 3; do dd if=/dev/urandom of="$D/Trip photos/Day 1/IMG_$i.jpg" bs=1024 count=$((900 * i)) 2>/dev/null; done
@@ -145,7 +152,7 @@ myfiles)
   check "the folder arrived as a zip with the same photos" "diff -r '$W/unzipped/Trip photos' '$W/before/Trip photos'"
   check "the originals are untouched" "cmp '$D/محاضرة 1.mp4' '$W/before/محاضرة 1.mp4' && diff -r '$D/Trip photos' '$W/before/Trip photos'";;
 android)
-  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
+  P=$(phone tanzeel); put "$P" "$TANZEEL"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D" "$W/classes" "$W/back"
   dd if=/dev/urandom of="$D/to android.mov" bs=1048576 count=80 2>/dev/null
   dd if=/dev/urandom of="$W/back/صورة.jpg" bs=1000 count=3457 2>/dev/null
@@ -161,7 +168,7 @@ android)
   check "the Android got the file identical" "cmp '$W/got/to android.mov' '$D/to android.mov'"
   check "its files are in My Files › Received, photos and videos too" "diff -r '$W/back' '$D/Received'";;
 web)
-  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
+  P=$(phone tanzeel); put "$P" "$TANZEEL"
   D="$(home "$P" $TID)/Documents"; mkdir -p "$D"
   dd if=/dev/urandom of="$D/to browser.bin" bs=1048576 count=50 2>/dev/null
   dd if=/dev/urandom of="$W/up.mov" bs=1048576 count=40 2>/dev/null
