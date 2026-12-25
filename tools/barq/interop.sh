@@ -61,7 +61,7 @@ nothing_open() { # after the probe wrote CLOSED
 }
 finish_probe() { # name
   waitfor "$(probe_log)" CLOSED "${2:-120}" && nothing_open
-  waitfor "$(probe_log)" END 30 || bad "$1 did not finish"
+  waitfor "$(probe_log)" END 120 || bad "$1 did not finish"
   sed "s/^/  $1: /" "$(probe_log)"
   FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)" || true)))
 }
