@@ -74,13 +74,18 @@ finish_probe() { # name
 }
 
 two_phones() { # sender app, sender id, receiver app, receiver id
-  local R S RD SD FIRST="" ROUNDS="${ROUNDS:-4}"
+  local R S RD SD FIRST="" ROUNDS="${ROUNDS:-8}"
+  # A small screen: these machines draw without a graphics chip, and Barq 1.2 draws a lot.
+  local SMALL; SMALL=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith(('iPhone SE (3', 'iPhone 16e', 'iPhone 17e'))];print(d[0] if d else '')")
+  DTYPE="${SMALL:-$DTYPE}"
   R=$(phone receiver); S=$(phone sender)
   put "$R" "$3"; put "$S" "$1"
   clang -o "$W/reclaim" "$SRC/interop/c/reclaim.c" 2>/dev/null
   # If the machine is too slow, say how far it got instead of vanishing.
-  ( sleep 2400; echo "TOO SLOW, so far:"; cat "$(home "$S" "$2")/Documents/auto.log" "$(home "$R" "$4")/Documents/auto.log"; kill $$ ) & local DOG=$!
+  ( sleep 4200; echo "TOO SLOW, so far:"; cat "$(home "$S" "$2")/Documents/auto.log" "$(home "$R" "$4")/Documents/auto.log"; kill $$ ) & local DOG=$!
   say "phones are up"
+  for _ in $(seq 60); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 60 ] && break; sleep 10; done
+  say "begins with a load of $(sysctl -n vm.loadavg)"
   begin "$R" "$4" receive || return
   say "receiver ready"
   # The Mac sees what the simulator announces to phones nearby.
@@ -105,6 +110,15 @@ two_phones() { # sender app, sender id, receiver app, receiver id
   done
   kill $DOG 2>/dev/null
   sed 's/^/  sender: /' "$SD/auto.log"; sed 's/^/  receiver: /' "$RD/auto.log"
+  if [ "$(grep -c ' OK ' "$SD/auto.log")" != "$ROUNDS" ]; then
+    # What each side saw, and moments when a phone could not draw.
+    for side in "$S $2 sender" "$R $4 receiver"; do
+      set -- $side "$@"; local H; H="$(home "$1" "$2")"
+      echo "== $3: connections.log"; tail -60 "$H/Library/Caches/connections.log" 2>/dev/null
+      echo "== $3: motion.log"; tail -40 "$H/Documents/motion.log" 2>/dev/null
+      shift 3
+    done
+  fi
   check "$ROUNDS of $ROUNDS sends arrived" "[ $(grep -c ' OK ' "$SD/auto.log") = $ROUNDS ]"
   python3 - "$RD/Received" $ROUNDS <<'PY' || FAILS=$((FAILS + 1))
 import pathlib, sys
