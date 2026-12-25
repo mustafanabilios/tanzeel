@@ -39,6 +39,19 @@ SENDABLE = [
     ("Engine/ReceiveSession.swift", "final class ReceiveSession {", "final class ReceiveSession: @unchecked Sendable {"),
 ]
 
+# Files of Barq that Tanzeel does without. Their texts aren't copied either.
+SKIPPED = {
+    "UI/OnboardingView.swift",  # Barq's own first pages: Tanzeel has its three-page tour (BarqIntegration)
+}
+
+# Texts Tanzeel leaves out (the lines that show them are removed in `adapt`).
+DROPPED_TEXTS = {"AirDrop and Bluetooth can stay off", "Barq doesn’t need them."}
+
+# What Barq does when it starts. BarqHost does the same when Barq is opened inside Tanzeel, so a new
+# line here needs a look at BarqHost.startFlow and Tanzeel's AppDelegate.
+AT_LAUNCH = ["FileStore.cleanCaches()", "BackgroundActivity.registerHandlers()", "AndroidLink.forgetOldNetworks()",
+             "DotPipeline.prepare()"]
+
 # Words that must never reach the screen (App Review), in the languages Tanzeel ships.
 FORBIDDEN = re.compile(r"download|airdrop|تنزيل|تحميل|حمّل|télécharg|herunterlad|descarg|baixar|unduh|\bindir", re.I)
 
@@ -80,6 +93,8 @@ def copy(root):
     for part in ("Core", "Engine", "Web", "UI"):
         (root / part).mkdir(parents=True)
         for file in sorted((BARQ / "Barq" / part).glob("*.swift")):
+            if f"{part}/{file.name}" in SKIPPED:
+                continue
             shutil.copyfile(file, root / part / file.name)
     (root / "App").mkdir()
     for name in ("SendSelection.swift", "BarqApp.swift", "Demo.swift", "AutoTest.swift"):
@@ -94,19 +109,30 @@ def copy(root):
 
 def adapt(root):
     # 1. Tanzeel is the app: Barq brings only its screens.
+    launch = re.search(r"didFinishLaunchingWithOptions[^{]*\{\n(.*?)\n\s*return true", read(root / "App/BarqApp.swift"), re.S)
+    if not launch or [line.strip() for line in launch[1].splitlines()] != AT_LAUNCH:
+        problems.append("App/BarqApp.swift: Barq does something else when it starts. Look at BarqHost.startFlow, then update AT_LAUNCH.")
     cut_block(root, "App/BarqApp.swift", "@main\nstruct BarqApp: App", "the @main app to remove")
     cut_block(root, "App/BarqApp.swift", "final class AppDelegate", "the app delegate to remove")
     swap(root, "App/BarqApp.swift", "    @StateObject private var flow = Flow()\n", "    @ObservedObject var flow: Flow\n",
          "the root screen's own Flow (Tanzeel passes one in)")
     swap(root, "App/BarqApp.swift", "        .onOpenURL(perform: open)\n", "",
          "opening files from other apps (Tanzeel's own job)")
+    swap(root, "App/BarqApp.swift", """            if !settings.onboarded, !settings.sawIntro {
+                OnboardingView { settings.sawIntro = true }.transition(.opacity)
+            } else if !settings.onboarded {
+""", "            if !settings.onboarded {\n", "Barq's own first pages (Tanzeel has its tour)")
+    swap(root, "Core/AppSettings.swift", "sawIntro = defaults.bool(forKey: Key.sawIntro)", "sawIntro = true // Tanzeel's tour comes first",
+         "whether Barq's own first pages were seen")
+    swap(root, "App/BarqApp.swift", "        return true\n    }\n\n    private func open(_ url: URL) {",
+         "        return BarqHost.shared.playsSplash\n    }\n\n    private func open(_ url: URL) {", "when the lightning is shown")
     swap(root, "App/BarqApp.swift", "https://mustafanabilios.github.io/Barq/support.html", "https://tanzeelapp.surge.sh/support.html",
          "the help link")
     swap(root, "App/BarqApp.swift", "https://mustafanabilios.github.io/Barq/privacy.html", "https://tanzeelapp.surge.sh/privacy.html",
          "the privacy link")
 
     # 2. Settings keys and the history file get names of their own.
-    for key in ("deviceName", "deviceID", "saveMediaToPhotos", "onboarded"):
+    for key in ("deviceName", "deviceID", "saveMediaToPhotos", "onboarded", "sawIntro"):
         swap(root, "Core/AppSettings.swift", f'"{key}"', f'"barq.{key}"', f"the settings key {key}")
     swap(root, "Engine/TransferCenter.swift", '"history.json"', '"barq-history.json"', "the history file")
 
@@ -153,11 +179,29 @@ def adapt(root):
          '                RoundButton(symbol: "questionmark", label: "Help") { BarqHost.shared.replayTour() }\n'
          '                RoundButton(symbol: "gearshape", label: "Settings") { sheet = .settings }\n', "the right of the home header")
 
+    # Barq is itself something shown over Tanzeel, so "nothing covers the app" has to mean "no picker does".
+    swap(root, "UI/Pickers.swift", """            let covered = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\\.windows)
+                .contains { $0.rootViewController?.presentedViewController != nil }
+            if !covered { return }
+""", "            if !BarqHost.isPickerOpen { return }\n", "waiting until a picker has gone")
+    # The connection log is part of Tanzeel's Settings › Share diagnostics, not a gesture nobody knows about.
+    swap(root, "UI/HomeView.swift", """                        .contentShape(Rectangle())
+                        // For finding out why something didn't arrive.
+                        .onLongPressGesture(minimumDuration: 1) {
+                            UIPasteboard.general.string = "Barq \\(Self.version), iOS \\(UIDevice.current.systemVersion)\\n" + ConnectionLog.text
+                            Haptics.success()
+                        }
+""", "", "copying the connection log")
+    # A word App Review objects to.
+    swap(root, "UI/TipsView.swift", """        Tip("checkmark.seal", "AirDrop and Bluetooth can stay off", "Barq doesn’t need them.")
+""", "", "the tip that names another way to send")
+
     # 7. Compiler warnings under iOS 26. Both classes guard their state with a lock.
     for name, old, new in SENDABLE:
         swap(root, name, old, new, "a class to mark as Sendable")
-    swap(root, "UI/Pickers.swift", "        guard let typeID = pickType(provider) else { return nil }\n",
-         "        guard let typeID = pickType(provider) else { return nil }\n        let suggestedName = provider.suggestedName\n",
+    swap(root, "UI/Pickers.swift", "        await withCheckedContinuation { (cont: CheckedContinuation<OutgoingFile?, Never>) in\n",
+         "        let suggestedName = provider.suggestedName\n"
+         "        return await withCheckedContinuation { (cont: CheckedContinuation<OutgoingFile?, Never>) in\n",
          "the name of a picked photo")
     swap(root, "UI/Pickers.swift", "var name = provider.suggestedName ?? url", "var name = suggestedName ?? url", "the name of a picked photo")
     swap(root, "UI/Theme.swift", "static let isSmall = UIScreen.main.bounds.height < 700",
@@ -204,7 +248,7 @@ def web_page(root):
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)";', re.M)
 
 
-def strings():
+def strings(root):
     """Localizable.strings for each of Tanzeel's languages."""
     tables = {}
     for lang in LANGUAGES:
@@ -212,7 +256,11 @@ def strings():
             continue
         source = HERE / "id.strings" if lang == "id" else BARQ / f"Barq/Resources/{lang}.lproj/Localizable.strings"
         tables[lang] = dict(STRING.findall(read(source)))
-    keys = sorted(set().union(*(t for lang, t in tables.items() if lang != "id")))
+    # Texts that only a skipped file shows stay behind with it.
+    kept = "".join(read(file) for file in root.rglob("*.swift"))
+    skipped = "".join(read(BARQ / "Barq" / name) for name in SKIPPED)
+    keys = [key for key in sorted(set().union(*(t for lang, t in tables.items() if lang != "id")))
+            if key not in DROPPED_TEXTS and not (f'"{key}"' in skipped and f'"{key}"' not in kept)]
     # English is written out too, so a phone in Arabic shows English when Tanzeel is set to English.
     tables["en"] = {key: key for key in keys}
     out = {}
@@ -273,6 +321,11 @@ then build and run the `Barq interop` workflow.
 
 - `App/BarqApp.swift`: `@main BarqApp` and `AppDelegate` removed; the root screen takes its `Flow` from
   Tanzeel; files opened from other apps go to Tanzeel; help and privacy links are Tanzeel's.
+- Barq's own first pages (`UI/OnboardingView.swift`) stay out: Tanzeel has its three-page tour. The lightning
+  plays the first time Barq is opened after Tanzeel starts, never on the way to sending a picked file.
+- The tip that names another way of sending is left out.
+- The connection log isn't behind a long press: it is part of Tanzeel's Settings › Share diagnostics.
+- After picking, Barq waits for the picker to go, not for everything that covers Tanzeel (Barq itself does).
 - Renamed because Tanzeel has the same names: {renames}. A file whose name Tanzeel also uses gets the
   prefix `Barq` (`BarqAppSettings.swift`).
 - Settings keys start with `barq.`; the history file is `barq-history.json`.
@@ -314,7 +367,7 @@ def main():
         copy(root)
         adapt(root)
         web_page(root)
-        tables = strings()
+        tables = strings(root)
         check(root, tables)
         protocol(root)
         rename_files(root)

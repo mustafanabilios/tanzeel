@@ -54,14 +54,18 @@ final class PeerService: ObservableObject {
         do {
             let params = NetConfig.tcpParameters(peerToPeer: true)
             params.allowLocalEndpointReuse = true
-            // iOS sometimes keeps the fixed port taken for a while after a restart. Then any other works too.
-            let port = portFailures == 0 ? NWEndpoint.Port(rawValue: NetConfig.peerPort)! : .any
+            // iOS sometimes keeps the fixed port taken for a moment after a restart. If it stays taken, any other works too.
+            let port = portFailures < 3 ? NWEndpoint.Port(rawValue: NetConfig.peerPort)! : .any
             let listener = try NWListener(using: params, on: port)
             var txt = NWTXTRecord()
             txt["n"] = String(BarqSettings.shared.displayName.prefix(60))
             txt["i"] = BarqSettings.shared.deviceID
             txt["v"] = String(NetConfig.protocolVersion)
-            let name = "Barq-" + String(BarqSettings.shared.deviceID.prefix(8))
+            let now = Int(Date().timeIntervalSince1970)
+            txt["s"] = String(now)
+            // A new name every time. Under the old name the other iPhone would answer itself from memory,
+            // with the port and address from last time, and never ask this one.
+            let name = "Barq-" + String(BarqSettings.shared.deviceID.prefix(8)) + "-" + String(now, radix: 36)
             listener.service = NWListener.Service(name: name, type: NetConfig.serviceType, domain: nil, txtRecord: txt.data)
             listener.newConnectionHandler = { connection in
                 IncomingRouter.handle(connection) { await TransferCenter.shared.handleOffer($0) }
@@ -76,6 +80,7 @@ final class PeerService: ObservableObject {
             self.listener = listener
         } catch {
             portFailures += 1
+            ConnectionLog.add("listen: could not start, \(error)")
             retry(after: 0.3)
         }
     }
@@ -92,10 +97,13 @@ final class PeerService: ObservableObject {
             localNetworkDenied = false
             isVisible = true
             portFailures = 0
+            ConnectionLog.add("listen: ready on \(listener?.port?.rawValue ?? 0)")
         case .waiting(let error):
+            ConnectionLog.add("listen: waiting, \(error)")
             if Self.isDenied(error) { localNetworkDenied = true }
             if Self.isPortTaken(error) { tryAnotherPort() }
         case .failed(let error):
+            ConnectionLog.add("listen: failed, \(error)")
             if Self.isDenied(error) { localNetworkDenied = true }
             if Self.isPortTaken(error) { return tryAnotherPort() }
             stopListener()
@@ -108,7 +116,7 @@ final class PeerService: ObservableObject {
     private func tryAnotherPort() {
         portFailures += 1
         stopListener()
-        retry(after: 0.1)
+        retry(after: 0.1 * Double(min(portFailures, 3)))
     }
 
     private static func isPortTaken(_ error: NWError) -> Bool {
@@ -130,14 +138,17 @@ final class PeerService: ObservableObject {
                 guard case .bonjour(let txt) = result.metadata, let id = txt["i"], id != myID else { continue }
                 let name = txt["n"].flatMap { $0.isEmpty ? nil : $0 } ?? "iPhone"
                 let direct = result.interfaces.first { NetConfig.isDirect($0) }
-                if found[id] == nil || direct != nil {
-                    found[id] = PeerDevice(id: id, name: name, endpoint: NWEndpointBox(endpoint: result.endpoint), direct: direct)
-                }
+                let since = txt["s"].flatMap { Int($0) } ?? 0
+                if let known = found[id], known.since > since || (known.since == since && direct == nil) { continue }
+                found[id] = PeerDevice(id: id, name: name, endpoint: NWEndpointBox(endpoint: result.endpoint), direct: direct, since: since)
             }
             let sorted = found.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             Task { @MainActor in
                 guard let self, self.browser != nil else { return }
                 self.peers = sorted
+                ConnectionLog.add("look: " + (sorted.isEmpty ? "nobody" : sorted.map {
+                    "\($0.id.prefix(4)) since \($0.since % 100_000)\($0.direct == nil ? "" : " direct")"
+                }.joined(separator: ", ")) + " in \(results.count) answers")
             }
         }
         browser.stateUpdateHandler = { [weak self, weak browser] state in

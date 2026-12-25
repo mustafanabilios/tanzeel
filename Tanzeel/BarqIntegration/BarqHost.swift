@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// The bridge between Tanzeel and Barq. Every way into Barq goes through `open`, which checks Pro first,
@@ -26,6 +27,11 @@ final class BarqHost {
     private(set) var flow: Flow?
     /// Goes up when Barq closes, so My Files reads its folder again.
     private(set) var filesVersion = 0
+
+    /// Barq's lightning: the first time Barq is opened after Tanzeel starts, as in Barq itself. Not after
+    /// the tour, and never between a picked file and "Who gets it?".
+    private(set) var playsSplash = false
+    private var splashPlayed = false
 
     private var item: URL?
     private var preparing: Task<Void, Never>?
@@ -92,6 +98,9 @@ final class BarqHost {
         defaults.set(true, forKey: Keys.onboardingSeen)
         if !TransferCenter.shared.isBusy { FileStore.cleanCaches() }
         AndroidLink.forgetOldNetworks()
+        if DotPipeline.shared == nil { DotPipeline.prepare() } // the moving picture; nothing waits for it
+        playsSplash = !splashPlayed && item == nil && BarqSettings.shared.onboarded
+        splashPlayed = true
         WiFiMonitor.shared.start()
         let flow = Flow()
         self.flow = flow
@@ -156,6 +165,18 @@ final class BarqHost {
         try? FileManager.default.createDirectory(at: FileStore.receivedFolder, withIntermediateDirectories: true)
         close()
         AppRouter.shared.reveal(FileStore.receivedFolder)
+    }
+
+    /// Apple's photo or file picker is on the screen, or still sliding away.
+    static var isPickerOpen: Bool {
+        for window in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) {
+            var top = window.rootViewController
+            while let next = top?.presentedViewController {
+                if next is PHPickerViewController || next is UIDocumentPickerViewController { return true }
+                top = next
+            }
+        }
+        return false
     }
 
     /// Nothing of Barq keeps listening, looking around or running once it is closed.

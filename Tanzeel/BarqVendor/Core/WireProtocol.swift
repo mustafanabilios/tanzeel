@@ -45,6 +45,8 @@ struct OfferMessage: Codable {
     var files: [OfferFile]
     var streams: Int
     var token: String?
+    /// A small JPEG of the first photo in base64, for the screen only. Barq 1.1 neither sends nor reads it.
+    var picture: String?
 
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.size } }
 }

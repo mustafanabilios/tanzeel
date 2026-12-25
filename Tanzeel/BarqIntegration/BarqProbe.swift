@@ -10,6 +10,7 @@ import SwiftUI
 ///   -barqProbe send           My Files › Send with Barq, for `-barqItem <name>`, to a phone on `-barqPort <n>`
 ///   -barqProbe android        pairs with `-barqCode barq://l?…`, sends `-barqItem`, then waits for files
 ///   -barqProbe web            the browser page, offering `-barqItem`
+///   -barqProbe screens        the lightning, the pickers and the moving picture, as they work inside Tanzeel
 ///   -barqHasPro YES           counts as Pro
 @MainActor
 enum BarqProbe {
@@ -66,6 +67,7 @@ enum BarqProbe {
         case "send": await send(host)
         case "android": await android(host)
         case "web": await web(host)
+        case "screens": await screens(host)
         default: write("unknown scenario")
         }
         write("END")
@@ -137,6 +139,7 @@ enum BarqProbe {
         host.open(sending: item)
         let ready = await wait(30, until: { host.stage == .transfer && host.flow?.screen == .sendWho })
         check("opened on Who gets it", ready)
+        check("no lightning on the way to a picked file", !host.playsSplash)
         write("ready to send \(host.flow?.selection.files.map(\.name) ?? [])")
         check("the original is still there", FileManager.default.fileExists(atPath: item.path))
         let moved = FileManager.default.fileExists(atPath: DownloadPaths.documents.appendingPathComponent("keep.txt").path)
@@ -177,6 +180,48 @@ enum BarqProbe {
         check("See the files opens My Files at Received",
               !host.isOpen && AppRouter.shared.tab == .files && AppRouter.shared.filesPath.last?.lastPathComponent == "Received")
         await closed(host)
+    }
+
+    /// What Barq 1.2 brought, where Tanzeel's side matters.
+    private static func screens(_ host: BarqHost) async {
+        check("nothing of the moving picture is made before Barq opens", DotPipeline.shared == nil)
+        host.open()
+        check("the lightning plays the first time", host.playsSplash)
+        check("the moving picture gets ready", await wait(20, until: { DotPipeline.shared != nil }))
+        await pause(4)
+        check("Barq's own first pages stay out", BarqSettings.shared.sawIntro)
+
+        for name in ["files", "photos"] {
+            var answered = false
+            if name == "files" { Pickers.shared.files { _ in answered = true } } else { Pickers.shared.photos { _ in answered = true } }
+            check("\(name): the picker opens over Barq", await wait(10, until: { BarqHost.isPickerOpen }))
+            await pause(2)
+            let began = Date()
+            topmost()?.dismiss(animated: true)
+            _ = await wait(10, until: { !BarqHost.isPickerOpen })
+            let gone = Date()
+            await Pickers.shared.closed()
+            let waited = Date().timeIntervalSince(gone)
+            check("\(name): Barq goes on as soon as the picker has gone (\(String(format: "%.1f s, then %.2f s", gone.timeIntervalSince(began), waited)))",
+                  !BarqHost.isPickerOpen && waited < 0.5 && host.isOpen && !answered)
+        }
+        host.flow?.go(.receive)
+        check("the next screen appears after a picker", await wait(5, until: { ConnectionLog.text.contains("screen: receive") }))
+        await closed(host)
+
+        host.open()
+        await pause(1.5)
+        check("no lightning the second time", host.isOpen && !host.playsSplash)
+        await closed(host)
+        let shared = DiagnosticsLog.exportCopy().flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        check("Barq's log is part of Share diagnostics", shared.contains("--- Barq ---") && shared.contains("screen: receive"))
+    }
+
+    private static func topmost() -> UIViewController? {
+        var top = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .first(where: \.isKeyWindow)?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
     }
 
     private static func web(_ host: BarqHost) async {

@@ -7,6 +7,7 @@
 #   android    pairing, sending and receiving with Barq for Android's own engine (Java)
 #   web        the browser page: page, file out, file in
 #   gate       without Pro nothing of Barq opens
+#   screens    the lightning, the pickers and the moving picture inside Tanzeel
 set -uo pipefail
 SCENARIO="$1"; TANZEEL="$2"; BARQ="$3"; SRC="$4"
 TID=com.mustafanabil.tanzeel; BID=com.mustafanabil.barq
@@ -120,6 +121,9 @@ gate)
   TARGS=(-onboarding.completed YES -pro.legacyUser YES -AppleLanguages "(en)")
   probe gate && waitfor "$(probe_log)" END 90 || bad "gate did not finish"
   sed 's/^/  /' "$(probe_log)"; FAILS=$((FAILS + $(grep -c FAILED "$(probe_log)")));;
+screens)
+  P=$(phone tanzeel); sim install "$P" "$TANZEEL"
+  probe screens && finish_probe screens 180;;
 myfiles)
   P=$(phone tanzeel); R=$(phone receiver)
   sim install "$P" "$TANZEEL"; sim install "$R" "$BARQ"

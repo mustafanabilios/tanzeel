@@ -6,7 +6,7 @@ struct HomeView: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: Identifiable {
-        case settings, history
+        case settings, history, tips
         var id: Self { self }
     }
 
@@ -27,12 +27,30 @@ struct HomeView: View {
             }
             BigTile(title: "Send", symbol: "arrow.up", filled: true) { flow.go(.sendWhat) }
             BigTile(title: "Receive", symbol: "arrow.down") { flow.go(.receive) }
+            Button {
+                Haptics.tap()
+                sheet = .tips
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "gauge.with.dots.needle.67percent").font(.system(size: 20, weight: .bold))
+                    Text("For top speed").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, minHeight: Theme.isSmall ? 48 : 56)
+                .background(Theme.card, in: Capsule())
+            }
+            .buttonStyle(PressStyle())
         }
         .padding(20)
+        #if DEBUG
+        .onAppear { if Demo.name?.hasPrefix("tips") == true { sheet = .tips } }
+        #endif
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .settings: BarqSettingsView()
             case .history: HistoryView()
+            case .tips: TipsView()
             }
         }
     }

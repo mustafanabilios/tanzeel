@@ -18,15 +18,6 @@ struct SendWhatView: View {
 struct PickTiles: View {
     @ObservedObject var selection: SendSelection
     let onReady: () -> Void
-    @State private var picker: Picker?
-    /// What to do with the picks once the picker is completely gone. Changing screens under a closing
-    /// picker can leave the app frozen, and files are ready so fast that it used to happen.
-    @State private var picked: (() -> Void)?
-
-    private enum Picker: Identifiable {
-        case photos, files
-        var id: Self { self }
-    }
 
     var body: some View {
         Group {
@@ -42,42 +33,18 @@ struct PickTiles: View {
                 }
             } else {
                 VStack(spacing: 16) {
-                    BigTile(title: "Photos", symbol: "photo.on.rectangle.angled", filled: true) { picker = .photos }
-                    BigTile(title: "Files", symbol: "folder") { picker = .files }
+                    BigTile(title: "Photos", symbol: "photo.on.rectangle.angled", filled: true) {
+                        Pickers.shared.photos { selection.add(media: $0, then: onReady) }
+                    }
+                    BigTile(title: "Files", symbol: "folder") {
+                        Pickers.shared.files { selection.add(documents: $0, then: onReady) }
+                    }
                 }
             }
         }
-        .sheet(item: $picker, onDismiss: usePicked) { kind in
-            switch kind {
-            case .photos:
-                MediaPicker { results in
-                    finish { selection.add(media: results, then: onReady) }
-                }
-                .ignoresSafeArea()
-            case .files:
-                DocumentPicker { urls in
-                    finish { selection.add(documents: urls, then: onReady) }
-                }
-                .ignoresSafeArea()
-            }
+        .alert(Text("Couldn’t read or save a file."), isPresented: $selection.nothingCame) {
+            Button("OK", role: .cancel) {}
         }
-    }
-
-    private func finish(_ action: @escaping () -> Void) {
-        picked = action
-        // The Files picker sometimes closes itself before it reports what was chosen.
-        guard picker != nil else { return usePicked() }
-        picker = nil
-        Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            usePicked()
-        }
-    }
-
-    private func usePicked() {
-        let action = picked
-        picked = nil
-        action?()
     }
 }
 

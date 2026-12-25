@@ -10,6 +10,7 @@ final class BarqSettings: ObservableObject {
         static let deviceID = "barq.deviceID"
         static let saveMedia = "barq.saveMediaToPhotos"
         static let onboarded = "barq.onboarded"
+        static let sawIntro = "barq.sawIntro"
     }
 
     private let defaults = UserDefaults.standard
@@ -26,6 +27,11 @@ final class BarqSettings: ObservableObject {
         didSet { defaults.set(onboarded, forKey: Key.onboarded) }
     }
 
+    /// The pages that explain Barq the first time.
+    @Published var sawIntro: Bool {
+        didSet { defaults.set(sawIntro, forKey: Key.sawIntro) }
+    }
+
     let deviceID: String
 
     private init() {
@@ -34,6 +40,7 @@ final class BarqSettings: ObservableObject {
         deviceName = defaults.string(forKey: Key.deviceName) ?? ""
         saveMediaToPhotos = defaults.bool(forKey: Key.saveMedia)
         onboarded = defaults.bool(forKey: Key.onboarded)
+        sawIntro = true // Tanzeel's tour comes first
         if let id = defaults.string(forKey: Key.deviceID) {
             deviceID = id
         } else {

@@ -6,6 +6,16 @@ import SwiftUI
 enum Demo {
     static var name: String? { UserDefaults.standard.string(forKey: "demo") }
     static var isOn: Bool { name != nil }
+    /// Stops the moving picture this many seconds after "yes".
+    static private(set) var clock: Double?
+
+    /// Stops the splash at this moment: `-demo splash -splashClock 0.4`.
+    static var splashClock: Double? {
+        guard name == "splash" else { return nil }
+        return UserDefaults.standard.double(forKey: "splashClock")
+    }
+    /// Which of the first pages: `-demo intro2`.
+    static var page: Int? { name.flatMap { $0.hasPrefix("intro") ? Int($0.dropFirst(5)).map { $0 - 1 } : nil } }
 
     /// The phone's owner, then the people around.
     private static var names: [String] {
@@ -30,7 +40,8 @@ enum Demo {
         let settings = BarqSettings.shared
         let names = names
         settings.deviceName = names[0]
-        settings.onboarded = name != "welcome"
+        settings.onboarded = name != "welcome" && page == nil
+        settings.sawIntro = page == nil
         let friend = names[1]
         let files = (1...12).map { OutgoingFile(demo: "IMG_\($0).HEIC", size: 200_000_000) }
         let peer = PeerDevice(id: "1", name: friend, endpoint: NWEndpointBox(endpoint: .hostPort(host: "127.0.0.1", port: 9)))
@@ -51,27 +62,74 @@ enum Demo {
         case "joining": flow.go(.android); AndroidLink.shared.showDemo(.joining, name: names[2])
         case "web": WebShareCenter.shared.showDemo(); flow.go(.web)
         case "linked": flow.go(.linked); AndroidLink.shared.showDemo(.linked, name: names[2])
-        case "waiting": transfer.delivered = true; TransferCenter.shared.active = transfer
-        case "progress", "hint", "reconnecting":
+        case "waiting":
+            clock = 1
+            transfer.delivered = true
+            show(transfer)
+        case "progress", "hint", "reconnecting", "getting", "strike", "strikeget":
+            clock = name.hasPrefix("strike") ? 0.12 : 3.62
+            if name == "getting" || name == "strikeget" { transfer.direction = .received }
             transfer.phase = .transferring
             transfer.startedAt = Date()
             transfer.transferred = 1_512_000_000
-            transfer.speed = 4_200_000
-            if name != "hint" { transfer.speed = 24_600_000 }
+            transfer.speed = name == "hint" ? 4_200_000 : 74_600_000
             transfer.suggestLeavingWiFi = name == "hint"
             transfer.reconnecting = name == "reconnecting"
-            TransferCenter.shared.active = transfer
-        case "done":
-            transfer.direction = .received
+            show(transfer)
+        case "reveal", "done", "sent":
+            if name == "reveal" { clock = 6.35 }
+            if name != "sent" { transfer.direction = .received }
             transfer.phase = .done
-            transfer.startedAt = Date().addingTimeInterval(-97.6)
+            transfer.startedAt = Date().addingTimeInterval(-32.2)
             transfer.finishedAt = Date()
             transfer.savedToPhotos = 12
-            TransferCenter.shared.active = transfer
+            show(transfer)
         case "failed":
             transfer.phase = .failed(BarqError.connectionClosed.errorDescription ?? "")
             TransferCenter.shared.active = transfer
+        case "live": Task { await live(transfer) }
         default: break
+        }
+    }
+
+    private static func show(_ transfer: ActiveTransfer) {
+        var transfer = transfer
+        transfer.withDots = true
+        guard DotPipeline.isReady else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { show(transfer) }
+            return
+        }
+        TransferCenter.shared.active = transfer
+        TransferCenter.shared.poster = Poster.sample
+    }
+
+    /// The whole thing in real time, first as the sender and then as the receiver, to film it.
+    private static func live(_ start: ActiveTransfer) async {
+        for direction in [TransferDirection.sent, .received] {
+            var transfer = start
+            transfer.id = UUID()
+            transfer.direction = direction
+            transfer.delivered = true
+            transfer.withDots = true
+            while !DotPipeline.isReady { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if direction == .sent {
+                show(transfer)
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            transfer.phase = .transferring
+            transfer.startedAt = Date()
+            show(transfer)
+            for step in 1...16 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                transfer.speed = 74_600_000
+                transfer.transferred = transfer.totalBytes / 16 * Int64(step)
+                TransferCenter.shared.active = transfer
+            }
+            transfer.phase = .done
+            transfer.finishedAt = transfer.startedAt!.addingTimeInterval(32.2)
+            transfer.savedToPhotos = direction == .received ? 12 : 0
+            TransferCenter.shared.active = transfer
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
     }
 }

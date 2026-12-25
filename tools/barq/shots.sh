@@ -34,6 +34,9 @@ for L in $LANGS; do
   shot "$L" 10-who 6 -demoScene barq -demo who
   shot "$L" 11-progress 6 -demoScene barq -demo progress
   shot "$L" 12-done 6 -demoScene barq -demo done
+  shot "$L" 21-tips 6 -demoScene barq -demo tips
+  shot "$L" 22-tips-android 6 -demoScene barq -demo tipsandroid
+  shot "$L" 23-sent 6 -demoScene barq -demo sent
   if [ "$L" = ar ] || [ "$L" = en ]; then
     shot "$L" 13-welcome 6 -demoScene barq -demo welcome
     shot "$L" 14-receive 6 -demoScene barq -demo receive

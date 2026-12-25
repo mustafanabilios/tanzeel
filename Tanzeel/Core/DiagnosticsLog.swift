@@ -51,6 +51,9 @@ enum DiagnosticsLog {
         var text = "Tanzeel \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "?") "
             + "(\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") ?? "?"))\n"
         if let body = try? String(contentsOf: url, encoding: .utf8) { text += body }
+        // How the phones found each other: no names, file names or addresses in it.
+        let barq = ConnectionLog.text
+        if !barq.isEmpty { text += "\n--- Barq ---\n" + barq + "\n" }
         do {
             try text.write(to: copy, atomically: true, encoding: .utf8)
             return copy

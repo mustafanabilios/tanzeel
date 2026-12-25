@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       runner: { description: "macOS runner image", default: "macos-15-intel" }
-      scenarios: { description: "JSON list", default: '["tanzeel-to-tanzeel","barq-to-tanzeel","tanzeel-to-barq","myfiles","android","web","gate"]' }
+      scenarios: { description: "JSON list", default: '["tanzeel-to-tanzeel","barq-to-tanzeel","tanzeel-to-barq","myfiles","android","web","gate","screens"]' }
       shots: { description: "JSON list of language groups to picture", default: '["ar en","es pt fr","de tr id"]' }
       shots_only: { description: "Only pictures whose name matches", default: "" }
       barq_ref: { description: "Barq branch, tag or commit to test against", default: "main" }

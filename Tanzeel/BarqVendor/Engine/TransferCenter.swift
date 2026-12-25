@@ -10,6 +10,7 @@ struct ActiveTransfer: Equatable {
         case failed(String)
     }
 
+    var id = UUID()
     var direction: TransferDirection
     var peerName: String
     var isAndroid: Bool
@@ -28,6 +29,8 @@ struct ActiveTransfer: Equatable {
     var reconnecting = false
     /// Data goes through a router instead of straight across.
     var viaRouter = false
+    /// The picture travels on screen. Settled at the start, so the screen never changes half way.
+    var withDots = false
     /// Slow because this iPhone sits on a Wi-Fi network: worth telling the person.
     var suggestLeavingWiFi = false
 
@@ -75,6 +78,8 @@ final class TransferCenter: ObservableObject {
     @Published var incoming: IncomingRequest?
     @Published private(set) var history: [TransferRecord] = []
     @Published var notice: String?
+    /// The picture shown while the current transfer runs.
+    @Published var poster: Poster?
 
     private var sendSession: SendSession?
     private var receiveSession: ReceiveSession?
@@ -110,7 +115,19 @@ final class TransferCenter: ObservableObject {
 
     private func send(_ files: [OutgoingFile], target: SendSession.Target, name: String, isAndroid: Bool) {
         guard !isBusy, !files.isEmpty else { return }
-        let session = SendSession(files: files, to: target, senderID: BarqSettings.shared.deviceID, senderName: BarqSettings.shared.displayName)
+        let making = Poster.prepare(files)
+        let session = SendSession(files: files, to: target, senderID: BarqSettings.shared.deviceID, senderName: BarqSettings.shared.displayName) {
+            await making?.value.encoded
+        }
+        if case .iphone(let peer) = target {
+            session.lookAgain = { await MainActor.run { PeerService.shared.peers.first { $0.id == peer.id } } }
+        }
+        ConnectionLog.add("send: \(files.count) files, \(session.totalBytes / 1_000_000) MB to \(isAndroid ? "an Android" : "an iPhone")")
+        poster = nil
+        Task {
+            let made = await making?.value
+            if self.sendSession === session { self.poster = made }
+        }
         sendSession = session
         receiveSession = nil
         active = ActiveTransfer(direction: .sent, peerName: name, isAndroid: isAndroid, fileCount: files.count,
@@ -142,8 +159,10 @@ final class TransferCenter: ObservableObject {
 
     func handleOffer(_ session: ReceiveSession) {
         let offer = session.offer
+        ConnectionLog.add("receive: asked, \(offer.files.count) files")
         dropOlder(from: offer.senderID)
         if isBusy {
+            ConnectionLog.add("receive: busy, so no")
             session.decline(.busy)
             return
         }
@@ -165,13 +184,34 @@ final class TransferCenter: ObservableObject {
             return
         }
         pendingSession = session
-        incoming = IncomingRequest(id: offer.sessionID, senderName: offer.senderName, files: offer.files, totalBytes: offer.totalBytes)
+        let request = IncomingRequest(id: offer.sessionID, senderName: offer.senderName, files: offer.files, totalBytes: offer.totalBytes)
+        incoming = request
+        makeSureItShows(request)
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         let timeout = DispatchWorkItem { [weak self] in
             Task { @MainActor in self?.answer(accept: false) }
         }
         decisionTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 180, execute: timeout)
+    }
+
+    /// The question that is really on the glass, as it says itself when it appears.
+    var shownQuestion: String?
+    /// Goes up when the question has to be drawn again.
+    @Published private(set) var redraw = 0
+
+    /// A question that nobody sees looks like an app that hangs. SwiftUI can forget to draw a screen when much
+    /// changes in the same instant, so this looks, and draws it again if it isn't there.
+    private func makeSureItShows(_ request: IncomingRequest) {
+        Task {
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard incoming?.id == request.id, shownQuestion != request.id else { return }
+                guard UIApplication.shared.applicationState == .active else { continue }
+                ConnectionLog.add("receive: the question did not appear, drawing again")
+                redraw += 1
+            }
+        }
     }
 
     /// A phone sends one batch at a time. A new offer from it means its previous one is over, even if
@@ -207,10 +247,17 @@ final class TransferCenter: ObservableObject {
     private func receive(_ session: ReceiveSession, isAndroid: Bool) {
         receiveSession = session
         sendSession = nil
+        poster = nil
+        let (picture, name) = (session.offer.picture, session.offer.files.first?.name ?? "")
+        Task {
+            let made = await Task.detached(priority: .userInitiated) { Poster.received(picture, firstFile: name) }.value
+            if self.receiveSession === session { self.poster = made }
+        }
         active = ActiveTransfer(direction: .received, peerName: session.offer.senderName, isAndroid: isAndroid,
                                 fileCount: session.offer.files.count, totalBytes: session.totalBytes, phase: .transferring)
+        // Away from the screen's thread, so that "yes" leaves at once, whatever is being drawn.
+        Task.detached(priority: .userInitiated) { await session.accept() }
         started()
-        Task { await session.accept() }
     }
 
     private func handle(_ event: ReceiveSession.Event, from session: ReceiveSession) {
@@ -229,6 +276,15 @@ final class TransferCenter: ObservableObject {
         case .finished(let photos, let files): succeed(photos: photos, files: files)
         case .failed(let error): fail(error)
         }
+    }
+
+    /// How far the current transfer is right now, for the screen. Cheap enough to ask for every frame.
+    var liveFraction: Double {
+        guard let active else { return 0 }
+        if active.phase == .done { return 1 }
+        guard active.totalBytes > 0 else { return 0 }
+        let raw = sendSession?.progress.value ?? receiveSession?.progress.value ?? 0
+        return min(1, max(0, Double(max(raw, active.transferred)) / Double(active.totalBytes)))
     }
 
     // MARK: Lifecycle
@@ -267,6 +323,7 @@ final class TransferCenter: ObservableObject {
     private func started() {
         guard var current = active else { return }
         current.phase = .transferring
+        current.withDots = DotPipeline.isReady
         current.startedAt = Date()
         active = current
         meter.reset()
@@ -318,17 +375,21 @@ final class TransferCenter: ObservableObject {
         current.transferred = current.totalBytes
         current.finishedAt = Date()
         if current.startedAt == nil { current.startedAt = current.finishedAt }
+        ConnectionLog.add(String(format: "done: %@, %.1f MB/s", current.direction == .sent ? "sent" : "received", current.averageSpeed / 1e6)
+                          + (current.viaRouter ? ", through the router" : "") + (WiFiMonitor.shared.isOnWiFi ? ", on a Wi-Fi network" : ""))
         current.savedToPhotos = photos
         current.savedToFiles = files
         active = current
         BackgroundActivity.shared.end(success: true)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // The transfer screen adds the success tap, at the moment the picture is whole.
+        if !current.withDots { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         record(current, succeeded: true)
     }
 
     private func fail(_ error: Error) {
         stopTicker()
         BackgroundActivity.shared.end(success: false)
+        ConnectionLog.add("failed: \(error)")
         guard var current = active, !current.isFinal else { return }
         current.phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         current.reconnecting = false

@@ -37,6 +37,9 @@ struct PeerDevice: Identifiable, Hashable {
     let endpoint: NWEndpointBox
     /// The direct (router-free) interface this phone was seen on, if any.
     var direct: NWInterface?
+    /// When that phone started listening, by its own clock. iPhones remember old addresses of a phone for
+    /// a long time, so the same phone can show up several times: only the latest is real.
+    var since = 0
 
     static func == (lhs: PeerDevice, rhs: PeerDevice) -> Bool { lhs.id == rhs.id && lhs.name == rhs.name }
     func hash(into hasher: inout Hasher) { hasher.combine(id); hasher.combine(name) }

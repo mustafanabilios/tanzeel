@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Progress of the current transfer, then the result.
+/// Progress of the current transfer, then the result. The moving picture is in TransferMotion; what is here
+/// shows failures, and everything on a device that can't draw the dots.
 struct TransferView: View {
     @EnvironmentObject private var flow: Flow
     @ObservedObject private var center = TransferCenter.shared
@@ -8,19 +9,26 @@ struct TransferView: View {
     @ObservedObject private var settings = BarqSettings.shared
 
     var body: some View {
-        VStack(spacing: Theme.isSmall ? 12 : 20) {
-            if let transfer = center.active {
-                PhonePair(from: transfer.direction == .sent ? settings.displayName : transfer.peerName,
-                          to: transfer.direction == .sent ? transfer.peerName : settings.displayName,
-                          moving: transfer.phase == .transferring && !transfer.reconnecting)
-                    .padding(.top, 8)
-                Spacer(minLength: 0)
-                middle(transfer)
-                Spacer(minLength: 0)
-                bottom(transfer)
+        Group {
+            if let transfer = center.active, transfer.canMove {
+                TransferMotion(transfer: transfer, poster: center.poster) { bottom(transfer) }
+                    .id(transfer.id)
+            } else {
+                VStack(spacing: Theme.isSmall ? 12 : 20) {
+                    if let transfer = center.active {
+                        PhonePair(from: transfer.direction == .sent ? settings.displayName : transfer.peerName,
+                                  to: transfer.direction == .sent ? transfer.peerName : settings.displayName,
+                                  moving: transfer.phase == .transferring && !transfer.reconnecting)
+                            .padding(.top, 8)
+                        Spacer(minLength: 0)
+                        middle(transfer)
+                        Spacer(minLength: 0)
+                        bottom(transfer)
+                    }
+                }
+                .padding(24)
             }
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.page.ignoresSafeArea())
     }
@@ -149,6 +157,16 @@ struct TransferView: View {
         } else {
             flow.selection.restore(files)
             flow.go(transfer.isAndroid ? .android : .sendWho)
+        }
+    }
+}
+
+private extension ActiveTransfer {
+    @MainActor var canMove: Bool {
+        switch phase {
+        case .waiting: return DotPipeline.isReady
+        case .transferring, .done: return withDots
+        case .failed: return false
         }
     }
 }
