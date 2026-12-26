@@ -18,7 +18,7 @@ Products (StoreKit 2): Pro Yearly (7-day free trial), Pro Monthly, Pro Lifetime,
 
 FEATURES
 1. Faster transfers: a large file is fetched in parts over several connections in the background URLSession, then joined and verified.
-2. Continue an expired link: paste a fresh link (or reopen the page) to the same file; matched by size.
+2. Continue an expired link: paste a fresh link (or reopen the page) to the same file; checked by size and sample bytes.
 3. Safari Web Extension and a share-sheet action ("Save with Tanzeel").
 4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A. DRM-protected and live streams are refused.
 5. Watch while it arrives: AVPlayer reads the parts already saved through a server inside the app, bound to 127.0.0.1 and only while the player is open.

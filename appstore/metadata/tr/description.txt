@@ -3,6 +3,9 @@ Tanzeel, iPhone için bir dosya düzenleyici ve tarayıcıdır. Saklama hakkına
 TEK DOKUNUŞLA ZIP AÇ
 ZIP arşivini doğrudan yanındaki bir klasöre açın, başka uygulamaya gerek yok. WhatsApp, Mail veya Dosyalar'da bir ZIP mi geldi? Paylaş menüsünden Tanzeel'i seçin, hemen açılsın.
 
+BARQ: TELEFONDAN TELEFONA (PRO)
+Fotoğrafları, videoları ve dosyaları doğrudan yanınızdaki telefona gönderin: kablo yok, internet yok, hesap yok. İki iPhone doğrudan bağlanır: birinde Gönder'e, diğerinde Al'a dokunun. Android telefonda Barq uygulamasındaki kodu tarayın veya aynı Wi-Fi ağında yalnızca tarayıcısını kullanın. Bilgisayarın tarayıcısı da çalışır. Bağlantı koparsa Barq kaldığı yerden devam eder.
+
 GELİRKEN İZLEYİN
 Aktarılmakta olan bir videoda oynat'a dokunun. Kısa sürede başlar, siz izlerken gerisi gelir. İleri atlarsanız önce o bölüm gelir. MP4, MOV ve yayın medyasıyla çalışır.
 
@@ -23,8 +26,9 @@ Yerleşik tarayıcıyı kullanın ve bir dosya bağlantısına dokunun. Tanzeel 
 
 TANZEEL PRO
 Ücretsiz sürüm temel ihtiyaçları karşılar. Pro şunları ekler:
+• Barq: telefonlar arasında dosya gönderin ve alın
 • Dosya başına 4 yerine 16'ya kadar bağlantı
-• Turbo: Uygulama açıkken ek bağlantılar hattınızı sonuna kadar kullanır
+• Turbo: Uygulama açıkken, yalnızca dosyayı hızlandırdıkları sürece eklenen ek bağlantılar
 • Aynı anda sınırsız dosya
 • Planlı aktarımlar (bu gece veya yalnızca Wi-Fi)
 • Aktarım sırası: istediğiniz dosya önce, sırayı düzenleyin

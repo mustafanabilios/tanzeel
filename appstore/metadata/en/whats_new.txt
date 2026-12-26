@@ -1,5 +1,8 @@
-• Watch while it arrives: tap play on a video that's still transferring; the rest comes in while you watch
-• Turbo (Pro): extra connections take the biggest share of your line while the app is open
-• Transfers that keep going: a stuck connection is replaced, and an expired stream link is renewed by itself
-• Much steadier on weak Wi-Fi and mobile data
-• A What's New page after each update
+Barq is here: move files straight from phone to phone.
+
+• Barq (Pro): send photos, videos and files to the phone next to you, with no cable and no internet. iPhone to iPhone, or with an Android phone
+• Send from My Files: press and hold a file or folder, then choose Send with Barq
+• If a file changes on its site halfway, Tanzeel notices and starts it again instead of mixing two versions
+• Close the app while a big file is being joined: it carries on from the same point
+• When a busy site asks for a break, Tanzeel waits, then continues by itself
+• Turbo (Pro) adds connections only while they make the file faster

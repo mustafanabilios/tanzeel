@@ -1,1 +1,1 @@
-large,link,url,keeper,queue,schedule,wifi,private,faceid,sort,epub,archive,descomprimir,carpeta
+large,link,url,send,nearby,queue,schedule,wifi,private,faceid,sort,epub,archive,descomprimir,carpeta

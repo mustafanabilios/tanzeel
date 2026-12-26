@@ -3,6 +3,9 @@ Tanzeel es un organizador de archivos y navegador para iPhone. Guarda en una car
 DESCOMPRIME CON UN TOQUE
 Abre un archivo ZIP directamente en una carpeta a su lado, sin otra app. ¿Te llegó un ZIP por WhatsApp, Mail o Archivos? Elige Tanzeel en el menú Compartir y se descomprime al instante.
 
+BARQ: DE TELÉFONO A TELÉFONO (PRO)
+Envía fotos, vídeos y archivos directamente al teléfono de al lado: sin cable, sin internet y sin cuenta. Dos iPhone se conectan directamente: toca Enviar en uno y Recibir en el otro. Con un teléfono Android, escanea el código en su app Barq o usa solo su navegador en la misma red Wi-Fi. También funciona el navegador de un ordenador. Si se corta la conexión, Barq continúa donde se quedó.
+
 MIRA MIENTRAS LLEGA
 Toca reproducir en un vídeo que aún se está transfiriendo. Empieza en unos momentos y el resto llega mientras lo ves. Si saltas hacia delante, esa parte llega primero. Funciona con MP4, MOV y contenido en streaming.
 
@@ -23,8 +26,9 @@ Usa el navegador integrado y toca el enlace de un archivo. Tanzeel lo captura y 
 
 TANZEEL PRO
 La versión gratuita cubre lo esencial. Pro añade:
+• Barq: envía y recibe archivos entre teléfonos
 • Hasta 16 conexiones por archivo en lugar de 4
-• Turbo: conexiones adicionales que aprovechan tu línea al máximo con la app abierta
+• Turbo: conexiones adicionales con la app abierta, solo mientras aceleran el archivo
 • Archivos ilimitados a la vez
 • Transferencias programadas (esta noche o solo Wi-Fi)
 • Orden de transferencia: cualquier archivo primero y reordena la cola

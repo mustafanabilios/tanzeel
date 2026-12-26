@@ -1,1 +1,1 @@
-Abre archivos ZIP con un toque, guarda archivos grandes desde enlaces y deja que terminen en segundo plano, aunque se corte la conexión. Ahora tú decides el orden.
+Novedad en Pro: Barq envía fotos, vídeos y archivos al teléfono de al lado, sin cable ni internet. Y abre ZIP con un toque y guarda archivos grandes desde enlaces.

@@ -3,6 +3,9 @@ Tanzeel is a file organizer and browser for iPhone. Keep the documents, archives
 UNZIP IN ONE TAP
 Open a ZIP archive straight into a folder next to it — no extra app needed. Got a ZIP in WhatsApp, Mail or the Files app? Choose Tanzeel in the share sheet and it unzips right away.
 
+BARQ: PHONE TO PHONE (PRO)
+Send photos, videos and files straight to the phone next to you — no cable, no internet, no account. Two iPhones connect directly: tap Send on one, Receive on the other. With an Android phone, scan the code in its Barq app, or use just its browser on the same Wi-Fi. A computer's browser works too. If the connection drops, Barq carries on from where it stopped.
+
 WATCH WHILE IT ARRIVES
 Tap play on a video that is still transferring. It starts within moments, and the rest arrives while you watch. Jump ahead, and that part comes first. Works with MP4, MOV and streamed media.
 
@@ -23,8 +26,9 @@ Use the built-in browser and tap a file link — a document, an archive, an imag
 
 TANZEEL PRO
 Free covers the essentials. Pro adds:
+• Barq: send and receive files between phones
 • Up to 16 connections per file instead of 4
-• Turbo: extra connections that use as much of your line as they can while the app is open
+• Turbo: extra connections while the app is open, added only while they make the file faster
 • Unlimited files at the same time
 • Scheduled transfers (tonight, or Wi-Fi only)
 • Transfer order: put any file first and reorder the queue
@@ -39,7 +43,7 @@ SEND LINKS FROM ANYWHERE
 • Paste several links at once
 
 YOUR FILES STAY YOURS
-Everything is saved on your device in Files › On My iPhone › Tanzeel. No account, no ads, no data collected. Arabic and English.
+Everything is saved on your device in Files › On My iPhone › Tanzeel. No account, no ads, no data collected. The app speaks Arabic, English, Spanish, French, German, Portuguese, Turkish and Indonesian.
 
 RESPONSIBLE USE
 Please save only files and media you own or have permission to keep. Tanzeel does not work with YouTube, social networks or streaming services, does not bypass DRM, and does not support torrents or live broadcasts.

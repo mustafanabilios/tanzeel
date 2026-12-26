@@ -3,6 +3,9 @@ Tanzeel adalah pengatur file dan browser untuk iPhone. Simpan dokumen, arsip, da
 EKSTRAK SEKALI KETUK
 Buka arsip ZIP langsung ke folder di sebelahnya, tanpa app lain. Dapat ZIP dari WhatsApp, Mail, atau File? Pilih Tanzeel di menu Bagikan dan langsung diekstrak.
 
+BARQ: DARI PONSEL KE PONSEL (PRO)
+Kirim foto, video, dan file langsung ke ponsel di sebelah Anda: tanpa kabel, tanpa internet, tanpa akun. Dua iPhone terhubung langsung: ketuk Kirim di satu iPhone dan Terima di yang lain. Dengan ponsel Android, pindai kode di app Barq-nya, atau cukup pakai browsernya di Wi-Fi yang sama. Browser komputer juga bisa. Jika koneksi terputus, Barq melanjutkan dari titik terakhir.
+
 TONTON SELAGI MASUK
 Ketuk putar pada video yang masih ditransfer. Video mulai dalam beberapa saat dan sisanya tiba saat Anda menonton. Lompat ke depan, bagian itu datang lebih dulu. Berfungsi dengan MP4, MOV, dan media streaming.
 
@@ -23,8 +26,9 @@ Gunakan browser bawaan dan ketuk tautan file. Tanzeel menangkapnya dan menjaga s
 
 TANZEEL PRO
 Versi gratis mencakup hal penting. Pro menambahkan:
+• Barq: kirim dan terima file antarponsel
 • Hingga 16 koneksi per file, bukan 4
-• Turbo: koneksi tambahan yang memakai jalur Anda semaksimal mungkin selama app terbuka
+• Turbo: koneksi tambahan selama app terbuka, hanya selagi membuat file lebih cepat
 • File tanpa batas sekaligus
 • Transfer terjadwal (malam ini atau Wi-Fi saja)
 • Urutan transfer: file mana pun duluan, atur antrean

@@ -1,5 +1,9 @@
-• Tonton selagi masuk: ketuk putar pada video yang masih ditransfer; sisanya tiba saat Anda menonton
-• Turbo (Pro): koneksi tambahan memakai jalur Anda semaksimal mungkin selama app terbuka
-• Transfer yang terus berjalan: koneksi macet diganti, tautan streaming kedaluwarsa diperbarui sendiri
-• Jauh lebih stabil di Wi-Fi lemah dan data seluler
-• Halaman Yang Baru setelah setiap pembaruan
+Barq hadir: pindahkan file langsung dari ponsel ke ponsel.
+
+• Barq (Pro): kirim foto, video, dan file ke ponsel di sebelah Anda, tanpa kabel dan tanpa internet. Dari iPhone ke iPhone, atau dengan ponsel Android
+• Kirim dari File Saya: tekan lama file atau folder, lalu pilih “Kirim dengan Barq”
+• Jika file berubah di situsnya di tengah jalan, Tanzeel mengetahuinya dan memulai lagi, bukan mencampur dua versi
+• App ditutup saat file besar sedang digabung? Prosesnya lanjut dari titik yang sama
+• Saat situs yang sibuk meminta menunggu, Tanzeel menunggu, lalu melanjutkan sendiri
+• Turbo (Pro) menambah koneksi hanya selagi membuat file lebih cepat
+• Teks bahasa Indonesia dilengkapi

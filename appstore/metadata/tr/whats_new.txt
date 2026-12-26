@@ -1,5 +1,9 @@
-• Gelirken izleyin: Aktarılmakta olan bir videoda oynat'a dokunun; siz izlerken gerisi gelir
-• Turbo (Pro): Uygulama açıkken ek bağlantılar hattınızı sonuna kadar kullanır
-• Durmayan aktarımlar: Takılan bağlantı yenisiyle değişir, süresi dolan yayın bağlantıları kendiliğinden yenilenir
-• Zayıf Wi-Fi ve mobil veride çok daha kararlı
-• Her güncellemeden sonra Yenilikler sayfası
+Barq geldi: dosyalar doğrudan telefondan telefona.
+
+• Barq (Pro): Fotoğrafları, videoları ve dosyaları kablosuz ve internetsiz yanınızdaki telefona gönderin. iPhone'dan iPhone'a veya bir Android telefonla
+• Dosyalarım'dan gönderin: Bir dosyaya veya klasöre basılı tutun ve “Barq ile gönder”i seçin
+• Dosya yarı yolda sitesinde değişirse Tanzeel bunu fark eder ve iki sürümü karıştırmak yerine yeniden başlatır
+• Büyük bir dosya birleştirilirken uygulamayı mı kapattınız? Aynı noktadan devam eder
+• Yoğun bir site beklemeyi isterse Tanzeel bekler, sonra kendiliğinden devam eder
+• Turbo (Pro) yalnızca dosyayı hızlandırdıkları sürece bağlantı ekler
+• Türkçe metinler tamamlandı

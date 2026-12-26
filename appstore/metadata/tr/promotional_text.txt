@@ -1,1 +1,1 @@
-ZIP arşivlerini tek dokunuşla açın, büyük dosyaları bağlantılardan kaydedin ve bağlantı kopsa bile arka planda bitmelerini sağlayın. Artık sırayı siz belirleyin.
+Pro'da yeni: Barq fotoğraf, video ve dosyaları doğrudan yanınızdaki telefona gönderir; kablo ve internet gerekmez. Ayrıca ZIP'leri tek dokunuşla açın.
