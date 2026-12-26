@@ -75,6 +75,9 @@ for L in $LANGS; do
   shot 17-player player $L 9
   shot 18-whatsnew whatsnew $L 8
   shot 19-turbo settings $L 4 -settings.turbo YES
+  shot 20-barq-progress barq $L 9 -demo progress
+  shot 21-barq-done barq $L 9 -demo done
+  shot 22-barq-home barq $L 7 -demo home
   rec film-onboarding film-onboarding $L 12
   rec film-downloads film-downloads $L 10
   rec film-browser film-browser $L 8
