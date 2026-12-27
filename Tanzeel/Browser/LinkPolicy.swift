@@ -3,7 +3,7 @@ import UIKit
 /// Links that are not web pages: which of them may leave the in-app browser, and which never do.
 /// Everything that isn't listed here stays closed.
 @MainActor
-enum AppLinks {
+enum LinkPolicy {
     enum Verdict { case web, magnet, installer, system, blocked }
 
     private nonisolated static let webSchemes: Set<String> = ["http", "https", "about", "blob", "data", "file", "javascript"]

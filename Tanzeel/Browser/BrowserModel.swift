@@ -369,7 +369,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // Before loading: magnet links, other apps' links, <a download>, and file-looking links.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let model, let url = navigationAction.request.url else { return .allow }
-        switch AppLinks.verdict(url) {
+        switch LinkPolicy.verdict(url) {
         case .web:
             break
         case .magnet:
@@ -384,7 +384,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             return .cancel
         case .system:
             // Phone, mail, messages and the App Store open only when the user taps such a link.
-            if navigationAction.navigationType == .linkActivated { AppLinks.openInSystem(url) }
+            if navigationAction.navigationType == .linkActivated { LinkPolicy.openInSystem(url) }
             return .cancel
         case .blocked:
             // A page opened in Tanzeel stays in Tanzeel. Sites jump to their own apps
@@ -469,7 +469,7 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                  contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {
         let link = elementInfo.linkURL
         // No menu and no preview for a link that would install an app.
-        if let link, AppLinks.isInstaller(link) { return nil }
+        if let link, LinkPolicy.isInstaller(link) { return nil }
         let referer = webView.url
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
             MainActor.assumeIsolated { () -> UIMenu in
