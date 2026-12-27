@@ -509,5 +509,7 @@
 "The site asked for a short break — continues by itself": "Situs meminta jeda sebentar — lanjut sendiri",
 "The site asked us to wait — continues by itself at %@": "Situs meminta menunggu — lanjut sendiri pukul %@",
 "It must be the exact same file: it's compared with the saved parts before continuing.": "Harus file yang persis sama: dibandingkan dengan bagian yang tersimpan sebelum dilanjutkan.",
-"That's a different file: same size, other content. The saved parts weren't touched.": "Ini file yang berbeda: ukuran sama, isi lain. Bagian yang tersimpan tidak diubah."
+"That's a different file: same size, other content. The saved parts weren't touched.": "Ini file yang berbeda: ukuran sama, isi lain. Bagian yang tersimpan tidak diubah.",
+"Links that install apps aren't supported": "Tautan yang memasang app tidak didukung",
+"Tanzeel doesn't install apps. Use the App Store": "Tanzeel tidak memasang app. Gunakan App Store"
 }

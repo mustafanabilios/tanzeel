@@ -369,25 +369,27 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // Before loading: magnet links, other apps' links, <a download>, and file-looking links.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let model, let url = navigationAction.request.url else { return .allow }
-        let scheme = url.scheme?.lowercased() ?? ""
-
-        if scheme == "magnet" {
+        switch AppLinks.verdict(url) {
+        case .web:
+            break
+        case .magnet:
             model.showToast(tr("روابط التورنت (magnet) غير مدعومة", "Torrent (magnet) links aren't supported"),
                             message: tr("iOS لا يسمح بتطبيقات التورنت — استخدم رابطاً مباشراً للملف", "iOS doesn't allow torrent clients — use a direct file link"),
                             isError: true)
             return .cancel
-        }
-
-        let webSchemes: Set<String> = ["http", "https", "about", "blob", "data", "file", "javascript"]
-        if !webSchemes.contains(scheme) {
+        case .installer:
+            model.showToast(tr("روابط تثبيت التطبيقات غير مدعومة", "Links that install apps aren't supported"),
+                            message: tr("Tanzeel لا يثبّت التطبيقات. استخدم App Store", "Tanzeel doesn't install apps. Use the App Store"),
+                            isError: true)
+            return .cancel
+        case .system:
+            // Phone, mail, messages and the App Store open only when the user taps such a link.
+            if navigationAction.navigationType == .linkActivated { AppLinks.openInSystem(url) }
+            return .cancel
+        case .blocked:
             // A page opened in Tanzeel stays in Tanzeel. Sites jump to their own apps
             // (youtube://, vnd.youtube:, soundcloud://, intent:…) on their own or from an
-            // "Open app" button — never follow those. Phone, mail, messages and the App Store
-            // open only when the user taps such a link.
-            let userTapped = navigationAction.navigationType == .linkActivated
-            if userTapped && Self.systemSchemes.contains(scheme) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
+            // "Open app" button — never follow those.
             return .cancel
         }
 
@@ -411,12 +413,6 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// universal link (youtube.com, soundcloud.com…) to an installed app. Other iOS browsers
     /// load pages the same way.
     private static let allowHere = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
-
-    /// Links that belong to the system rather than to a site's app.
-    private static let systemSchemes: Set<String> = [
-        "tel", "telprompt", "mailto", "sms", "facetime", "facetime-audio", "maps",
-        "itms-apps", "itms-appss", "itms-services", "app-settings"
-    ]
 
     // After the server answers: catch anything that is really a file.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -472,6 +468,8 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func webView(_ webView: WKWebView,
                  contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {
         let link = elementInfo.linkURL
+        // No menu and no preview for a link that would install an app.
+        if let link, AppLinks.isInstaller(link) { return nil }
         let referer = webView.url
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
             MainActor.assumeIsolated { () -> UIMenu in

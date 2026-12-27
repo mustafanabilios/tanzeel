@@ -172,6 +172,7 @@ struct AppShell: View {
         .task { await DemoDirector.run(router: AppRouter.shared) }
         .task { await ReliabilityProbe.runIfAsked() }
         .task { await BarqProbe.runIfAsked() }
+        .task { await LinkProbe.runIfAsked() }
         #endif
         // Sheets and covers take their direction from the window, not from the view that opens them.
         .onChange(of: lang, initial: true) { _, lang in

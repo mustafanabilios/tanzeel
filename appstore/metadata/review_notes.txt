@@ -23,8 +23,8 @@ FEATURES
 4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A. DRM-protected and live streams are refused.
 5. Watch while it arrives: AVPlayer reads the parts already saved through a server inside the app, bound to 127.0.0.1 and only while the player is open.
 
-GUIDELINE 2.3.7
-The name and subtitle describe real features: file management, ZIP extraction, saving links, resuming large files.
+GUIDELINE 2.5.2 (fixed in build 53)
+Every itms-services link is now blocked. Tanzeel can't install apps; an .ipa is only stored as a file.
 
 GUIDELINE 5.2.3
 Content comes only from a URL or page the user opens, pastes or shares. The app doesn't promote or special-case any streaming platform or bypass DRM. A built-in host blocklist applies to the browser, the Safari extension, the share action and pasted links: media from YouTube, Vimeo, Netflix, Spotify, Disney+, Prime Video, Hulu, TikTok, Instagram, Facebook, SoundCloud and Apple Music is never caught or saved (those sites still browse normally). Users are asked to save only content they may keep.

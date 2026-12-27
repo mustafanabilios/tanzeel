@@ -509,5 +509,7 @@
 "The site asked for a short break — continues by itself": "Site kısa bir ara istedi; kendiliğinden devam eder",
 "The site asked us to wait — continues by itself at %@": "Site beklememizi istedi; saat %@ itibarıyla kendiliğinden devam eder",
 "It must be the exact same file: it's compared with the saved parts before continuing.": "Tam olarak aynı dosya olmalı: devam etmeden önce kayıtlı parçalarla karşılaştırılır.",
-"That's a different file: same size, other content. The saved parts weren't touched.": "Bu farklı bir dosya: aynı boyut, başka içerik. Kayıtlı parçalara dokunulmadı."
+"That's a different file: same size, other content. The saved parts weren't touched.": "Bu farklı bir dosya: aynı boyut, başka içerik. Kayıtlı parçalara dokunulmadı.",
+"Links that install apps aren't supported": "Uygulama yükleyen bağlantılar desteklenmiyor",
+"Tanzeel doesn't install apps. Use the App Store": "Tanzeel uygulama yüklemez. App Store'u kullanın"
 }

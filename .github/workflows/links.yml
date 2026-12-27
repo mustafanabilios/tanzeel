@@ -1,0 +1,22 @@
+name: App links
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: "macOS runner image", default: "macos-26" }
+  push:
+    paths: ["tools/links/**", "Tanzeel/Browser/**", "Tanzeel/Demo/LinkProbe.swift", ".github/workflows/links.yml"]
+jobs:
+  test:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for simulator (Debug)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_STYLE=Manual > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
+      - name: Every way to ask for an install
+        run: bash tools/links/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app"

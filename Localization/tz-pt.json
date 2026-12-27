@@ -508,5 +508,7 @@
 "The site asked for a short break — continues by itself": "O site pediu uma pausa curta; continua sozinho",
 "The site asked us to wait — continues by itself at %@": "O site pediu para esperar; continua sozinho às %@",
 "It must be the exact same file: it's compared with the saved parts before continuing.": "Precisa ser exatamente o mesmo arquivo: ele é comparado com as partes salvas antes de continuar.",
-"That's a different file: same size, other content. The saved parts weren't touched.": "É um arquivo diferente: mesmo tamanho, outro conteúdo. As partes salvas não foram alteradas."
+"That's a different file: same size, other content. The saved parts weren't touched.": "É um arquivo diferente: mesmo tamanho, outro conteúdo. As partes salvas não foram alteradas.",
+"Links that install apps aren't supported": "Links que instalam apps não são compatíveis",
+"Tanzeel doesn't install apps. Use the App Store": "O Tanzeel não instala apps. Use a App Store"
 }
