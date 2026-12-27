@@ -23,7 +23,7 @@ FEATURES
 4. Streamed media (HLS/DASH) on ordinary websites can be saved as MP4/M4A. DRM-protected and live streams are refused.
 5. Watch while it arrives: AVPlayer reads the parts already saved through a server inside the app, bound to 127.0.0.1 and only while the player is open.
 
-GUIDELINE 2.5.2 (fixed in build 53)
+GUIDELINE 2.5.2 (build 53)
 Every itms-services link is now blocked. Tanzeel can't install apps; an .ipa is only stored as a file.
 
 GUIDELINE 5.2.3

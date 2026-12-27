@@ -400,6 +400,17 @@ def _submit_version(version):
     aid = a["id"]
     v = next(x for x in get_all("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=20" % aid)
              if x["attributes"]["versionString"] == version)
+    # Rejected: answer in the same submission, so Apple's message and our reply stay together.
+    for sub in get_all("/v1/reviewSubmissions?filter[app]=%s&filter[platform]=IOS&filter[state]=UNRESOLVED_ISSUES" % aid):
+        for it in get_all("/v1/reviewSubmissions/%s/items" % sub["id"]):
+            print("item", it["id"], it["attributes"].get("state"))
+            if it["attributes"].get("state") == "REJECTED":
+                call("PATCH", "/v1/reviewSubmissionItems/" + it["id"], {"data": {"type": "reviewSubmissionItems",
+                     "id": it["id"], "attributes": {"resolved": True}}})
+        r = call("PATCH", "/v1/reviewSubmissions/" + sub["id"], {"data": {"type": "reviewSubmissions",
+                 "id": sub["id"], "attributes": {"submitted": True}}})
+        print("resubmitted for review:", r["data"]["attributes"].get("state"))
+        return
     subs = get_all("/v1/reviewSubmissions?filter[app]=%s&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW" % aid)
     sub = subs[0] if subs else call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions",
         "attributes": {"platform": "IOS"},
