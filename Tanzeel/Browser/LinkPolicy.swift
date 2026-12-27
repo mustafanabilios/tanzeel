@@ -21,10 +21,12 @@ enum LinkPolicy {
         return systemSchemes.contains(scheme) ? .system : .blocked
     }
 
-    /// `itms-services` makes iOS install an app from outside the App Store. Tanzeel never passes it
-    /// on, however the page asks for it (guideline 2.5.2).
+    /// Of Apple's own `itms` links only App Store pages are let through. The others can make iOS install
+    /// an app from outside the App Store, so Tanzeel never passes them on, however the page asks
+    /// (guideline 2.5.2).
     nonisolated static func isInstaller(_ url: URL) -> Bool {
-        url.scheme?.lowercased().hasPrefix("itms-services") == true
+        let scheme = url.scheme?.lowercased() ?? ""
+        return scheme.hasPrefix("itms") && !systemSchemes.contains(scheme)
     }
 
     /// The only way a link from a web page reaches iOS.

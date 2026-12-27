@@ -316,6 +316,8 @@ jobs:
           plutil -extract NSBonjourServices xml1 -o - "$APP/Info.plist" | grep _barq
           plutil -extract BGTaskSchedulerPermittedIdentifiers xml1 -o - "$APP/Info.plist" | grep string
           ls "$APP" | grep -iE "vendored|index.html" || true
+          # Guideline 2.5.2: nothing in the shipped app may name the install scheme (short texts are cut into 8 bytes).
+          if grep -rlaE "itms-ser" "$APP"; then echo "::error::the install scheme is still in the app"; exit 1; else echo "install scheme: not in the app"; fi
       - name: Export IPA
         run: |
           cat > "$RUNNER_TEMP/export.plist" <<EOF
