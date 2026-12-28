@@ -1,0 +1,335 @@
+[
+ {
+  "date": "2026-12-29",
+  "time_utc": "17:00",
+  "theme": "Teaser",
+  "kind": "image",
+  "asset": "posters/opens-1-january.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "A new museum opens on 1 January.\n\nIts collection is entirely unfinished."
+ },
+ {
+  "date": "2026-12-30",
+  "time_utc": "17:00",
+  "theme": "Teaser",
+  "kind": "video",
+  "asset": "films/teaser-opens-1-january.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "For every file that never made it.\n\nThe Museum of Unfinished Files. Opens 1 January. #FinishEveryFile"
+ },
+ {
+  "date": "2026-12-31",
+  "time_utc": "15:00",
+  "theme": "Teaser",
+  "kind": "text",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "New year, same 97%.\n\nWhat percentage did your worst file die at? Reply with the number. The museum is collecting."
+ },
+ {
+  "date": "2027-01-01",
+  "time_utc": "13:00",
+  "theme": "OPENING",
+  "kind": "video",
+  "asset": "films/00-the-museum.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "Welcome to the Museum of Unfinished Files.\n\nPlease do not touch the exhibits. They have been through enough.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-01",
+  "time_utc": "20:00",
+  "theme": "OPENING",
+  "kind": "image",
+  "asset": "posters/tanzeel.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Our own plinth is empty.\n\nWe tried to exhibit a file. It finished."
+ },
+ {
+  "date": "2027-01-02",
+  "time_utc": "15:00",
+  "theme": "Donations open",
+  "kind": "image",
+  "asset": "placards/donate.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "The museum accepts donations.\n\nReply with the file you lost and the percentage it reached. We will write its placard."
+ },
+ {
+  "date": "2027-01-03",
+  "time_utc": "15:00",
+  "theme": "Donations",
+  "kind": "reply",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "Post 3 placards made from yesterday's replies (use the Placard Maker). Real replies only, and ask before showing a name."
+ },
+ {
+  "date": "2027-01-04",
+  "time_utc": "17:00",
+  "theme": "Exhibit 1",
+  "kind": "image",
+  "asset": "posters/97.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Exhibit No. 97 goes on display tomorrow.\n\nIt has been almost there for some time."
+ },
+ {
+  "date": "2027-01-05",
+  "time_utc": "13:00",
+  "theme": "Exhibit 1",
+  "kind": "video",
+  "asset": "films/01-ninety-seven.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“97%.” Artist unknown. Light on hope.\n\nWith all due respect, we finish ours. When the connection drops, Tanzeel waits, then carries on from where it stopped.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-06",
+  "time_utc": "15:00",
+  "theme": "Exhibit 1",
+  "kind": "image",
+  "asset": "placards/97.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Critics called it “so close”."
+ },
+ {
+  "date": "2027-01-07",
+  "time_utc": "15:00",
+  "theme": "Donations",
+  "kind": "reply",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "Placards from this week's replies (Placard Maker). Real replies only."
+ },
+ {
+  "date": "2027-01-08",
+  "time_utc": "17:00",
+  "theme": "Exhibit 2",
+  "kind": "image",
+  "asset": "posters/keep-open.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Tomorrow, a durational work.\n\nVisitors are asked not to lock the screen."
+ },
+ {
+  "date": "2027-01-09",
+  "time_utc": "13:00",
+  "theme": "Exhibit 2",
+  "kind": "video",
+  "asset": "films/02-please-keep-this-app-open.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“Please Keep This App Open.” It has not slept since Tuesday.\n\nWith all due respect, ours is allowed to sleep. Lock your phone, Tanzeel keeps going.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-10",
+  "time_utc": "15:00",
+  "theme": "Exhibit 2",
+  "kind": "image",
+  "asset": "placards/keep-open.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "The artist asks that you keep looking at it. All night, if possible."
+ },
+ {
+  "date": "2027-01-11",
+  "time_utc": "15:00",
+  "theme": "Visitors",
+  "kind": "text",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "Museum rules:\n\n1. Do not touch the 97%.\n2. Do not lock the phone.\n3. Do not ask the link how it is feeling."
+ },
+ {
+  "date": "2027-01-11",
+  "time_utc": "19:00",
+  "theme": "Community",
+  "kind": "manual",
+  "asset": "reddit",
+  "platforms": "Manual",
+  "caption": "r/iosapps: a short, honest developer post about the campaign and the app. You post it yourself. Text in COPY.md."
+ },
+ {
+  "date": "2027-01-12",
+  "time_utc": "17:00",
+  "theme": "Exhibit 3",
+  "kind": "image",
+  "asset": "posters/link.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "New acquisition: “Link”. Bronze.\n\nPlease hurry."
+ },
+ {
+  "date": "2027-01-13",
+  "time_utc": "13:00",
+  "theme": "Exhibit 3",
+  "kind": "video",
+  "asset": "films/03-link-expired.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“Link.” Bronze. It lasted twenty minutes.\n\nWith all due respect, no. Paste a fresh link to the same file and Tanzeel Pro carries on from where it stopped.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-14",
+  "time_utc": "15:00",
+  "theme": "Exhibit 3",
+  "kind": "image",
+  "asset": "placards/link.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Visitors are kindly asked to start again from the beginning.\n\n(Not with Tanzeel Pro.)"
+ },
+ {
+  "date": "2027-01-15",
+  "time_utc": "15:00",
+  "theme": "Replay",
+  "kind": "video",
+  "asset": "films/00-the-museum.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "Two weeks open. Attendance is excellent. Completion remains low.\n\nThe Museum of Unfinished Files."
+ },
+ {
+  "date": "2027-01-15",
+  "time_utc": "19:00",
+  "theme": "Donations",
+  "kind": "reply",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "Placards from this week's replies (Placard Maker). Real replies only."
+ },
+ {
+  "date": "2027-01-16",
+  "time_utc": "17:00",
+  "theme": "Exhibit 4",
+  "kind": "image",
+  "asset": "posters/patience.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Tomorrow: “Patience”.\n\nSand, glass, one connection. Running time varies."
+ },
+ {
+  "date": "2027-01-17",
+  "time_utc": "13:00",
+  "theme": "Exhibit 4",
+  "kind": "video",
+  "asset": "films/04-patience.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“Patience.” The museum recommends bringing lunch.\n\nWith all due respect, we brought sixteen. Up to 16 connections for one file, with Tanzeel Pro.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-18",
+  "time_utc": "15:00",
+  "theme": "Exhibit 4",
+  "kind": "image",
+  "asset": "placards/patience.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "One connection is a lovely way to spend an evening.\n\nReal speed depends on the server and your network. The lunch is optional."
+ },
+ {
+  "date": "2027-01-19",
+  "time_utc": "15:00",
+  "theme": "Founder",
+  "kind": "text",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "I built Tanzeel from my phone. No Mac, no desktop.\n\nSo when a big file died at 97%, I took it personally. The museum is how I am coping."
+ },
+ {
+  "date": "2027-01-20",
+  "time_utc": "17:00",
+  "theme": "Exhibit 5",
+  "kind": "image",
+  "asset": "posters/zip.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Arriving tomorrow in marble: final_FINAL_v3.zip\n\nWe do not know what is inside either."
+ },
+ {
+  "date": "2027-01-21",
+  "time_utc": "13:00",
+  "theme": "Exhibit 5",
+  "kind": "video",
+  "asset": "films/05-final-final-v3.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“final_FINAL_v3.zip.” Marble. To open it, kindly find a second app.\n\nOr, one tap.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-22",
+  "time_utc": "15:00",
+  "theme": "Exhibit 5",
+  "kind": "image",
+  "asset": "placards/zip.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "There is always a v4."
+ },
+ {
+  "date": "2027-01-23",
+  "time_utc": "15:00",
+  "theme": "Visitors",
+  "kind": "image",
+  "asset": "posters/gallery.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Every room in the museum has something in common.\n\nNothing in it finished."
+ },
+ {
+  "date": "2027-01-24",
+  "time_utc": "17:00",
+  "theme": "Exhibit 6",
+  "kind": "image",
+  "asset": "posters/ads.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Our busiest room opens tomorrow.\n\nThe close button is in the top right. Good luck."
+ },
+ {
+  "date": "2027-01-25",
+  "time_utc": "13:00",
+  "theme": "Exhibit 6",
+  "kind": "video",
+  "asset": "films/06-eight-ads-and-a-file.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "“Eight Ads and a File.” Mixed media. The file is believed to be in the middle.\n\nWith all due respect, we only hung the file. No ads. No account.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ },
+ {
+  "date": "2027-01-26",
+  "time_utc": "15:00",
+  "theme": "Exhibit 6",
+  "kind": "image",
+  "asset": "placards/ads.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "Can you find the file? Most visitors leave before they do."
+ },
+ {
+  "date": "2027-01-27",
+  "time_utc": "15:00",
+  "theme": "Donations",
+  "kind": "reply",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "Best donation of the month gets its own poster (Placard Maker, story size). Real reply, with permission."
+ },
+ {
+  "date": "2027-01-28",
+  "time_utc": "15:00",
+  "theme": "Closing soon",
+  "kind": "text",
+  "asset": "",
+  "platforms": "X, Threads",
+  "caption": "A small problem at the museum.\n\nWe are running out of unfinished files."
+ },
+ {
+  "date": "2027-01-29",
+  "time_utc": "15:00",
+  "theme": "Closing soon",
+  "kind": "video",
+  "asset": "films/01-ninety-seven.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "Last chance to see 97%.\n\nIt has asked us to say it is still almost there."
+ },
+ {
+  "date": "2027-01-30",
+  "time_utc": "17:00",
+  "theme": "Closing soon",
+  "kind": "image",
+  "asset": "posters/closing.jpg",
+  "platforms": "X, Threads, Instagram feed",
+  "caption": "The museum closes tomorrow.\n\nThis space is available."
+ },
+ {
+  "date": "2027-01-31",
+  "time_utc": "13:00",
+  "theme": "CLOSING",
+  "kind": "video",
+  "asset": "films/07-closing-time.mp4",
+  "platforms": "X, Threads, IG Reels, TikTok, YouTube Shorts",
+  "caption": "We have run out of unfinished files.\n\nThank you for your patience. You won’t be needing it.\n\nKindly exit through the App Store.\nhttps://apps.apple.com/app/tanzeel-files/id6840929992"
+ }
+]

@@ -1,5 +1,7 @@
 # Tanzeel — Marketing assets
 
+> **January 2027 campaign, The Museum of Unfinished Files: see [`museum/`](museum/)**. The bot reads `museum/GROK.md`, and starts only when the owner says "open the museum".
+
 > **30-day English launch campaign: see [`campaign/`](campaign/)**: start with `campaign/CAMPAIGN.md`, the bot reads `campaign/GROK.md` and `campaign/calendar.json`.
 
 
