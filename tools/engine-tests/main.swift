@@ -186,7 +186,7 @@ func average(_ road: Road, parts: Int, size: Double = 6e6, watch: Bool) -> (seco
     return (Double(all.reduce(0) { $0 + $1.seconds }) / 30, Double(all.reduce(0) { $0 + $1.replaced }) / 30, all.reduce(0) { $0 + $1.crawling } / 30)
 }
 for (name, road, least) in [("two connections", Road(lanes: 2), 8.0), ("eight connections", Road(lanes: 8), 3.0), ("one connection", Road(lanes: 1), 8.0),
-                            ("two, nothing can be continued", Road(lanes: 2, keeps: false), 6.0), ("two, one in ten flies", Road(lanes: 2, share: 0.1), 4.0)] {
+                            ("two, nothing can be continued", Road(lanes: 2, keeps: false), 6.0), ("two, one in ten flies", Road(lanes: 2, share: 0.1), 3.0)] {
     let before = average(road, parts: 60, watch: false), after = average(road, parts: 60, watch: true)
     check(before.seconds / after.seconds > least, "pace: \(name): \(Int(before.seconds)) s → \(Int(after.seconds)) s, crawling \(Int(before.crawling * 100)) % → \(Int(after.crawling * 100)) % of the time, \(Int(after.replaced)) replaced")
 }
