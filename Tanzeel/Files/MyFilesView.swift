@@ -487,17 +487,13 @@ struct FolderView: View {
             Text(tr("المحدد: \(picked.count.formatted())", "\(picked.count.formatted()) selected"))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize()
                 .padding(.leading, 8)
-            Group {
-                barButton(tr("أرسل بواسطة برق", "Send with Barq"), "bolt.fill") {
-                    stopSelecting()
-                    BarqHost.shared.open(sending: urls)
-                }
-                barButton(tr("نقل لمجلد", "Move to a folder"), "folder") { moving = MoveRequest(urls: urls) }
-                ShareLink(items: urls) { barLabel(tr("مشاركة", "Share"), "square.and.arrow.up") }
-                barButton(tr("حذف", "Delete"), "trash") { deletingPicked = true }.tint(.red)
+            Spacer(minLength: 4)
+            // Words where they fit, symbols alone where they don't.
+            ViewThatFits(in: .horizontal) {
+                if isGrid { pickedActions(urls, words: true) }
+                pickedActions(urls, words: false)
             }
             .disabled(urls.isEmpty)
         }
@@ -508,13 +504,22 @@ struct FolderView: View {
         .padding(.bottom, 10)
     }
 
-    private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { barLabel(title, symbol) }
+    private func pickedActions(_ urls: [URL], words: Bool) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                stopSelecting()
+                BarqHost.shared.open(sending: urls)
+            } label: { barLabel(tr("أرسل بواسطة برق", "Send with Barq"), "bolt.fill", words) }
+            Button { moving = MoveRequest(urls: urls) } label: { barLabel(tr("نقل لمجلد", "Move to a folder"), "folder", words) }
+            ShareLink(items: urls) { barLabel(tr("مشاركة", "Share"), "square.and.arrow.up", words) }
+            Button { deletingPicked = true } label: { barLabel(tr("حذف", "Delete"), "trash", words) }.tint(.red)
+        }
+        .fixedSize()
     }
 
     @ViewBuilder
-    private func barLabel(_ title: String, _ symbol: String) -> some View {
-        if isGrid {
+    private func barLabel(_ title: String, _ symbol: String, _ words: Bool) -> some View {
+        if words {
             Label(title, systemImage: symbol).labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold)).lineLimit(1)
         } else {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 28, height: 30).accessibilityLabel(title)

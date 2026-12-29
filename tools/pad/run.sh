@@ -4,7 +4,7 @@ set -u
 ID=com.mustafanabil.tanzeel; FAILS=0
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:[int(p) for p in x['version'].split('.')])[-1]['identifier'])")
 pick() { xcrun simctl list devicetypes -j | python3 -c "import json,sys,re;d=[x for x in json.load(sys.stdin)['devicetypes'] if re.search(sys.argv[1],x['name'])];print(d[-1]['identifier'] if d else '')" "$1"; }
-for NAME in 'iPad Pro 13' 'iPad (Pro|Air) 11' 'iPad mini' 'iPhone 17 Pro$'; do
+for NAME in 'iPad Pro 13' 'iPad (Pro|Air) 11' 'iPad mini .A17' 'iPhone 17 Pro$'; do
   TYPE=$(pick "$NAME"); [ -z "$TYPE" ] && { echo "no $NAME"; continue; }
   D=$(xcrun simctl create probe "$TYPE" "$RUNTIME") || { echo "cannot make $NAME"; continue; }
   xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b >/dev/null

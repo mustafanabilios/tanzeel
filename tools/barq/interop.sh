@@ -3,6 +3,7 @@
 # and against a browser. Everything runs in simulators on one Mac.
 # usage: interop.sh <scenario> <Tanzeel.app> <Barq.app> <barq checkout>
 #   tanzeel-to-tanzeel | barq-to-tanzeel | tanzeel-to-barq   rounds of files, leaving the receiver in between
+#   iphone-to-ipad | ipad-to-barq   the same with an iPad on one side
 #   myfiles    My Files › Send with Barq, one file and one folder, to the standalone Barq
 #   android    pairing, sending and receiving with Barq for Android's own engine (Java)
 #   web        the browser page: page, file out, file in
@@ -78,7 +79,10 @@ two_phones() { # sender app, sender id, receiver app, receiver id
   # A small screen: these machines draw without a graphics chip, and Barq 1.2 draws a lot.
   local SMALL; SMALL=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith(('iPhone SE (3', 'iPhone 16e', 'iPhone 17e'))];print(d[0] if d else '')")
   DTYPE="${SMALL:-$DTYPE}"
-  R=$(phone receiver); S=$(phone sender)
+  local PAD; PAD=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'iPad mini (A17' in x['name'] or 'iPad Air 11-inch' in x['name']];print(d[-1] if d else '')")
+  local PHONE="$DTYPE"
+  [ "${IPAD:-}" = receiver ] && DTYPE="$PAD"; R=$(phone receiver); DTYPE="$PHONE"
+  [ "${IPAD:-}" = sender ] && DTYPE="$PAD"; S=$(phone sender); DTYPE="$PHONE"
   put "$R" "$3"; put "$S" "$1"
   clang -o "$W/reclaim" "$SRC/interop/c/reclaim.c" 2>/dev/null
   # If the machine is too slow, say how far it got instead of vanishing.
@@ -136,6 +140,8 @@ PY
 case "$SCENARIO" in
 tanzeel-to-tanzeel) two_phones "$TANZEEL" $TID "$TANZEEL" $TID;;
 barq-to-tanzeel) two_phones "$BARQ" $BID "$TANZEEL" $TID;;
+iphone-to-ipad) IPAD=receiver; two_phones "$TANZEEL" $TID "$TANZEEL" $TID;;
+ipad-to-barq) IPAD=sender; two_phones "$TANZEEL" $TID "$BARQ" $BID;;
 tanzeel-to-barq) two_phones "$TANZEEL" $TID "$BARQ" $BID;;
 gate)
   P=$(phone tanzeel); put "$P" "$TANZEEL"

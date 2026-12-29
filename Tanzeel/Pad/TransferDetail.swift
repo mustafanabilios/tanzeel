@@ -61,6 +61,7 @@ struct TransferDetail: View {
             .padding(24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .clipShape(.rect(cornerRadius: 28))
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
     }
 

@@ -4,10 +4,8 @@
 set -u
 APP="$1"; OUT="$2"; BID=com.mustafanabil.tanzeel
 mkdir -p "$OUT"
-# A capture set that starts with "pad" (after the language) is taken on a 13-inch iPad.
-DEVICE='Pro Max'; case "${CAPTURE_SET#*:}" in pad*) DEVICE='iPad Pro 13';; esac
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(sorted(r,key=lambda x:x['version'])[-1]['identifier'])")
-DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if sys.argv[1] in x['name']];print(sorted(d,key=lambda x:x['name'])[-1]['identifier'])" "$DEVICE")
+DTYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Pro Max' in x['name']];print(sorted(d,key=lambda x:x['name'])[-1]['identifier'])")
 echo "runtime $RUNTIME device $DTYPE" | tee "$OUT/device.txt"
 UDID=$(xcrun simctl create capture "$DTYPE" "$RUNTIME")
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
@@ -56,25 +54,6 @@ rec() { # name scene lang seconds [extra...]
   kill -INT $pid; wait $pid 2>/dev/null; echo "video $lang/$name"
 }
 
-if [ "$DEVICE" != 'Pro Max' ]; then
-  for L in $LANGS; do
-    shot pad-7-browser pad-browser $L 8
-    shot pad-8-upright pad-transfers $L 8
-  done
-  bash "$(dirname "$0")/pad/sideways.sh" "$UDID" "$BID"
-  for L in $LANGS; do
-    shot pad-1-two pad-two $L 9
-    shot pad-2-three pad-three $L 9
-    shot pad-3-transfers pad-transfers $L 14
-    shot pad-4-files pad-files $L 8
-    cp "$(dirname "$0")/store-compose/demo-film.mp4" "$(xcrun simctl get_app_container "$UDID" "$BID" data)/Documents/" 2>/dev/null
-    shot pad-5-player player $L 12
-    shot pad-6-barq barq $L 8 -demo home
-  done
-  # The simulator draws the picture as the device is built; the composer turns the sideways ones.
-  sips -g pixelWidth -g pixelHeight "$OUT"/shots/*/pad-*.png | grep pixel | sort | uniq -c
-  ls -R "$OUT"; exit 0
-fi
 for L in $LANGS; do
   shot 01-onboarding-1 onboarding $L 4
   shot 02-onboarding-2 onboarding $L 4 -demoPage 1
