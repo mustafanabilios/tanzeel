@@ -1,6 +1,6 @@
 // Fast checks of the engine parts that need no phone: joining (killed at random moments, full
 // disk), Retry-After, and Turbo's decisions against simulated lines.
-//   swiftc tools/engine-tests/main.swift Tanzeel/Core/{PartJoiner,ServerWait,TurboGovernor}.swift -o t && ./t
+//   swiftc tools/engine-tests/main.swift Tanzeel/Core/{PartJoiner,ServerWait,TurboGovernor,Pace}.swift -o t && ./t
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -147,4 +147,78 @@ g = TurboGovernor(); _ = run(Line(perConnection: 90_000, total: 1e9), seconds: 4
 g.refused(now: 141); check(g.allowed == 12, "turbo: one refusal → fewer")
 r = run(Line(perConnection: 90_000, total: 1e9), seconds: 50, governor: &g, from: 42)
 check(r.at.max()! <= 12, "turbo: no more for a minute after a refusal")
+
+// MARK: Pace: crawling connections on a bad link
+/// A site where each new connection gets its own speed. Returns the time a file took.
+struct Road { var lanes: Int; var fly = 2_500_000.0; var crawl = 16_000.0; var share = 0.29; var line = 6e6; var shared: Double? = nil; var keeps = true }
+func drive(_ road: Road, parts: Int, size: Double = 6e6, watch: Bool, seed: UInt64) -> (seconds: Int, replaced: Int, crawling: Double) {
+    var x = seed &* 7919 &+ 3; func roll() -> Double { x = x &* 6364136223846793005 &+ 1442695040888963407; return Double(x >> 40) / Double(1 << 24) }
+    struct Going { var part: Int; var key: Int; var speed: Double }
+    var have = [Double](repeating: 0, count: parts), open = Array(0..<parts), going: [Going] = [], next = 0, pace = PaceWatch(), replaced = 0, low = 0
+    let mean = Double(parts) * size
+    for second in 1...20_000 {
+        let now = Double(second) + 50
+        while going.count < road.lanes, !open.isEmpty {
+            next += 1; going.append(Going(part: open.removeFirst(), key: next, speed: roll() < road.share ? road.fly : road.crawl))
+        }
+        if going.isEmpty { return (second, replaced, Double(low) / Double(second)) }
+        var total = going.reduce(0) { $0 + $1.speed }
+        if let shared = road.shared, second > 6 { total = shared }
+        let scale = min(1, road.line / max(1, total)); var got = 0.0
+        for i in going.indices {
+            let speed = road.shared != nil && second > 6 ? road.shared! / Double(going.count) : going[i].speed * scale
+            let add = min(speed, size - have[going[i].part]); have[going[i].part] += add; got += add
+        }
+        if got < 150_000 { low += 1 }
+        for one in going where have[one.part] >= size { pace.arrived("\(one.key)", bytes: Int64(size), now: now) }
+        going.removeAll { have[$0.part] >= size }
+        if watch {
+            let slow = Set(pace.look(now: now, lines: going.map { .init(key: "\($0.key)", received: Int64(have[$0.part]), whole: Int64(size), keeps: road.keeps) }))
+            for one in going where slow.contains("\(one.key)") { open.insert(one.part, at: 0); replaced += 1; if !road.keeps { have[one.part] = 0 } }
+            going.removeAll { slow.contains("\($0.key)") }
+        }
+    }
+    _ = mean
+    return (20_000, replaced, 1)
+}
+func average(_ road: Road, parts: Int, size: Double = 6e6, watch: Bool) -> (seconds: Double, replaced: Double, crawling: Double) {
+    let all = (1...30).map { drive(road, parts: parts, size: size, watch: watch, seed: UInt64($0)) }
+    return (Double(all.reduce(0) { $0 + $1.seconds }) / 30, Double(all.reduce(0) { $0 + $1.replaced }) / 30, all.reduce(0) { $0 + $1.crawling } / 30)
+}
+for (name, road, least) in [("two connections", Road(lanes: 2), 8.0), ("eight connections", Road(lanes: 8), 3.0), ("one connection", Road(lanes: 1), 8.0),
+                            ("two, nothing can be continued", Road(lanes: 2, keeps: false), 6.0), ("two, one in ten flies", Road(lanes: 2, share: 0.1), 4.0)] {
+    let before = average(road, parts: 60, watch: false), after = average(road, parts: 60, watch: true)
+    check(before.seconds / after.seconds > least, "pace: \(name): \(Int(before.seconds)) s → \(Int(after.seconds)) s, crawling \(Int(before.crawling * 100)) % → \(Int(after.crawling * 100)) % of the time, \(Int(after.replaced)) replaced")
+}
+var steady = average(Road(lanes: 8, fly: 90_000, crawl: 90_000), parts: 40, size: 2e6, watch: true)
+check(steady.replaced == 0, "pace: a site that is slow for everybody is left alone (\(steady.replaced))")
+steady = average(Road(lanes: 8, fly: 90_000, crawl: 60_000, share: 0.5), parts: 40, size: 2e6, watch: true)
+check(steady.replaced == 0, "pace: a bit slower isn't crawling (\(steady.replaced))")
+steady = average(Road(lanes: 8, fly: 2e6, crawl: 2e6, line: 1e6), parts: 40, watch: true)
+check(steady.replaced == 0, "pace: a full line shared by eight is left alone (\(steady.replaced))")
+let empty = average(Road(lanes: 4, fly: 2e6, crawl: 2e6, shared: 60_000), parts: 12, size: 4e6, watch: true)
+check(empty.replaced < 40, "pace: when a new connection never helps, the attempts get rare: \(Int(empty.replaced)) in \(Int(empty.seconds)) s")
+
+// MARK: Climbing back from two connections
+/// `limit(second)`: how many connections the site takes at that moment, two of them being ours already.
+func climb(seconds: Int, cap: Int = 6, limit: (Int) -> Int) -> (allowed: [Int], refusals: Int, free: Int?) {
+    var c = GentleClimb(), refusals = 0, delivering = 0, history: [Int] = [], free: Int?
+    for s in 0..<seconds {
+        if c.tick(now: Double(s) + 100, delivering: delivering, cap: cap), free == nil { free = s }
+        if 2 + c.allowed > limit(s) { refusals += 1; c.refused(now: Double(s) + 100) }
+        delivering = min(c.allowed, max(0, limit(s) - 2)); history.append(c.allowed)
+    }
+    return (history, refusals, free)
+}
+var up = climb(seconds: 200) { _ in 8 }
+check((up.allowed.firstIndex(of: 6) ?? 999) < 30 && (up.free ?? 999) < 90, "climb: no limit any more → all of them after \(up.allowed.firstIndex(of: 6) ?? -1) s, limit forgotten after \(up.free ?? -1) s")
+up = climb(seconds: 3600) { _ in 2 }
+check(up.refusals <= 10 && up.free == nil, "climb: a real limit of two → \(up.refusals) refusals in an hour")
+up = climb(seconds: 600) { _ in 5 }
+check(up.allowed.last! >= 2 && up.refusals < 8 && up.free == nil, "climb: takes five → stays at \(2 + up.allowed.last!), \(up.refusals) refusals in ten minutes")
+up = climb(seconds: 300) { $0 < 60 ? 2 : 8 }
+check(up.allowed.last! == 6, "climb: busy for a minute → back to all of them")
+var shut = GentleClimb(); _ = shut.tick(now: 1, delivering: 0, cap: 6); shut.close()
+check((2...500).allSatisfy { !shut.tick(now: Double($0), delivering: 0, cap: 6) } && shut.allowed == 0, "climb: a site that named a time is never tried again")
+
 print(failures == 0 ? "ALL GOOD" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)
