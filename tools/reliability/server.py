@@ -20,6 +20,10 @@ other      a different file of the same size
 busy       "429, come back in 20 seconds" in the middle; busydate says it as a date
 once       no ranges, and the first real request gets "503, come back in 8 seconds"
 flaky      no ranges, and the first two requests get a 503 without a time
+uneven     every request gets its own speed: some fly, most crawl for as long as they last (a bad link)
+strict     the same, and for the first 25 s more than two connections at once get a 403; later six may
+narrow     never more than two connections at once, each at a decent speed
+bucket     a quick start, then a tiny line for everybody together: a new connection never helps
 Each fault happens once per segment/range, so a healthy client always finishes.
 /mark starts counting again, /stats says what was sent since the start and since the mark."""
 import email.utils, http.server, hashlib, json, os, re, sys, threading, time
@@ -38,9 +42,17 @@ note_hash("big", BIG); note_hash("file", BLOB); note_hash("changed", SECOND); no
 FILM = os.path.join(MEDIA, "film.mp4")
 if os.path.exists(FILM): note_hash("film", open(FILM, "rb").read())
 seen, lock, token = {}, threading.Lock(), {}
-stats = {"sent": 0, "requests": 0, "early": 0, "since_mark": 0, "requests_since_mark": 0}
+stats = {"refused": 0, "sent": 0, "requests": 0, "early": 0, "since_mark": 0, "requests_since_mark": 0}
 switched, busy, line = {}, {}, [0.0]
 T0 = time.time()
+PATTERN = [1, 0, 0, 1, 0, 0, 0]  # uneven, strict: which requests fly
+FLY, CRAWL = 2_500_000, 16_000
+live, turn = {}, {}
+def room(sc):
+    """How many connections at once this scenario takes right now."""
+    if sc == "narrow": return 2
+    if sc == "strict": return 2 if time.time() - switched.setdefault("strict", time.time()) < 25 else 6
+    return 10 ** 6
 
 def first(key):
     with lock:
@@ -69,9 +81,13 @@ class H(http.server.BaseHTTPRequestHandler):
             with lock:
                 line[0] = max(line[0], time.time()) + len(data) / SHARED; wait = line[0] - time.time()
             time.sleep(max(0, wait))
+        if sc == "bucket" and stats["sent"] > 6 << 20:
+            with lock:
+                line[0] = max(line[0], time.time()) + len(data) / 60_000; wait = line[0] - time.time()
+            time.sleep(max(0, wait))
         self.wfile.write(data); self.wfile.flush()
         with lock: stats["sent"] += len(data); stats["since_mark"] += len(data)
-        if sc != "shared": time.sleep(len(data) / RATES.get(sc, RATE))
+        if sc != "shared": time.sleep(len(data) / getattr(self, "speed", RATES.get(sc, RATE)))
     def version(self, sc, name, blob):
         """The file this scenario serves right now, and its ETag."""
         if name != "file.bin": return blob, f'"{name}-{len(blob)}"'
@@ -140,6 +156,19 @@ class H(http.server.BaseHTTPRequestHandler):
                     if again: stats["early"] += 1
                 if early: return self.error(503, Retry_After=8)
             if sc == "flaky" and seen.get(sc, 0) < 2: first(sc); return self.error(503)
+        counted = not probe and sc in ("uneven", "strict", "narrow")
+        if counted:
+            with lock:
+                live[sc] = live.get(sc, 0) + 1; crowd = live[sc] > room(sc)
+                if crowd: live[sc] -= 1; stats["refused"] += 1
+                elif sc != "narrow": self.speed = FLY if PATTERN[turn.get(sc, 0) % len(PATTERN)] else CRAWL; turn[sc] = turn.get(sc, 0) + 1
+            if crowd: return self.error(403)
+        try: self.send_blob(sc, name, blob, etag, a, b, status, ranges, fault)
+        finally:
+            if hasattr(self, "speed"): del self.speed
+            if counted:
+                with lock: live[sc] -= 1
+    def send_blob(self, sc, name, blob, etag, a, b, status, ranges, fault):
         if fault == "hiccup": return self.error(503 if n % 8 == 2 else 403)
         if fault == "silent": self.note("SILENT"); time.sleep(900); return
         data = blob[a:b + 1]
@@ -150,7 +179,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if status == 206: self.send_header("Content-Range", f"bytes {a}-{b}/{len(blob)}")
         self.end_headers()
         if self.command == "HEAD": return
-        stop = len(data) // 2 if fault else len(data); step = 32768
+        stop = len(data) // 2 if fault else len(data); step = 4096 if getattr(self, "speed", RATE) == CRAWL or sc == "bucket" else 32768
         for i in range(0, stop, step): self.push(sc, data[i:min(i + step, stop)])
         if fault == "hang": self.note("HANG"); time.sleep(900); return
         if fault == "drop": self.note("DROP"); self.connection.close(); self.close_connection = True; return

@@ -36,6 +36,19 @@ extra = ""
 if ok and stats and not name.endswith("m3u8"):
     size = os.path.getsize(path) * (2 if mode == "two" else 1)
     extra += f" sent={stats['sent'] / size:.2f}x"
+if scenario.startswith(("uneven", "strict", "narrow", "bucket")):
+    # How steady: the share of the time (5 s windows) spent at less than a quarter of the average speed.
+    got = {}
+    for m in re.finditer(r"(?m)^(\d+) state=downloading percent=[\d.]+ bytes=(\d+) speed=(\d+)", text): got[int(m[1])] = (int(m[2]), int(m[3]))
+    at = sorted(got); rates = []
+    for x in at:
+        before = [y for y in at if x - 6 <= y <= x - 4]
+        if before: rates.append((got[x][0] - got[before[0]][0]) / (x - before[0]))
+    if rates:
+        mean = got[at[-1]][0] / max(1, at[-1] - at[0]); rates.sort()
+        shown = [got[x][1] for x in at if got[x][1] > 0]; flips = sum(1 for p, q in zip(shown, shown[1:]) if max(p, q) > 4 * max(1, min(p, q)))
+        extra += f" average={mean/1000:.0f}KB/s median={rates[len(rates)//2]/1000:.0f}KB/s crawling={100*sum(r < mean/4 for r in rates)/len(rates):.0f}%_of_time jumps_shown={flips}"
+    extra += f" requests={stats.get('requests')} refused={stats.get('refused')}"
 if extras: extra += f" extras_max={extras}"
 if scenario.startswith(("busy", "once")):
     extra += f" asked_too_early={stats.get('early')}"
