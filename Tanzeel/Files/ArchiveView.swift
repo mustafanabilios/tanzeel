@@ -8,6 +8,7 @@ struct ArchiveView: View {
     @State private var selecting = false
     @State private var picked: Set<Int> = []
     @State private var preview: URL?
+    @State private var password = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -24,7 +25,21 @@ struct ArchiveView: View {
         .tint(.teal)
         .task {
             await model.open()
-            if path.isEmpty { path = model.firstFolder }
+            if model.phase == .ready, path.isEmpty { path = model.firstFolder }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .ready, path.isEmpty { path = model.firstFolder }
+        }
+        .alert(model.lock?.wasWrong == true ? tr("كلمة السر غلط.", "That password isn't right.") : tr("الأرشيف محمي بكلمة سر.", "The archive is password-protected."),
+               isPresented: Binding(get: { model.lock != nil }, set: { if !$0 { model.lock = nil } })) {
+            SecureField(tr("كلمة السر", "Password"), text: $password)
+            Button(tr("متابعة", "Continue")) {
+                model.unlock(with: password)
+                password = ""
+            }
+            Button(tr("إلغاء", "Cancel"), role: .cancel) { password = "" }
+        } message: {
+            Text(tr("اكتب كلمة السر اللي معك من المصدر. ما بنحفظها.", "Enter the password you got with the file. It isn't saved."))
         }
         .sensoryFeedback(.success, trigger: model.outCount) { old, new in new > old }
         .animation(.smooth(duration: 0.25), value: selecting)
@@ -135,6 +150,12 @@ private struct ArchiveLevel: View {
             AmbientBackground()
             switch model.phase {
             case .opening: ProgressView().controlSize(.large)
+            case .locked:
+                ContentUnavailableView {
+                    Label(tr("محمي بكلمة سر", "Password-protected"), systemImage: "lock.fill")
+                } actions: {
+                    Button(tr("اكتب كلمة السر", "Enter the password")) { model.lock = .init() }.buttonStyle(.glassProminent).tint(.orange)
+                }
             case .failed(let why):
                 ContentUnavailableView(tr("ما قدرنا نفتح الأرشيف", "Couldn't open the archive"), systemImage: "doc.zipper", description: Text(why))
             case .ready: list
@@ -229,6 +250,10 @@ private struct SpaceCard: View {
         if model.outCount > 0 {
             return tr("فكّيت \(TanzeelFormat.bytes(model.outSize))، ووفّرت \(TanzeelFormat.bytes(model.totalSize - model.outSize)) من المساحة.",
                       "\(TanzeelFormat.bytes(model.outSize)) unzipped, \(TanzeelFormat.bytes(model.totalSize - model.outSize)) of space saved.")
+        }
+        if model.isSolid {
+            return tr("اضغط على الملف اللي بدك إياه وبينفك لحاله. هذا الأرشيف مضغوط كقطعة وحدة، فالملفات اللي بآخره بتاخذ وقت أطول.",
+                      "Tap the file you need to unzip just that one. This archive is packed in one piece, so files near its end take longer.")
         }
         return tr("اضغط على الملف اللي بدك إياه وبينفك لحاله، والباقي بيضل مضغوط وما بياخذ مساحة.",
                   "Tap the file you need to unzip just that one. The rest stays packed and takes no extra space.")

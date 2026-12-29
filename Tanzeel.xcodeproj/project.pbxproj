@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BA2900000000000000000012 /* UnRAR in Frameworks */ = {isa = PBXBuildFile; productRef = BA2900000000000000000011 /* UnRAR */; };
 		BAB688AEAD490F5AEF394BE7 /* TanzeelWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0AC0AEFCA2D51F7B53B2317 /* TanzeelWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EDD40E9141554BC0E63870B4 /* TanzeelShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 42C009EDFA024E3CDCFFAB98 /* TanzeelShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5D09A3C64DBB0513EC2C1B56 /* TanzeelSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7386A7D35873439D690AABA2 /* TanzeelSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -140,6 +141,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BA2900000000000000000012 /* UnRAR in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -231,6 +233,7 @@
 			);
 			name = Tanzeel;
 			packageProductDependencies = (
+				BA2900000000000000000011 /* UnRAR */,
 			);
 			productName = Tanzeel;
 			productReference = 91CEFF218B4C6EB20031B447 /* Tanzeel.app */;
@@ -380,6 +383,9 @@
 			);
 			mainGroup = 7A613C0C4EC67104683CFA54;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BA2900000000000000000010 /* XCLocalSwiftPackageReference "Packages/UnRAR" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6472D7CE9CB59045CF265160 /* Products */;
 			projectDirPath = "";
@@ -899,6 +905,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		BA2900000000000000000010 /* XCLocalSwiftPackageReference "Packages/UnRAR" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/UnRAR;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BA2900000000000000000011 /* UnRAR */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = UnRAR;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = FBAD49D2020AEE9D90274C4E /* Project object */;
 }

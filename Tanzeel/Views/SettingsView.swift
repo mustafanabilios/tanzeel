@@ -214,6 +214,9 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
+                Section {
+                    NavigationLink(tr("تراخيص البرمجيات", "Software licenses")) { LicensesView() }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(AmbientBackground())
@@ -275,5 +278,25 @@ struct SettingsView: View {
         } header: {
             Text("Tanzeel Pro")
         }
+    }
+}
+
+/// The terms of the library that opens RAR archives.
+private struct LicensesView: View {
+    private var text: String {
+        Bundle.main.url(forResource: "UnRAR-License", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .leftToRight)
+        }
+        .navigationTitle(tr("تراخيص البرمجيات", "Software licenses"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

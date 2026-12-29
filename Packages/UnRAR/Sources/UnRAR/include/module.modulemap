@@ -1,0 +1,4 @@
+module UnRAR {
+    header "tanzeel_rar.h"
+    export *
+}

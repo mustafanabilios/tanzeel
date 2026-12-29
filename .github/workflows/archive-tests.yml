@@ -2,14 +2,24 @@ name: Archive tests
 on:
   workflow_dispatch:
   push:
-    paths: ["tools/archive/**", "Tanzeel/Files/ZipArchive.swift", ".github/workflows/archive-tests.yml"]
+    paths: ["tools/archive/**", "Tanzeel/Files/ZipArchive.swift", "Tanzeel/Files/RarArchive.swift", "Tanzeel/Files/ArchiveReader.swift", "Packages/UnRAR/**", ".github/workflows/archive-tests.yml"]
 jobs:
-  test:
-    runs-on: macos-15-intel
-    timeout-minutes: 15
+  rar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - run: bash tools/archive/rartest.sh
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZIP
+        run: |
           python3 tools/archive/make.py "$RUNNER_TEMP/zips"
-          swiftc -O tools/archive/main.swift Tanzeel/Files/ZipArchive.swift -o archive-tests
+          swiftc -O tools/archive/main.swift Tanzeel/Files/ArchiveReader.swift Tanzeel/Files/ZipArchive.swift -o archive-tests
           ./archive-tests "$RUNNER_TEMP/zips"
+      - name: RAR
+        if: always()
+        run: bash tools/archive/rartest.sh

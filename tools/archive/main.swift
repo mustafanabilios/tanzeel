@@ -1,4 +1,4 @@
-// Tests of the ZIP reader on a Mac: swiftc tools/archive/main.swift Tanzeel/Files/ZipArchive.swift -o t && ./t <folder from make.py>
+// Tests of the ZIP reader on a Mac: swiftc tools/archive/main.swift Tanzeel/Files/{ArchiveReader,ZipArchive}.swift -o t && ./t <folder from make.py>
 import Foundation
 func tr(_ ar: String, _ en: String) -> String { en }
 nonisolated(unsafe) var failures = 0
@@ -6,13 +6,15 @@ func check(_ ok: Bool, _ what: String) { print(ok ? "PASS" : "FAIL", what); if !
 let root = URL(fileURLWithPath: CommandLine.arguments[1]), files = FileManager.default
 let out = root.appendingPathComponent("out"); try? files.removeItem(at: out)
 func open(_ name: String) -> Result<ZipArchive, Error> { Result { try ZipArchive(url: root.appendingPathComponent(name)) } }
-func take(_ zip: ZipArchive, _ path: String, _ to: String, cancel: Bool = false) -> Result<URL, Error> {
-    Result {
-        guard let entry = zip.entries.first(where: { $0.path == path }) else { throw ZipArchive.Failure.notZip }
-        let target = out.appendingPathComponent(to); try zip.unpack(entry, to: target, isCancelled: { cancel }); return target
-    }
+func take(_ zip: ZipArchive, _ index: Int, _ to: String, cancel: Bool = false) -> Result<URL, Error> {
+    var said: Result<URL, Error> = .failure(ArchiveFailure.notArchive)
+    zip.unpack([index], password: nil, place: { _ in out.appendingPathComponent(to) }, progress: { _ in }, finished: { said = $1 }, isCancelled: { cancel })
+    return said
 }
-func failure<T>(_ r: Result<T, Error>) -> ZipArchive.Failure? { if case .failure(let e) = r { return e as? ZipArchive.Failure }; return nil }
+func take(_ zip: ZipArchive, _ path: String, _ to: String, cancel: Bool = false) -> Result<URL, Error> {
+    zip.entries.firstIndex { $0.path == path }.map { take(zip, $0, to, cancel: cancel) } ?? .failure(ArchiveFailure.notArchive)
+}
+func failure<T>(_ r: Result<T, Error>) -> ArchiveFailure? { if case .failure(let e) = r { return e as? ArchiveFailure }; return nil }
 func same(_ r: Result<URL, Error>, _ name: String) -> Bool { (try? Data(contentsOf: r.get())) == (try? Data(contentsOf: root.appendingPathComponent(name))) }
 func leftovers() -> [String] { (files.enumerator(atPath: out.path)?.allObjects as? [String] ?? []).filter { $0.contains("unzipping") } }
 
@@ -37,10 +39,10 @@ check(same(take(try open("damaged.zip").get(), "photos/2026/b.bin", "good.bin"),
 check(failure(take(try open("bomb.zip").get(), "photos/2026/b.bin", "bomb.bin")) == .corrupt, "bigger than it says: stopped")
 check(failure(take(try open("locked.zip").get(), "photos/2026/b.bin", "l.bin")) == .encrypted, "locked entry says so")
 check(same(take(try open("locked.zip").get(), "photos/2026/a.bin", "unlocked.bin"), "a.bin"), "… and its neighbour comes out")
-check(failure(take(try open("deflate64.zip").get(), "photos/2026/b.bin", "d.bin")) == .unsupported(9), "unknown method says so")
-check(failure(open("cut.zip")) == .notZip && failure(open("text.zip")) == .notZip, "half an archive, and no archive")
+check(failure(take(try open("deflate64.zip").get(), "photos/2026/b.bin", "d.bin")) == .unsupported, "unknown method says so")
+check(failure(open("cut.zip")) == .notArchive && failure(open("text.zip")) == .notArchive, "half an archive, and no archive")
 check(leftovers().isEmpty, "no half files left: \(leftovers())")
 var opened = 0
-for i in 0..<300 { if let zip = try? open("fuzz\(i).zip").get() { opened += 1; for (n, e) in zip.entries.enumerated().prefix(8) { try? zip.unpack(e, to: out.appendingPathComponent("fuzz\(i)-\(n)")) } } }
+for i in 0..<300 { if let zip = try? open("fuzz\(i).zip").get() { opened += 1; for n in zip.entries.indices.prefix(8) { _ = take(zip, n, "fuzz\(i)-\(n)") } } }
 check(true, "300 damaged archives, \(opened) could still be listed, no crash")
 print(failures == 0 ? "ALL GOOD" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)

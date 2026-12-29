@@ -46,7 +46,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>ZIP archive</string>
+			<string>ZIP or RAR archive</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -55,6 +55,7 @@
 			<array>
 				<string>public.zip-archive</string>
 				<string>com.pkware.zip-archive</string>
+				<string>com.rarlab.rar-archive</string>
 			</array>
 		</dict>
 		<dict>

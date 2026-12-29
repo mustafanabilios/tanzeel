@@ -29,7 +29,7 @@ final class WhatsNew {
                  text: tr("المتصفح والنقل وملفاتك جنب بعض بنفس الشاشة، وتفاصيل كل ملف قدامك.",
                           "The browser, your transfers and your files side by side, with every detail in view.")),
             Item(symbol: "doc.zipper", tint: .orange,
-                 title: tr("شوف جوّا الملف المضغوط", "Look inside a ZIP"),
+                 title: tr("شوف جوّا الملف المضغوط ZIP وRAR", "Look inside a ZIP or RAR"),
                  text: tr("افتحه، وفك بس الملف اللي بدك إياه. الباقي بيضل مضغوط وبتوفر مساحة.",
                           "Open it and unzip just the file you need. The rest stays packed and saves space.")),
             Item(symbol: "speedometer", tint: .green,

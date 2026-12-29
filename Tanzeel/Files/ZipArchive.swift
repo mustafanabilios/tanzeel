@@ -4,96 +4,81 @@ import Foundation
 /// Reads a ZIP without unpacking it: the list of what's inside comes from the index at its end,
 /// so even a huge archive opens at once, and any single file can be taken out by itself.
 /// Stored and deflated entries, ZIP64, built on Apple's Compression framework.
-struct ZipArchive: Sendable {
-    enum Failure: LocalizedError, Equatable {
-        case notZip, encrypted, unsupported(UInt16), corrupt, noSpace, cancelled
-
-        var errorDescription: String? {
-            switch self {
-            case .notZip: return tr("الملف ليس أرشيف ZIP صالحاً.", "This isn't a valid ZIP archive.")
-            case .encrypted: return tr("الأرشيف محمي بكلمة سر.", "The archive is password-protected.")
-            case .unsupported: return tr("نوع ضغط غير مدعوم داخل الأرشيف.", "The archive uses an unsupported compression method.")
-            case .corrupt: return tr("الأرشيف تالف.", "The archive is damaged.")
-            case .noSpace: return tr("ما في مساحة كافية على الجهاز لفك هذا الأرشيف.", "There isn't enough space on this device to unzip this archive.")
-            case .cancelled: return nil
-            }
-        }
-    }
-
-    struct Entry: Sendable {
-        /// Folders and name, cleaned: never leads outside the folder it's unpacked into.
-        var parts: [String]
-        var isFolder: Bool
-        var size: Int64
+struct ZipArchive: ArchiveReader {
+    private struct Source: Sendable {
         var packed: Int64
-        var modified: Date?
-        fileprivate(set) var method: UInt16
-        fileprivate(set) var isEncrypted: Bool
-        fileprivate var crc: UInt32
-        fileprivate var offset: Int
-
-        var path: String { parts.joined(separator: "/") }
-        /// What stands in the way of unpacking it, if anything.
-        var obstacle: Failure? {
-            if isFolder { return nil }
-            if isEncrypted { return .encrypted }
-            return method == 0 || method == 8 ? nil : .unsupported(method)
-        }
+        var method: UInt16
+        var crc: UInt32
+        var offset: Int
     }
 
-    let url: URL
-    let entries: [Entry]
+    let entries: [ArchiveEntry]
+    let isSolid = false
+    let takesPassword = false
+    private let sources: [Source]
     private let data: Data
 
     init(url: URL) throws {
-        self.url = url
         data = try Data(contentsOf: url, options: .alwaysMapped)
-        entries = try Self.index(data)
+        (entries, sources) = try Self.index(data)
+    }
+
+    func work(for wanted: [Int]) -> Int64 { wanted.reduce(0) { $0 + entries[$1].size } }
+
+    func unpack(_ wanted: [Int], password: String?, place: @escaping (Int) -> URL, progress: @escaping (ArchiveProgress) -> Void,
+                finished: @escaping (Int, Result<URL, Error>) -> Void, isCancelled: @escaping () -> Bool) {
+        var passed: Int64 = 0
+        for index in wanted {
+            let size = entries[index].size, before = passed
+            let result = Result { () throws -> URL in
+                if isCancelled() { throw ArchiveFailure.cancelled }
+                let target = place(index)
+                try unpack(index, to: target, progress: { bytes in
+                    progress(ArchiveProgress(bytes: before + bytes, current: index, fraction: size > 0 ? Double(bytes) / Double(size) : 1))
+                }, isCancelled: isCancelled)
+                return target
+            }
+            passed += size
+            finished(index, result)
+            if case .failure(let error) = result, (error as? ArchiveFailure) == .noSpace {
+                for rest in wanted.drop(while: { $0 != index }).dropFirst() { finished(rest, .failure(error)) }
+                return
+            }
+        }
     }
 
     // MARK: - Unpacking one file
 
-    /// Unpacks one entry to `target`, which must not exist yet. The file appears there only when
-    /// it is complete and its checksum is right.
-    func unpack(_ entry: Entry, to target: URL, progress: @escaping (Int64) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false }) throws {
-        let files = FileManager.default
+    private func unpack(_ index: Int, to target: URL, progress: @escaping (Int64) -> Void, isCancelled: @escaping () -> Bool) throws {
+        let entry = entries[index], source = sources[index]
         if entry.isFolder {
-            try files.createDirectory(at: target, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             return
         }
-        if let obstacle = entry.obstacle { throw obstacle }
-        let h = entry.offset
-        guard Self.u32(data, h) == 0x0403_4b50 else { throw Failure.corrupt }
+        if entry.isEncrypted { throw ArchiveFailure.encrypted }
+        guard source.method == 0 || source.method == 8 else { throw ArchiveFailure.unsupported }
+        let h = source.offset
+        guard Self.u32(data, h) == 0x0403_4b50 else { throw ArchiveFailure.corrupt }
         let start = h + 30 + Int(Self.u16(data, h + 26)) + Int(Self.u16(data, h + 28))
-        guard entry.packed >= 0, start <= data.count, entry.packed <= Int64(data.count - start) else { throw Failure.corrupt }
-        let body = data[(data.startIndex + start) ..< (data.startIndex + start + Int(entry.packed))]
+        guard source.packed >= 0, start <= data.count, source.packed <= Int64(data.count - start) else { throw ArchiveFailure.corrupt }
+        let body = data[(data.startIndex + start) ..< (data.startIndex + start + Int(source.packed))]
 
-        let folder = target.deletingLastPathComponent()
-        try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        let part = folder.appendingPathComponent(".\(UUID().uuidString).unzipping")
-        files.createFile(atPath: part.path, contents: nil)
+        let file = try UnpackedFile(target: target)
         do {
-            let handle = try FileHandle(forWritingTo: part)
-            defer { try? handle.close() }
-            var crc = Checksum(), written: Int64 = 0
+            var crc = Checksum()
             let put: (UnsafeRawBufferPointer) throws -> Void = { bytes in
-                if isCancelled() { throw Failure.cancelled }
-                written += Int64(bytes.count)
+                if isCancelled() { throw ArchiveFailure.cancelled }
                 // An entry that grows past what the index says is broken, or a trap.
-                guard written <= entry.size else { throw Failure.corrupt }
+                guard file.written + Int64(bytes.count) <= entry.size else { throw ArchiveFailure.corrupt }
                 crc.add(bytes)
-                do { try handle.write(contentsOf: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes.baseAddress!), count: bytes.count, deallocator: .none)) } catch {
-                    throw (error as NSError).isFull ? Failure.noSpace : error
-                }
-                progress(written)
+                try file.write(bytes)
+                progress(file.written)
             }
-            if entry.method == 0 { try Self.copy(body, put) } else { try Self.inflate(body, put) }
-            guard written == entry.size, crc.value == entry.crc else { throw Failure.corrupt }
-            try handle.close()
-            if let modified = entry.modified { try? files.setAttributes([.modificationDate: modified], ofItemAtPath: part.path) }
-            try files.moveItem(at: part, to: target)
+            if source.method == 0 { try Self.copy(body, put) } else { try Self.inflate(body, put) }
+            guard file.written == entry.size, crc.value == source.crc else { throw ArchiveFailure.corrupt }
+            try file.finish(modified: entry.modified)
         } catch {
-            try? files.removeItem(at: part)
+            file.discard()
             throw error
         }
     }
@@ -116,10 +101,10 @@ struct ZipArchive: Sendable {
         defer { out.deallocate() }
         let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
         defer { stream.deallocate() }
-        guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { throw Failure.corrupt }
+        guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { throw ArchiveFailure.corrupt }
         defer { compression_stream_destroy(stream) }
         try body.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { throw Failure.corrupt }
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { throw ArchiveFailure.corrupt }
             stream.pointee.src_ptr = base
             stream.pointee.src_size = raw.count
             while true {
@@ -129,7 +114,7 @@ struct ZipArchive: Sendable {
                 let produced = chunk - stream.pointee.dst_size
                 if produced > 0 { try put(UnsafeRawBufferPointer(start: out, count: produced)) }
                 if status == COMPRESSION_STATUS_END { break }
-                guard status == COMPRESSION_STATUS_OK, produced > 0 || stream.pointee.src_size > 0 else { throw Failure.corrupt }
+                guard status == COMPRESSION_STATUS_OK, produced > 0 || stream.pointee.src_size > 0 else { throw ArchiveFailure.corrupt }
             }
         }
     }
@@ -144,13 +129,13 @@ struct ZipArchive: Sendable {
     private static func u64(_ d: Data, _ o: Int) -> UInt64 { UInt64(u32(d, o)) | UInt64(u32(d, o &+ 4)) << 32 }
     /// A size or place from the file: nothing negative or absurd gets any further.
     private static func big(_ d: Data, _ o: Int) throws -> Int {
-        guard let value = Int(exactly: u64(d, o)), value < 1 << 50 else { throw Failure.corrupt }
+        guard let value = Int(exactly: u64(d, o)), value < 1 << 50 else { throw ArchiveFailure.corrupt }
         return value
     }
 
-    private static func index(_ d: Data) throws -> [Entry] {
+    private static func index(_ d: Data) throws -> ([ArchiveEntry], [Source]) {
         // Its last record is at the end; a comment of up to 64 KB can follow.
-        guard d.count >= 22 else { throw Failure.notZip }
+        guard d.count >= 22 else { throw ArchiveFailure.notArchive }
         var end = -1, i = d.count - 22
         let floor = max(0, d.count - 22 - 65_535)
         while i >= floor {
@@ -162,24 +147,24 @@ struct ZipArchive: Sendable {
             }
             i -= 1
         }
-        guard end >= 0 else { throw Failure.notZip }
+        guard end >= 0 else { throw ArchiveFailure.notArchive }
         var count = Int(u16(d, end + 10)), offset = Int(u32(d, end + 16))
         if offset == 0xFFFF_FFFF || count == 0xFFFF, end >= 20, u32(d, end - 20) == 0x0706_4b50 {
             let z = try big(d, end - 20 + 8)
-            guard u32(d, z) == 0x0606_4b50 else { throw Failure.corrupt }
+            guard u32(d, z) == 0x0606_4b50 else { throw ArchiveFailure.corrupt }
             count = try big(d, z + 32)
             offset = try big(d, z + 48)
         }
 
-        var entries: [Entry] = []
+        var entries: [ArchiveEntry] = [], sources: [Source] = []
         entries.reserveCapacity(min(count, 100_000))
         var p = offset
         for _ in 0..<count {
-            guard p <= d.count - 46, u32(d, p) == 0x0201_4b50 else { throw Failure.corrupt }
+            guard p <= d.count - 46, u32(d, p) == 0x0201_4b50 else { throw ArchiveFailure.corrupt }
             let flags = u16(d, p + 8), nameLength = Int(u16(d, p + 28)), extraLength = Int(u16(d, p + 30))
             var packed = Int(u32(d, p + 20)), size = Int(u32(d, p + 24)), local = Int(u32(d, p + 42))
             let nameStart = d.startIndex + p + 46
-            guard nameStart + nameLength + extraLength <= d.endIndex else { throw Failure.corrupt }
+            guard nameStart + nameLength + extraLength <= d.endIndex else { throw ArchiveFailure.corrupt }
             var name = text(Data(d[nameStart..<nameStart + nameLength]), isUTF8: flags & 0x800 != 0)
 
             var e = p + 46 + nameLength
@@ -200,19 +185,14 @@ struct ZipArchive: Sendable {
                 e += 4 + length
             }
 
-            // Some Windows tools write backslashes. "..", "." and empty parts are dropped.
-            let isFolder = name.hasSuffix("/") || name.hasSuffix("\\")
-            let parts = name.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
-                .filter { $0 != "." && $0 != ".." && !$0.contains("\0") }
-            // What macOS adds for itself isn't content.
-            if !parts.isEmpty, parts[0] != "__MACOSX", parts.last != ".DS_Store" {
-                entries.append(Entry(parts: parts, isFolder: isFolder, size: Int64(size), packed: Int64(packed),
-                                     modified: date(u16(d, p + 14), u16(d, p + 12)), method: u16(d, p + 10),
-                                     isEncrypted: flags & 1 != 0, crc: u32(d, p + 16), offset: local))
+            if let parts = ArchiveEntry.parts(of: name) {
+                entries.append(ArchiveEntry(parts: parts, isFolder: name.hasSuffix("/") || name.hasSuffix("\\"), size: Int64(size),
+                                            modified: date(u16(d, p + 14), u16(d, p + 12)), isEncrypted: flags & 1 != 0))
+                sources.append(Source(packed: Int64(packed), method: u16(d, p + 10), crc: u32(d, p + 16), offset: local))
             }
             p += 46 + nameLength + extraLength + Int(u16(d, p + 32))
         }
-        return entries
+        return (entries, sources)
     }
 
     /// Many tools store UTF-8 names without saying so; the format's own fallback is a DOS code page.
@@ -228,13 +208,6 @@ struct ZipArchive: Sendable {
         return Calendar(identifier: .gregorian).date(from: DateComponents(
             year: 1980 + Int(day >> 9), month: Int(day >> 5 & 15), day: Int(day & 31),
             hour: Int(time >> 11), minute: Int(time >> 5 & 63), second: Int(time & 31) * 2))
-    }
-}
-
-private extension NSError {
-    var isFull: Bool {
-        (domain == NSCocoaErrorDomain && code == NSFileWriteOutOfSpaceError) || (domain == NSPOSIXErrorDomain && code == Int(ENOSPC))
-            || (userInfo[NSUnderlyingErrorKey] as? NSError)?.isFull == true
     }
 }
 

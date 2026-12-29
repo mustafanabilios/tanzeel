@@ -611,8 +611,8 @@ struct FolderView: View {
                 Text(isRoot ? tr("ملفاتك بتظهر هون", "Your files show up here") : tr("المجلد فاضي", "This folder is empty"))
                     .font(.title3.bold())
                 if isRoot {
-                    Text(tr("افتح أي ملف ZIP من واتساب أو تطبيق الملفات بـ Tanzeel، شوف شو جواته، وفك بس اللي بدك إياه.",
-                            "Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need."))
+                    Text(tr("افتح أي ملف ZIP أو RAR من واتساب أو تطبيق الملفات بـ Tanzeel، شوف شو جواته، وفك بس اللي بدك إياه.",
+                            "Open any ZIP or RAR from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

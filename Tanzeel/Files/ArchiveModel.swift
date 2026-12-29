@@ -8,7 +8,9 @@ import UIKit
 @MainActor
 @Observable
 final class ArchiveModel: Identifiable {
-    enum Phase: Equatable { case opening, ready, failed(String) }
+    enum Phase: Equatable { case opening, ready, locked, failed(String) }
+    /// Waiting for a password: to open the archive at all, or for these files.
+    struct Lock: Equatable { var entries: [Int] = []; var wasWrong = false }
     enum Status: Equatable {
         case packed, waiting, unpacking(Double), out(URL), failed(String)
         var isBusy: Bool { switch self { case .waiting, .unpacking: true; default: false } }
@@ -40,8 +42,13 @@ final class ArchiveModel: Identifiable {
     private(set) var jobSize: Int64 = 0
     private(set) var jobDone: Int64 = 0
     private(set) var isWorking = false
+    var lock: Lock? { didSet { if let lock { waiting = lock.entries } } }
+    /// What a password was asked for (the question itself closes before its answer arrives).
+    @ObservationIgnored private var waiting: [Int] = []
 
-    @ObservationIgnored private var zip: ZipArchive?
+    @ObservationIgnored private var zip: (any ArchiveReader)?
+    /// Only for as long as the archive is open; never written anywhere.
+    @ObservationIgnored private var password: String?
     @ObservationIgnored private var queue: ArraySlice<Int> = []
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private let stop = StopFlag()
@@ -56,7 +63,9 @@ final class ArchiveModel: Identifiable {
 
     /// The folder the files go to: the archive's name, next to it.
     var folder: URL {
-        let parent = url.deletingLastPathComponent(), base = url.deletingPathExtension().lastPathComponent
+        let parent = url.deletingLastPathComponent()
+        // "Film.part1.rar" → "Film"
+        let base = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: #"\.part\d+$"#, with: "", options: [.regularExpression, .caseInsensitive])
         var folder = parent.appendingPathComponent(base, isDirectory: true), n = 2, isFolder: ObjCBool = false
         while FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), !isFolder.boolValue {
             folder = parent.appendingPathComponent("\(base) \(n)", isDirectory: true)
@@ -70,10 +79,11 @@ final class ArchiveModel: Identifiable {
     func open() async {
         guard zip == nil else { refresh(); return }
         phase = .opening
-        let url = url, folder = folder
+        let url = url, folder = folder, password = password
         let result = await Task.detached(priority: .userInitiated) {
-            Result { () throws -> (ZipArchive, [String: [Node]], [Node], [Int: URL]) in
-                let zip = try ZipArchive(url: url)
+            Result { () throws -> (any ArchiveReader, [String: [Node]], [Node], [Int: URL]) in
+                // By what's in the file: the name can be wrong.
+                let zip: any ArchiveReader = RarArchive.looksLikeRar(url) ? try RarArchive(url: url, password: password) : try ZipArchive(url: url)
                 let (children, files) = Self.tree(zip.entries)
                 return (zip, children, files, Self.alreadyOut(zip.entries, in: folder))
             }
@@ -87,8 +97,22 @@ final class ArchiveModel: Identifiable {
             settle(out)
             phase = files.isEmpty ? .failed(tr("هذا الأرشيف فاضي.", "This archive is empty.")) : .ready
         case .failure(let error):
-            phase = .failed(error.localizedDescription)
+            switch error as? ArchiveFailure {
+            case .needsPassword?, .wrongPassword?:
+                self.password = nil
+                phase = .locked
+                lock = Lock(wasWrong: (error as? ArchiveFailure) == .wrongPassword)
+            default: phase = .failed(error.localizedDescription)
+            }
         }
+    }
+
+    /// The person typed a password: go on with what was waiting for it.
+    func unlock(with text: String) {
+        lock = nil
+        guard !text.isEmpty else { return }
+        password = text
+        if zip == nil { Task { await open() } } else { unpack(waiting) }
     }
 
     /// Files may have been deleted or moved since: ask the disk again.
@@ -109,7 +133,7 @@ final class ArchiveModel: Identifiable {
         outSize = out.keys.reduce(0) { $0 + zip.entries[$1].size }
     }
 
-    nonisolated private static func alreadyOut(_ entries: [ZipArchive.Entry], in folder: URL) -> [Int: URL] {
+    nonisolated private static func alreadyOut(_ entries: [ArchiveEntry], in folder: URL) -> [Int: URL] {
         guard FileManager.default.fileExists(atPath: folder.path) else { return [:] }
         var out: [Int: URL] = [:]
         let wrapped = isWrapped(entries, in: folder)
@@ -122,15 +146,15 @@ final class ArchiveModel: Identifiable {
     }
 
     /// "Trip.zip" that holds one folder "Trip": not Trip/Trip/….
-    nonisolated private static func isWrapped(_ entries: [ZipArchive.Entry], in folder: URL) -> Bool {
+    nonisolated private static func isWrapped(_ entries: [ArchiveEntry], in folder: URL) -> Bool {
         entries.allSatisfy { $0.parts.first == folder.lastPathComponent && ($0.isFolder || $0.parts.count > 1) }
     }
-    nonisolated private static func target(of entry: ZipArchive.Entry, in folder: URL, wrapped: Bool) -> URL {
+    nonisolated private static func target(of entry: ArchiveEntry, in folder: URL, wrapped: Bool) -> URL {
         entry.parts.dropFirst(wrapped ? 1 : 0).reduce(folder) { $0.appendingPathComponent($1) }
     }
 
     /// Folders from the paths (many archives don't list them), folders first, then by name.
-    nonisolated static func tree(_ entries: [ZipArchive.Entry]) -> ([String: [Node]], [Node]) {
+    nonisolated static func tree(_ entries: [ArchiveEntry]) -> ([String: [Node]], [Node]) {
         var below: [String: [Int]] = [:], inside: [String: Set<String>] = [:], here: [String: [Int]] = [:]
         for (i, entry) in entries.enumerated() {
             var path = ""
@@ -173,7 +197,8 @@ final class ArchiveModel: Identifiable {
         guard let zip else { return 0 }
         return entries.reduce(0) { $0 + zip.entries[$1].size }
     }
-    func isLocked(_ entry: Int) -> Bool { zip?.entries[entry].isEncrypted ?? false }
+    func isLocked(_ entry: Int) -> Bool { password == nil && zip?.entries[entry].isEncrypted ?? false }
+    var isSolid: Bool { zip?.isSolid ?? false }
 
     // MARK: - Unpacking
 
@@ -182,9 +207,14 @@ final class ArchiveModel: Identifiable {
         guard let zip else { return }
         let wanted = entries.filter { !(status[$0]?.isBusy ?? false) && status[$0]?.file == nil }
         guard !wanted.isEmpty else { return }
-        let need = size(of: wanted) + max(0, jobSize - jobDone)
+        if zip.takesPassword, password == nil, wanted.contains(where: { zip.entries[$0].isEncrypted }) {
+            lock = Lock(entries: wanted)
+            ArchiveCenter.shared.needsPassword(self)
+            return
+        }
+        let need = size(of: wanted) + (isWorking ? size(of: queue) : 0)
         if let free = Self.freeSpace(at: url.deletingLastPathComponent()), need > free {
-            for entry in wanted { status[entry] = .failed(ZipArchive.Failure.noSpace.localizedDescription) }
+            for entry in wanted { status[entry] = .failed(ArchiveFailure.noSpace.localizedDescription) }
             DownloadManager.shared.post(tr("المساحة ما بتكفي", "Not enough space"),
                                         tr("بدها \(TanzeelFormat.bytes(need))، والمتاح \(TanzeelFormat.bytes(free)). اختار ملفات أقل.",
                                            "This needs \(TanzeelFormat.bytes(need)) and \(TanzeelFormat.bytes(free)) are free. Pick fewer files."), isError: true)
@@ -193,7 +223,7 @@ final class ArchiveModel: Identifiable {
         if !isWorking { jobSize = 0; jobDone = 0 }
         for entry in wanted { status[entry] = .waiting }
         queue += wanted
-        jobSize += size(of: wanted)
+        jobSize += zip.work(for: wanted)
         guard !isWorking else { return }
         isWorking = true
         stop.isSet = false
@@ -207,72 +237,73 @@ final class ArchiveModel: Identifiable {
         queue = []
     }
 
-    private func work(_ zip: ZipArchive) async {
+    private func work(_ zip: any ArchiveReader) async {
         // Leaving the app in the middle: iOS grants a little more time; after that it goes on when
         // the app is opened again.
         let background = BackgroundTaskBox()
         background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.unzip") { background.end() }
         let folder = folder, stop = stop, wrapped = Self.isWrapped(zip.entries, in: folder)
         var count = 0, problem: String?, lastURL: URL?
+        var refused: [Int] = [], wasWrong = false
         while !queue.isEmpty {
-            // One big file at a time, small ones together: thousands of tiny files stay quick.
-            var batch = [queue.removeFirst()], weight = zip.entries[batch[0]].size
-            while weight < 4 << 20, batch.count < 200, let next = queue.first, zip.entries[next].size < 256 << 10 {
-                batch.append(queue.removeFirst())
-                weight += zip.entries[next].size
-            }
-            let now = batch, before = jobDone, only = batch.count == 1 ? batch[0] : nil
-            for entry in now { status[entry] = .unpacking(0) }
+            // Everything that waits goes in one pass: in a solid archive that is far quicker.
+            let now = Array(queue).sorted(), before = jobDone, weight = zip.work(for: now), password = password
+            queue = []
+            stop.isSet = false
             let meter = UnpackMeter()
-            let ticker = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(120))
-                    guard let self, !Task.isCancelled else { return }
-                    let bytes = meter.bytes
-                    if let only, weight > 0 { self.status[only] = .unpacking(Double(bytes) / Double(weight)) }
-                    self.jobDone = before + bytes
-                }
-            }
-            let results = await Task.detached(priority: .userInitiated) {
-                var finished: Int64 = 0
-                return now.map { index -> (Int, Result<URL, Error>) in
-                    let entry = zip.entries[index]
-                    let base = finished
-                    finished += entry.size
-                    return (index, Result {
-                        var target = Self.target(of: entry, in: folder, wrapped: wrapped)
-                        // Another file of that name is there already: this one gets a number.
-                        if FileManager.default.fileExists(atPath: target.path) {
-                            target = FileNamer.uniqueURL(in: target.deletingLastPathComponent(), for: target.lastPathComponent)
+            func take() {
+                for (index, result) in meter.takeFinished() {
+                    switch result {
+                    case .success(let file):
+                        status[index] = .out(file)
+                        outSize += zip.entries[index].size
+                        outCount += 1
+                        count += 1
+                        lastURL = file
+                    case .failure(let error):
+                        switch error as? ArchiveFailure {
+                        case .cancelled?: status[index] = nil
+                        case .needsPassword?, .wrongPassword?:
+                            status[index] = nil
+                            refused.append(index)
+                            wasWrong = wasWrong || (error as? ArchiveFailure) == .wrongPassword
+                        default:
+                            problem = error.localizedDescription
+                            status[index] = .failed(error.localizedDescription)
                         }
-                        try zip.unpack(entry, to: target, progress: { meter.bytes = base + $0 }, isCancelled: { stop.isSet })
-                        return target
-                    })
-                }
-            }.value
-            ticker.cancel()
-            for (index, result) in results {
-                let size = zip.entries[index].size
-                switch result {
-                case .success(let file):
-                    status[index] = .out(file)
-                    outSize += size
-                    outCount += 1
-                    count += 1
-                    lastURL = file
-                case .failure(ZipArchive.Failure.cancelled):
-                    status[index] = nil
-                case .failure(let error):
-                    problem = error.localizedDescription
-                    status[index] = .failed(error.localizedDescription)
-                    if (error as? ZipArchive.Failure) == .noSpace { cancel() }
+                    }
                 }
             }
+            let job = Task.detached(priority: .userInitiated) {
+                zip.unpack(now, password: password, place: { index in
+                    var target = Self.target(of: zip.entries[index], in: folder, wrapped: wrapped)
+                    // Another file of that name is there already: this one gets a number.
+                    if !zip.entries[index].isFolder, FileManager.default.fileExists(atPath: target.path) {
+                        target = FileNamer.uniqueURL(in: target.deletingLastPathComponent(), for: target.lastPathComponent)
+                    }
+                    return target
+                }, progress: { meter.progress = $0 }, finished: { meter.finished($0, $1) }, isCancelled: { stop.isSet })
+                meter.isDone = true
+            }
+            while !meter.isDone {
+                try? await Task.sleep(for: .milliseconds(100))
+                take()
+                let progress = meter.progress
+                if let current = progress.current, status[current]?.isBusy == true { status[current] = .unpacking(progress.fraction) }
+                jobDone = before + min(weight, progress.bytes)
+            }
+            await job.value
+            take()
             jobDone = before + weight
         }
         isWorking = false
         worker = nil
         background.end()
+        if !refused.isEmpty {
+            if wasWrong { self.password = nil }
+            lock = Lock(entries: refused, wasWrong: wasWrong)
+            ArchiveCenter.shared.needsPassword(self)
+        }
         ArchiveCenter.shared.ended(self, unpacked: count, last: lastURL, problem: problem)
     }
 
@@ -284,11 +315,17 @@ final class ArchiveModel: Identifiable {
 /// Written while a file is unpacked, read for the ring beside its name.
 private final class UnpackMeter: @unchecked Sendable {
     private let lock = NSLock()
-    private var value: Int64 = 0
-    var bytes: Int64 {
-        get { lock.lock(); defer { lock.unlock() }; return value }
-        set { lock.lock(); value = newValue; lock.unlock() }
+    private var now = ArchiveProgress(), out: [(Int, Result<URL, Error>)] = [], over = false
+    var progress: ArchiveProgress {
+        get { lock.lock(); defer { lock.unlock() }; return now }
+        set { lock.lock(); now = newValue; lock.unlock() }
     }
+    var isDone: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return over }
+        set { lock.lock(); over = newValue; lock.unlock() }
+    }
+    func finished(_ index: Int, _ result: Result<URL, Error>) { lock.lock(); out.append((index, result)); lock.unlock() }
+    func takeFinished() -> [(Int, Result<URL, Error>)] { lock.lock(); defer { lock.unlock() }; let all = out; out = []; return all }
 }
 
 final class StopFlag: @unchecked Sendable {
@@ -309,7 +346,7 @@ final class ArchiveCenter {
     var showing: ArchiveModel?
     @ObservationIgnored private var busy: [String: ArchiveModel] = [:]
 
-    static func isArchive(_ url: URL?) -> Bool { url?.pathExtension.lowercased() == "zip" }
+    static func isArchive(_ url: URL?) -> Bool { ["zip", "rar"].contains(url?.pathExtension.lowercased() ?? "") }
 
     /// Shows what's inside. Nothing is unpacked until someone asks for it.
     func open(_ url: URL) {
@@ -324,6 +361,8 @@ final class ArchiveCenter {
             await model.open()
             if case .failed(let why) = model.phase {
                 DownloadManager.shared.post(tr("تعذّر فك الضغط", "Couldn't unzip"), why, isError: true)
+            } else if model.phase == .locked {
+                showing = model
             } else if model.isAllOut {
                 AppRouter.shared.reveal(model.folder)
             } else {
@@ -334,6 +373,9 @@ final class ArchiveCenter {
     }
 
     private func model(for url: URL) -> ArchiveModel { busy[url.standardizedFileURL.path] ?? ArchiveModel(url: url) }
+
+    /// Only its own screen can ask.
+    fileprivate func needsPassword(_ model: ArchiveModel) { if showing?.id != model.id { showing = model } }
 
     fileprivate func began(_ model: ArchiveModel) { busy[model.url.standardizedFileURL.path] = model }
 
