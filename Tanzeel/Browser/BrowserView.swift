@@ -13,6 +13,8 @@ struct BrowserView: View {
     @FocusState private var addressFocused: Bool
 
     @Environment(DownloadManager.self) private var manager
+    /// On the iPad the bar is on top, like Safari's.
+    @Environment(\.pane) private var pane
     private var browser: BrowserModel { BrowserModel.shared }
 
     var body: some View {
@@ -37,19 +39,24 @@ struct BrowserView: View {
                     VideoCatchPill {
                         browser.prepareStream(stream.url)
                     }
+                    .padding(.bottom, pane == nil ? 0 : 14)
                     .transition(.move(edge: .bottom).combined(with: .scale(scale: 0.8)).combined(with: .opacity))
                 }
-                bottomBar
+                if pane == nil { bottomBar }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.75), value: browser.foundStreams.count)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let target = manager.refreshTargetID,
-               let item = manager.items.first(where: { $0.id == target }) {
-                RefreshModeBanner(fileName: item.fileName) {
-                    withAnimation(.smooth) { manager.refreshTargetID = nil }
+            VStack(spacing: 0) {
+                if pane != nil { bottomBar }
+                if let target = manager.refreshTargetID,
+                   let item = manager.items.first(where: { $0.id == target }) {
+                    RefreshModeBanner(fileName: item.fileName) {
+                        withAnimation(.smooth) { manager.refreshTargetID = nil }
+                    }
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.smooth, value: manager.refreshTargetID)
@@ -64,7 +71,8 @@ struct BrowserView: View {
             if let toast = browser.toast {
                 ToastView(toast: toast, onShow: openDownloads)
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, pane == nil ? 8 : 70)
+                    .frame(maxWidth: 560)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: toast.id) {
                         try? await Task.sleep(for: .seconds(3))
@@ -116,6 +124,20 @@ struct BrowserView: View {
                     .buttonBorderShape(.circle)
                     .disabled(!browser.canGoBack && !(browser.isShowingStartPage && browser.currentURL != nil))
                     .transition(.scale.combined(with: .opacity))
+                    .keyboardShortcut("[", modifiers: .command)
+
+                    if (pane?.width ?? 0) >= 560 {
+                        Button { browser.goForward() } label: {
+                            Image(systemName: "chevron.forward")
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .disabled(!browser.canGoForward)
+                        .keyboardShortcut("]", modifiers: .command)
+                        .accessibilityLabel(tr("للأمام", "Forward"))
+                    }
                 }
 
                 addressField
@@ -205,6 +227,14 @@ struct BrowserView: View {
         .glassEffect(.regular.interactive(), in: .capsule)
         .contentShape(Capsule())
         .onTapGesture { addressFocused = true }
+        .background {
+            if pane != nil {
+                Button("") { addressFocused = true }
+                    .keyboardShortcut("l", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private var moreMenu: some View {
@@ -429,6 +459,8 @@ private struct StartPageView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
     }

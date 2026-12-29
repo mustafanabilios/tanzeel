@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Debug-only "store capture" mode. Never compiled into Release / App Store builds.
 ///
@@ -33,6 +34,12 @@ enum DemoDirector {
         UserDefaults.standard.set(!showsOnboarding, forKey: OnboardingView.completedKey)
         UserDefaults.standard.set(8, forKey: AppSettings.Keys.maxConnections)
         AppSettings.batchStartedAt = Date().addingTimeInterval(-3 * 3600)
+        if scene.hasPrefix("pad-") {
+            seedFiles()
+            UserDefaults.standard.removeObject(forKey: "pad.weights")
+            UserDefaults.standard.set(["pad-two": 2, "pad-three": 3][scene] ?? 1, forKey: "pad.panes")
+            UserDefaults.standard.set(["downloads", "browser", "files"], forKey: "pad.recent")
+        }
     }
 
     // MARK: Sample data
@@ -180,6 +187,9 @@ enum DemoDirector {
         case "player":
             await wait(0.6)
             if let movie = manager.items.first(where: { manager.items.first?.id == $0.id }) { PlaybackCenter.shared.open(movie) }
+        case let name where name.hasPrefix("pad-"):
+            // iPad store pictures: `-demoTurn landscape | portrait`
+            await showPad(String(name.dropFirst(4)), router: router)
         case "whatsnew":
             break // the sheet shows itself
         case "barq-tour":
@@ -223,6 +233,49 @@ enum DemoDirector {
     }
 }
 extension DemoDirector {
+    static func turn(_ way: String?) async {
+        guard let way, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: way == "landscape" ? .landscapeRight : .portrait)) { error in
+            NSLog("turn: \(error)")
+        }
+        try? await Task.sleep(for: .seconds(1.5))
+    }
+
+    private static func showPad(_ name: String, router: AppRouter) async {
+        await turn(args.string(forKey: "demoTurn"))
+        let browser = BrowserModel.shared
+        switch name {
+        case "two", "three", "browser":
+            router.tab = .browser
+            browser.loadDemoPage()
+        case "files":
+            router.tab = .files
+        default:
+            router.tab = .downloads
+        }
+    }
+
+    static var contractName: String { name("العقد-النهائي.pdf", "Final-Contract.pdf") }
+
+    /// A page that iOS can draw a preview of.
+    private static func drawContract(_ url: URL) {
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        try? UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { pdf in
+            pdf.beginPage()
+            UIColor.white.setFill(); pdf.fill(page)
+            let title = name("العقد النهائي", "Final contract") as NSString
+            let style = NSMutableParagraphStyle(); style.alignment = isArabic ? .right : .left
+            title.draw(in: CGRect(x: 56, y: 64, width: 483, height: 50),
+                       withAttributes: [.font: UIFont.boldSystemFont(ofSize: 32), .foregroundColor: UIColor.black, .paragraphStyle: style])
+            UIColor(white: 0.82, alpha: 1).setFill()
+            for (i, width) in [483, 460, 474, 300, 0, 483, 440, 470, 455, 220, 0, 483, 465, 380].enumerated() where width > 0 {
+                pdf.fill(CGRect(x: isArabic ? 539 - width : 56, y: 150 + i * 28, width: width, height: 10))
+            }
+            UIColor.black.setFill()
+            pdf.fill(CGRect(x: isArabic ? 339 : 56, y: 730, width: 200, height: 2))
+        }
+    }
+
     static func clearFiles() {
         let root = DownloadPaths.documents
         for url in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
@@ -251,7 +304,7 @@ extension DemoDirector {
         file(name("محاضرات/المحاضرة-2.mp4", "Lectures/Lecture-02.mp4"), 398_000_000, daysAgo: 2)
         file(name("محاضرات/الملخص.pdf", "Lectures/Summary.pdf"), 4_800_000, daysAgo: 2)
         file(name("مشروع-التخرج.zip", "Graduation-Project.zip"), 148_000_000, daysAgo: 1)
-        file(name("العقد-النهائي.pdf", "Final-Contract.pdf"), 1_350_000, daysAgo: 5)
+        if scene.hasPrefix("pad-") { drawContract(root.appendingPathComponent(contractName)) } else { file(contractName, 1_350_000, daysAgo: 5) }
         file("Atlas-OS-4.2-arm64.iso", 6_442_450_944, daysAgo: 0.5)
         file(name("بودكاست-الحلقة-12.m4a", "Podcast-Episode-12.m4a"), 58_000_000, daysAgo: 4)
     }

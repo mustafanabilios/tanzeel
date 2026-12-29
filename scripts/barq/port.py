@@ -179,6 +179,19 @@ def adapt(root):
          '                RoundButton(symbol: "questionmark", label: "Help") { BarqHost.shared.replayTour() }\n'
          '                RoundButton(symbol: "gearshape", label: "Settings") { sheet = .settings }\n', "the right of the home header")
 
+    # On the iPad the two big buttons stand side by side, and the camera's picture turns with the screen.
+    swap(root, "UI/HomeView.swift", '''            BigTile(title: "Send", symbol: "arrow.up", filled: true) { flow.go(.sendWhat) }
+            BigTile(title: "Receive", symbol: "arrow.down") { flow.go(.receive) }
+''', '''            BarqTiles {
+                BigTile(title: "Send", symbol: "arrow.up", filled: true) { flow.go(.sendWhat) }
+                BigTile(title: "Receive", symbol: "arrow.down") { flow.go(.receive) }
+            }
+''', "the two big buttons")
+    swap(root, "UI/CodeScanner.swift", "        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }\n",
+         "        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }\n\n"
+         "        override func layoutSubviews() {\n            super.layoutSubviews()\n            BarqHost.turnCamera(self)\n        }\n",
+         "the camera's picture")
+
     # Barq is itself something shown over Tanzeel, so "nothing covers the app" has to mean "no picker does".
     swap(root, "UI/Pickers.swift", """            let covered = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\\.windows)
                 .contains { $0.rootViewController?.presentedViewController != nil }
@@ -334,6 +347,7 @@ then build and run the `Barq interop` workflow.
 - The cleanup never touches `Documents/Inbox`, and no empty Received folder is made at the start.
 - The Wi-Fi monitor can be stopped, so nothing runs while Barq is closed.
 - The home header has two more buttons: close, and the tour again.
+- On the iPad the two big buttons stand side by side (`BarqTiles`) and the camera's picture turns with the screen.
 - `String(localized:)` became `BarqL10n.text`, which follows the language chosen inside Tanzeel.
 - Four compiler warnings fixed (`@unchecked Sendable` on two lock-guarded classes, the picked photo's
   name, the screen height). Nothing changes in what they do.

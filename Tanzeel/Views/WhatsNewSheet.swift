@@ -24,14 +24,14 @@ final class WhatsNew {
 
     static var items: [Item] {
         [
-            Item(symbol: "paperplane.fill", tint: .teal,
-                 title: tr("أرسل أي ملف بضغطة مطوّلة", "Send any file with a long press"),
-                 text: tr("اضغط مطوّلاً على ملف أو مجلد في «ملفاتي» واختار «أرسل بواسطة برق». ضمن Pro.",
-                          "Press and hold a file or folder in My Files, then choose Send with Barq. Part of Pro.")),
-            Item(symbol: "folder.fill", tint: .blue,
-                 title: tr("كل شي بيوصلك بمكانه", "Everything lands in My Files"),
-                 text: tr("الملفات اللي بتستلمها بتلاقيها بمجلد Received داخل «ملفاتي».",
-                          "What you receive is waiting in the Received folder in My Files.")),
+            Item(symbol: "ipad.landscape", tint: .teal,
+                 title: tr("Tanzeel صار للآيباد", "Tanzeel is on the iPad"),
+                 text: tr("المتصفح والنقل وملفاتك جنب بعض بنفس الشاشة، وتفاصيل كل ملف قدامك.",
+                          "The browser, your transfers and your files side by side, with every detail in view.")),
+            Item(symbol: "checkmark.circle.fill", tint: .blue,
+                 title: tr("حدد أكثر من ملف", "Select several files"),
+                 text: tr("في «ملفاتي»: انقلهم لمجلد، شاركهم، أو أرسلهم بواسطة برق مرة وحدة.",
+                          "In My Files: move them to a folder, share them, or send them all with Barq at once.")),
             Item(symbol: "sparkles", tint: .purple,
                  title: tr("لمسات أخيرة", "Polish"),
                  text: tr("لمسات أخيرة لتجربة مثالية.", "Polishing up the app to the perfect experience."))
@@ -47,7 +47,7 @@ final class WhatsNew {
     var isDue: Bool {
         #if DEBUG
         if DemoDirector.isActive { return DemoDirector.scene == "whatsnew" }
-        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive { return false }
+        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive || PadProbe.isRunning { return false }
         #endif
         return UserDefaults.standard.string(forKey: Self.key) != Self.version
     }

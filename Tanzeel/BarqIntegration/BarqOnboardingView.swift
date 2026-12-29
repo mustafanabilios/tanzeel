@@ -93,6 +93,7 @@ struct BarqOnboardingView: View {
                     .accessibilityHidden(page != 2 || isReplay)
                     .padding(.bottom, 4)
             }
+            .frame(maxWidth: 640)
         }
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.selection, trigger: page)

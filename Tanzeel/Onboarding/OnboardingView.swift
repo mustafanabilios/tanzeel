@@ -126,6 +126,7 @@ struct OnboardingView: View {
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .tint(accent)
+            .frame(maxWidth: 480)
             .padding(.horizontal, 24)
             .animation(.smooth(duration: 0.5), value: current)
         }
@@ -250,7 +251,8 @@ private struct OnboardingPageView: View {
 
             hero
                 .frame(height: 330)
-                .scaleEffect(isActive ? 1 : 0.86)
+                .scaleEffect((isActive ? 1 : 0.86) * (Device.isPad ? 1.15 : 1))
+                .padding(.vertical, Device.isPad ? 26 : 0)
                 .opacity(isActive ? 1 : 0)
                 .animation(.spring(response: 0.9, dampingFraction: 0.78), value: isActive)
 
@@ -299,6 +301,8 @@ private struct OnboardingPageView: View {
 
             Spacer(minLength: 6)
         }
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

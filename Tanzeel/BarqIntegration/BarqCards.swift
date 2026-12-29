@@ -168,7 +168,7 @@ struct BarqPhones: View {
 
     var body: some View {
         HStack(spacing: size * 0.16) {
-            phone("iphone.gen3")
+            phone(Device.isPad ? "ipad.gen2" : "iphone.gen3")
             dots
             Image(systemName: "bolt.fill")
                 .font(.system(size: size * 0.30, weight: .black))

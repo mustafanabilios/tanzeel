@@ -61,6 +61,8 @@ struct PaywallView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 26)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
 
@@ -337,7 +339,7 @@ struct PaywallView: View {
         HStack(spacing: 16) {
             Label(tr("بدون إعلانات", "No ads"), systemImage: "nosign")
             Label(tr("بدون تتبّع", "No tracking"), systemImage: "hand.raised.fill")
-            Label(tr("ملفاتك عندك", "Files stay yours"), systemImage: "iphone")
+            Label(tr("ملفاتك عندك", "Files stay yours"), systemImage: Device.isPad ? "ipad" : "iphone")
         }
         .font(.system(size: 11, weight: .semibold, design: .rounded))
         .foregroundStyle(.white.opacity(0.6))

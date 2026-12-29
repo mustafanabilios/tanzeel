@@ -2711,6 +2711,7 @@ final class DownloadManager {
             if speeds[id] != speed { speeds[id] = speed }
         }
         recomputeSnapshot()
+        SpeedHistory.shared.record(speeds, running: items.filter { $0.state == .downloading }.map(\.id))
         LiveActivityController.shared.sync(snapshot, force: false)
         ContinuedProcessingController.shared.update(with: snapshot)
         tickCount += 1

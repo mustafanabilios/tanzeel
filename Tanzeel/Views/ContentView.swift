@@ -14,6 +14,10 @@ struct ContentView: View {
     @State private var paywall: PaywallReason?
     @State private var showQueue = false
     @State private var showingPrivate = false
+    /// The file whose details are open beside the list (wide iPad pane).
+    @State private var selected: UUID?
+    @Environment(\.pane) private var pane
+    private var showsDetail: Bool { (pane?.width ?? 0) >= 860 }
     private var pro: ProStore { ProStore.shared }
     private var vault: PrivateVault { PrivateVault.shared }
 
@@ -46,13 +50,19 @@ struct ContentView: View {
 
                 if manager.items.isEmpty {
                     EmptyStateView { showAdd = true }
+                } else if showsDetail {
+                    HStack(spacing: 0) {
+                        downloadsList.frame(width: min(470, (pane?.width ?? 0) * 0.45))
+                        detail.padding(EdgeInsets(top: 4, leading: 0, bottom: 16, trailing: 16))
+                    }
                 } else {
                     downloadsList
                 }
 
-                addButton
+                if pane == nil { addButton }
             }
-            .navigationTitle(tr("Tanzeel للملفات", "Tanzeel Files"))
+            .navigationTitle(pane == nil ? tr("Tanzeel للملفات", "Tanzeel Files") : tr("النقل", "Transfers"))
+            .toolbarTitleDisplayMode(pane == nil ? .automatic : .inlineLarge)
             .toolbar { toolbarContent }
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
@@ -120,6 +130,7 @@ struct ContentView: View {
                 Text(item.fileName)
             }
         }
+        .modifier(LinkDrop())
     }
 
     // MARK: - List
@@ -174,7 +185,18 @@ struct ContentView: View {
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if item.state == .completed, let url = item.localURL { previewURL = url }
+                        if showsDetail {
+                            withAnimation(.smooth(duration: 0.25)) { selected = item.id }
+                        } else if item.state == .completed, let url = item.localURL {
+                            previewURL = url
+                        }
+                    }
+                    .overlay {
+                        if showsDetail, item.id == detailItem?.id {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(.teal.opacity(0.75), lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
                     }
                     .contextMenu { contextMenu(for: item) }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -213,6 +235,31 @@ struct ContentView: View {
         .animation(.smooth, value: manager.items.map(\.state))
     }
 
+    private var detailItem: DownloadItem? {
+        let shown = visibleItems
+        return shown.first { $0.id == selected } ?? shown.first { $0.state == .downloading } ?? shown.first
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let item = detailItem {
+            TransferDetail(
+                item: item,
+                isFirst: manager.transferFirstID == item.id,
+                onPrimary: { primaryAction(for: item) },
+                onFirst: {
+                    if manager.transferFirstID == item.id { manager.endTransferFirst() }
+                    else if pro.isPro { manager.transferFirst(item.id) } else { paywall = .queue }
+                },
+                onNewLink: item.canRefreshLink ? { startRefresh(item) } : nil,
+                onPlay: PlaybackCenter.shared.canPlay(item) ? { PlaybackCenter.shared.open(item) } : nil
+            )
+            .contextMenu { contextMenu(for: item) }
+        } else {
+            Color.clear
+        }
+    }
+
     private var addButton: some View {
         Button {
             showAdd = true
@@ -231,13 +278,27 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape")
+        if pane == nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel(tr("الإعدادات", "Settings"))
             }
-            .accessibilityLabel(tr("الإعدادات", "Settings"))
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showAdd = true
+                } label: {
+                    Label(tr("إضافة رابط", "Add link"), systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.teal)
+                .keyboardShortcut("n", modifiers: .command)
+            }
         }
 
         ToolbarItem(placement: .topBarTrailing) {

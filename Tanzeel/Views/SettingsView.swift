@@ -178,7 +178,9 @@ struct SettingsView: View {
                 } header: {
                     Text(tr("التخزين", "Storage"))
                 } footer: {
-                    Text(tr("الملفات محفوظة في: الملفات › على الـ iPhone › Tanzeel", "Files are saved in: Files › On My iPhone › Tanzeel"))
+                    Text(Device.isPad
+                         ? tr("الملفات محفوظة في: الملفات › على الـ iPad › Tanzeel", "Files are saved in: Files › On My iPad › Tanzeel")
+                         : tr("الملفات محفوظة في: الملفات › على الـ iPhone › Tanzeel", "Files are saved in: Files › On My iPhone › Tanzeel"))
                 }
 
                 Section {

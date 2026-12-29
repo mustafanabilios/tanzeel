@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        Self.portraitOnly ? .portrait : .allButUpsideDown
+        Self.portraitOnly ? .portrait : Device.isPad ? .all : .allButUpsideDown
     }
 
     /// iOS relaunched the app in the background because transfers finished.
@@ -173,6 +173,7 @@ struct AppShell: View {
         .task { await ReliabilityProbe.runIfAsked() }
         .task { await BarqProbe.runIfAsked() }
         .task { await LinkProbe.runIfAsked() }
+        .task { await PadProbe.runIfAsked() }
         #endif
         // Sheets and covers take their direction from the window, not from the view that opens them.
         .onChange(of: lang, initial: true) { _, lang in

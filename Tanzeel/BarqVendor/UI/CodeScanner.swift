@@ -24,6 +24,11 @@ struct CodeScanner: UIViewRepresentable {
 
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            BarqHost.turnCamera(self)
+        }
+
         func start() {
             backgroundColor = .black
             guard let layer = layer as? AVCaptureVideoPreviewLayer else { return }

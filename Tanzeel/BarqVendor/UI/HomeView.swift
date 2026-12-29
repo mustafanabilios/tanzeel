@@ -25,8 +25,10 @@ struct HomeView: View {
                 RoundButton(symbol: "questionmark", label: "Help") { BarqHost.shared.replayTour() }
                 RoundButton(symbol: "gearshape", label: "Settings") { sheet = .settings }
             }
-            BigTile(title: "Send", symbol: "arrow.up", filled: true) { flow.go(.sendWhat) }
-            BigTile(title: "Receive", symbol: "arrow.down") { flow.go(.receive) }
+            BarqTiles {
+                BigTile(title: "Send", symbol: "arrow.up", filled: true) { flow.go(.sendWhat) }
+                BigTile(title: "Receive", symbol: "arrow.down") { flow.go(.receive) }
+            }
             Button {
                 Haptics.tap()
                 sheet = .tips

@@ -27,6 +27,7 @@ then build and run the `Barq interop` workflow.
 - The cleanup never touches `Documents/Inbox`, and no empty Received folder is made at the start.
 - The Wi-Fi monitor can be stopped, so nothing runs while Barq is closed.
 - The home header has two more buttons: close, and the tour again.
+- On the iPad the two big buttons stand side by side (`BarqTiles`) and the camera's picture turns with the screen.
 - `String(localized:)` became `BarqL10n.text`, which follows the language chosen inside Tanzeel.
 - Four compiler warnings fixed (`@unchecked Sendable` on two lock-guarded classes, the picked photo's
   name, the screen height). Nothing changes in what they do.

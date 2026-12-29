@@ -1,14 +1,16 @@
 import StoreKit
 import SwiftUI
 
-/// Three tabs: transfers, My Files and the in-app browser, plus app-wide sheets and banners.
+/// Transfers, My Files and the in-app browser, plus app-wide sheets and banners. Tabs on the phone and in a
+/// narrow iPad window, `PadWorkspace` on the rest of the iPad.
 struct RootView: View {
     @Environment(DownloadManager.self) private var manager
     @Bindable private var router = AppRouter.shared
     @Bindable private var review = ReviewPrompter.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var width
 
-    enum AppTab: Hashable {
+    enum AppTab: String, Hashable {
         case downloads
         case files
         case browser
@@ -17,19 +19,8 @@ struct RootView: View {
     var body: some View {
         @Bindable var bindable = manager
 
-        TabView(selection: $router.tab) {
-            Tab(tr("النقل", "Transfers"), systemImage: "arrow.left.arrow.right.circle", value: AppTab.downloads) {
-                ContentView()
-            }
-            .badge(manager.snapshot.activeCount)
-
-            Tab(tr("ملفاتي", "My Files"), systemImage: "folder", value: AppTab.files) {
-                MyFilesView()
-            }
-
-            Tab(tr("المتصفح", "Browser"), systemImage: "safari", value: AppTab.browser) {
-                BrowserView(openDownloads: { router.tab = .downloads })
-            }
+        Group {
+            if Device.isPad, width != .compact { PadWorkspace() } else { tabs }
         }
         .tint(.teal)
         // Streams from Safari, a pasted .m3u8 or a tanzeel:// link: pick a quality.
@@ -77,6 +68,22 @@ struct RootView: View {
         .sensoryFeedback(trigger: manager.notice) { _, new in
             guard let new else { return nil }
             return new.isError ? .warning : .success
+        }
+    }
+    private var tabs: some View {
+        TabView(selection: $router.tab) {
+            Tab(tr("النقل", "Transfers"), systemImage: "arrow.left.arrow.right.circle", value: AppTab.downloads) {
+                ContentView()
+            }
+            .badge(manager.snapshot.activeCount)
+
+            Tab(tr("ملفاتي", "My Files"), systemImage: "folder", value: AppTab.files) {
+                MyFilesView()
+            }
+
+            Tab(tr("المتصفح", "Browser"), systemImage: "safari", value: AppTab.browser) {
+                BrowserView(openDownloads: { router.tab = .downloads })
+            }
         }
     }
 }

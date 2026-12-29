@@ -127,11 +127,21 @@ struct PlayerScreen: View {
     private var item: DownloadItem? { manager.items.first { $0.id == session.id } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            ZStack {
-                SystemPlayer(player: live.player)
-                if live.phase != .playing { waiting }
+        GeometryReader { geo in
+            let roomy = Device.isPad && geo.size.width >= 1_000
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    header(roomy: roomy)
+                    ZStack {
+                        SystemPlayer(player: live.player)
+                        if live.phase != .playing { waiting }
+                    }
+                }
+                if roomy, showsTransfers {
+                    PlayerTransfers(watching: session.id)
+                        .frame(width: 370)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -148,8 +158,9 @@ struct PlayerScreen: View {
         }
     }
     @State private var wasInBackground = false
+    @AppStorage("pad.player.transfers") private var showsTransfers = true
 
-    private var header: some View {
+    private func header(roomy: Bool) -> some View {
         HStack(spacing: 12) {
             Button {
                 live.stop()
@@ -175,6 +186,15 @@ struct PlayerScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if roomy {
+                Button { withAnimation(.smooth(duration: 0.3)) { showsTransfers.toggle() } } label: {
+                    Image(systemName: "sidebar.trailing").font(.system(size: 15, weight: .bold)).frame(width: 26, height: 26)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .accessibilityLabel(showsTransfers ? tr("إخفاء النقل", "Hide transfers") : tr("إظهار النقل", "Show transfers"))
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -216,6 +236,49 @@ struct PlayerScreen: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .padding(24)
         .allowsHitTesting(false)
+    }
+}
+
+/// The other transfers beside the film (wide iPad).
+private struct PlayerTransfers: View {
+    let watching: UUID
+    @Environment(DownloadManager.self) private var manager
+
+    private var items: [DownloadItem] {
+        let open = manager.items.filter { $0.isPrivate != true && $0.state != .completed }
+        return open.filter { $0.id == watching } + open.filter { $0.id != watching }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(tr("النقل", "Transfers"))
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 12)
+                ForEach(items) { item in
+                    DownloadRow(
+                        item: item,
+                        speed: manager.speeds[item.id] ?? 0,
+                        pieceFractions: manager.pieceFractions(for: item),
+                        connections: manager.activeConnections(for: item.id),
+                        queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,
+                        isFirst: manager.transferFirstID == item.id,
+                        onPrimaryAction: {
+                            if item.state.isActive { manager.pause(item.id) } else if !item.needsNewLink { manager.resume(item.id) }
+                        }
+                    )
+                    .overlay {
+                        if item.id == watching {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.teal.opacity(0.8), lineWidth: 2)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 20)
+        }
     }
 }
 

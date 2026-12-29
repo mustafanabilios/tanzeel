@@ -109,6 +109,18 @@ struct FileEntry: Identifiable, Hashable {
     let childCount: Int
     var id: String { url.path }
 
+    var countText: String {
+        let n = childCount.formatted()
+        return tr("\(n) عنصر", childCount == 1 ? "1 item" : "\(n) items")
+    }
+
+    /// "3 items · 12 Dec 2026" or "4 MB · 12 Dec 2026".
+    var detail: String {
+        let date = modified == .distantPast ? "" : modified.formatted(date: .abbreviated, time: .omitted)
+        let what = isFolder ? countText : ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+        return date.isEmpty ? what : "\(what) · \(date)"
+    }
+
     var symbol: String {
         if isFolder { return "folder.fill" }
         let ext = url.pathExtension.lowercased()
@@ -256,6 +268,24 @@ struct FolderView: View {
     @State private var importing = false
     @State private var storage: (used: Int64, free: Int64)?
     @State private var watcher = FolderWatcher()
+    // Several files at once
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var moving: MoveRequest?
+    @State private var deletingPicked = false
+    // iPad: a grid with a preview beside it
+    @State private var previewed: String?
+    @Environment(\.pane) private var pane
+
+    private struct MoveRequest: Identifiable {
+        let id = UUID()
+        let urls: [URL]
+    }
+
+    private var paneWidth: CGFloat { pane?.width ?? 0 }
+    private var isGrid: Bool { paneWidth >= 600 }
+    private var showsPreview: Bool { paneWidth >= 900 }
+    private var pickedURLs: [URL] { entries.filter { picked.contains($0.id) }.map(\.url) }
 
     private var sort: FileSort { FileSort(rawValue: sortRaw) ?? .name }
 
@@ -270,13 +300,26 @@ struct FolderView: View {
             AmbientBackground()
             if loaded && entries.isEmpty {
                 emptyState
+            } else if isGrid {
+                HStack(spacing: 0) {
+                    grid
+                    if showsPreview {
+                        FilePreviewPanel(entry: shown.first { $0.id == previewed && !$0.isFolder }) { open($0) }
+                            .frame(width: min(400, paneWidth * 0.36))
+                            .padding(EdgeInsets(top: 4, leading: 0, bottom: 16, trailing: 16))
+                    }
+                }
             } else {
                 list
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if selecting { pickedBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .modifier(FolderDrop(folder: folder, isOn: pane != nil))
         .navigationTitle(isRoot ? tr("ملفاتي", "My Files") : folder.lastPathComponent)
-        .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
-        .searchable(text: $search, prompt: tr("ابحث في هذا المجلد", "Search this folder"))
+        .toolbarTitleDisplayMode(isRoot ? (pane == nil ? .large : .inlineLarge) : .inline)
+        .searchable(text: $search, placement: pane == nil ? .automatic : .navigationBarDrawer(displayMode: .always), prompt: tr("ابحث في هذا المجلد", "Search this folder"))
         .toolbar { toolbar }
         .quickLookPreview($previewURL)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -306,9 +349,32 @@ struct FolderView: View {
         } message: { entry in
             Text(entry.name)
         }
+        .sheet(item: $moving) { request in
+            FolderPicker(moving: request.urls) { target in
+                FileActions.move(request.urls, to: target)
+                stopSelecting()
+                reload()
+            }
+        }
+        .confirmationDialog(tr("حذف العناصر المحددة؟", "Delete the selected items?"), isPresented: $deletingPicked, titleVisibility: .visible) {
+            Button(tr("حذف", "Delete"), role: .destructive) {
+                FileActions.delete(pickedURLs)
+                stopSelecting()
+                reload()
+            }
+            Button(tr("تراجع", "Keep"), role: .cancel) {}
+        } message: {
+            Text(tr("المحدد: \(picked.count.formatted())", "\(picked.count.formatted()) selected"))
+        }
+        .onChange(of: entries.map(\.id)) { _, ids in picked.formIntersection(ids) }
         .onAppear {
             reload()
             watcher.start(folder) { reload() }
+            #if DEBUG
+            if DemoDirector.isActive, DemoDirector.scene == "pad-files", isRoot {
+                previewed = folder.appendingPathComponent(DemoDirector.contractName).path
+            }
+            #endif
         }
         .onDisappear { watcher.stop() }
         .onChange(of: manager.snapshot.lastFinishedName) { _, _ in reload() }
@@ -326,7 +392,7 @@ struct FolderView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if isRoot, search.isEmpty {
+            if isRoot, search.isEmpty, pane == nil {
                 BarqHeroCard()
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
@@ -357,9 +423,22 @@ struct FolderView: View {
     private func row(_ entry: FileEntry) -> some View {
         Group {
             // A plain button keeps the glass card full width (a NavigationLink adds a chevron outside it).
-            Button { open(entry) } label: { FileRow(entry: entry) }
-                .buttonStyle(.plain)
+            Button { tap(entry) } label: {
+                HStack(spacing: 10) {
+                    if selecting {
+                        Image(systemName: picked.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                            .font(.title2)
+                            .foregroundStyle(picked.contains(entry.id) ? AnyShapeStyle(.teal) : AnyShapeStyle(.tertiary))
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                    FileRow(entry: entry)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selecting && picked.contains(entry.id) ? .isSelected : [])
         }
+        .modifier(DragFile(entry: entry, isOn: pane != nil && !selecting))
+        .modifier(FolderDrop(folder: entry.url, radius: 20, isOn: pane != nil && entry.isFolder))
         .contextMenu { menu(for: entry) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
@@ -367,6 +446,103 @@ struct FolderView: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
                 .tint(.blue)
+        }
+    }
+
+    // MARK: Grid (iPad)
+
+    private var grid: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if isRoot, let storage { StorageCapsule(used: storage.used, free: storage.free) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 230), spacing: 14)], spacing: 14) {
+                    ForEach(shown) { entry in
+                        Button { tap(entry) } label: {
+                            FileTile(entry: entry, isPicked: selecting && picked.contains(entry.id),
+                                     isOpen: showsPreview && !selecting && !entry.isFolder && previewed == entry.id)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selecting && picked.contains(entry.id) ? .isSelected : [])
+                        .contextMenu { menu(for: entry) }
+                        .modifier(DragFile(entry: entry, isOn: !selecting))
+                        .modifier(FolderDrop(folder: entry.url, radius: 24, isOn: entry.isFolder))
+                    }
+                }
+                if !search.isEmpty && shown.isEmpty {
+                    Text(tr("لا شيء يطابق البحث", "Nothing matches")).foregroundStyle(.secondary).padding(.vertical, 30)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .animation(.smooth, value: entries.map(\.id))
+    }
+
+    // MARK: Several at once
+
+    private var pickedBar: some View {
+        let urls = pickedURLs
+        return HStack(spacing: 6) {
+            Text(tr("المحدد: \(picked.count.formatted())", "\(picked.count.formatted()) selected"))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 8)
+            Group {
+                barButton(tr("أرسل بواسطة برق", "Send with Barq"), "bolt.fill") {
+                    stopSelecting()
+                    BarqHost.shared.open(sending: urls)
+                }
+                barButton(tr("نقل لمجلد", "Move to a folder"), "folder") { moving = MoveRequest(urls: urls) }
+                ShareLink(items: urls) { barLabel(tr("مشاركة", "Share"), "square.and.arrow.up") }
+                barButton(tr("حذف", "Delete"), "trash") { deletingPicked = true }.tint(.red)
+            }
+            .disabled(urls.isEmpty)
+        }
+        .buttonStyle(.glass)
+        .padding(8)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { barLabel(title, symbol) }
+    }
+
+    @ViewBuilder
+    private func barLabel(_ title: String, _ symbol: String) -> some View {
+        if isGrid {
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold)).lineLimit(1)
+        } else {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 28, height: 30).accessibilityLabel(title)
+        }
+    }
+
+    private func startSelecting(with entry: FileEntry? = nil) {
+        withAnimation(.smooth(duration: 0.25)) {
+            picked = entry.map { [$0.id] } ?? []
+            selecting = true
+        }
+    }
+
+    private func stopSelecting() {
+        withAnimation(.smooth(duration: 0.25)) {
+            selecting = false
+            picked = []
+        }
+    }
+
+    private func tap(_ entry: FileEntry) {
+        if selecting {
+            if picked.remove(entry.id) == nil { picked.insert(entry.id) }
+        } else if showsPreview, !entry.isFolder, previewed != entry.id {
+            // First tap: beside the grid. A second one opens it.
+            withAnimation(.smooth(duration: 0.25)) { previewed = entry.id }
+        } else {
+            open(entry)
         }
     }
 
@@ -386,12 +562,27 @@ struct FolderView: View {
             renameText = entry.name
             renaming = entry
         } label: { Label(tr("إعادة تسمية", "Rename"), systemImage: "pencil") }
+        Button { moving = MoveRequest(urls: [entry.url]) } label: {
+            Label(tr("نقل لمجلد", "Move to a folder"), systemImage: "folder")
+        }
+        Button { startSelecting(with: entry) } label: {
+            Label(tr("تحديد", "Select"), systemImage: "checkmark.circle")
+        }
         Divider()
         Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if selecting {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(tr("تم", "Done")) { stopSelecting() }.fontWeight(.semibold)
+            }
+        } else if pane != nil, !entries.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(tr("تحديد", "Select")) { startSelecting() }
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button { importing = true } label: {
@@ -401,6 +592,8 @@ struct FolderView: View {
                     newFolderName = ""
                     creatingFolder = true
                 } label: { Label(tr("مجلد جديد", "New folder"), systemImage: "folder.badge.plus") }
+                Button { startSelecting() } label: { Label(tr("تحديد أكثر من ملف", "Select several"), systemImage: "checkmark.circle") }
+                    .disabled(entries.isEmpty)
                 Divider()
                 Picker(tr("الترتيب", "Sort by"), selection: $sortRaw) {
                     ForEach(FileSort.allCases) { Text($0.title).tag($0.rawValue) }
@@ -449,7 +642,7 @@ struct FolderView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .top) {
-            if isRoot { BarqHeroCard().padding(.horizontal, 16).padding(.top, 4) }
+            if isRoot, pane == nil { BarqHeroCard().padding(.horizontal, 16).padding(.top, 4) }
         }
     }
 
@@ -517,6 +710,16 @@ struct FolderView: View {
 
 // MARK: - Pieces
 
+/// Lets a file be dragged to a folder, to Barq or to another app (iPad).
+private struct DragFile: ViewModifier {
+    let entry: FileEntry
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.onDrag { FileDrag.provider(for: entry) } } else { content }
+    }
+}
+
 struct FileRow: View {
     let entry: FileEntry
 
@@ -533,7 +736,7 @@ struct FileRow: View {
                     .font(.body.weight(.medium))
                     .lineLimit(2)
                     .truncationMode(.middle)
-                Text(detail)
+                Text(entry.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -556,17 +759,6 @@ struct FileRow: View {
         .padding(10)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .contentShape(.rect(cornerRadius: 20))
-    }
-
-    private var detail: String {
-        let date = entry.modified == .distantPast ? "" : entry.modified.formatted(date: .abbreviated, time: .omitted)
-        if entry.isFolder {
-            let n = entry.childCount.formatted()
-            let count = tr("\(n) عنصر", entry.childCount == 1 ? "1 item" : "\(n) items")
-            return date.isEmpty ? count : "\(count) · \(date)"
-        }
-        let size = ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
-        return date.isEmpty ? size : "\(size) · \(date)"
     }
 }
 

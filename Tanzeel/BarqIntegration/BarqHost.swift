@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -33,12 +34,12 @@ final class BarqHost {
     private(set) var playsSplash = false
     private var splashPlayed = false
 
-    private var item: URL?
+    private var chosen: [URL] = []
     private var preparing: Task<Void, Never>?
     private var openWhenGone = false
     /// The cover is still sliding away. A tap in that moment waits for it.
     private var closingSince: Date?
-    private var tapWhileClosing: (url: URL?, at: Date)?
+    private var tapWhileClosing: (urls: [URL], at: Date)?
     private let defaults = UserDefaults.standard
 
     private init() {}
@@ -50,16 +51,18 @@ final class BarqHost {
 
     // MARK: Opening
 
-    /// Opens Barq, with a file or folder from My Files ready to send if one is given.
+    func open(sending url: URL) { open(sending: [url]) }
+
+    /// Opens Barq, with files or folders from My Files ready to send if any are given.
     /// First time: the three pages. After that: straight in with Pro, the paywall without it.
-    func open(sending url: URL? = nil) {
+    func open(sending urls: [URL] = []) {
         guard !isOpen else { return }
         if let closingSince, Date().timeIntervalSince(closingSince) < 3 {
-            tapWhileClosing = (url, Date())
+            tapWhileClosing = (urls, Date())
             return
         }
         closingSince = nil
-        item = url
+        chosen = urls
         if knowsBarq { startFlow() } else { stage = .tour }
         isOpen = true
     }
@@ -99,33 +102,41 @@ final class BarqHost {
         if !TransferCenter.shared.isBusy { FileStore.cleanCaches() }
         AndroidLink.forgetOldNetworks()
         if DotPipeline.shared == nil { DotPipeline.prepare() } // the moving picture; nothing waits for it
-        playsSplash = !splashPlayed && item == nil && BarqSettings.shared.onboarded
+        playsSplash = !splashPlayed && chosen.isEmpty && BarqSettings.shared.onboarded
         splashPlayed = true
         WiFiMonitor.shared.start()
         let flow = Flow()
         self.flow = flow
-        if let item { prepare(item, for: flow) } else { stage = .transfer }
-        item = nil
+        if chosen.isEmpty { stage = .transfer } else { prepare(chosen, for: flow) }
+        chosen = []
     }
 
-    /// Copies the picked file (a folder becomes a ZIP) and goes straight to "Who gets it?".
-    /// The original stays in My Files.
-    private func prepare(_ url: URL, for flow: Flow) {
+    /// Copies the picked files (a folder becomes a ZIP) and goes straight to "Who gets it?".
+    /// The originals stay in My Files.
+    private func prepare(_ urls: [URL], for flow: Flow) {
         stage = .preparing
         preparing = Task {
-            let file = await Task.detached(priority: .userInitiated) { () -> OutgoingFile? in
-                try? FileStore.importForSending(url, move: false, into: FileStore.newFolder(in: FileStore.outgoingRoot))
+            let (folder, files, failed) = await Task.detached(priority: .userInitiated) { () -> (URL, [OutgoingFile], String?) in
+                let folder = FileStore.newFolder(in: FileStore.outgoingRoot)
+                var files: [OutgoingFile] = [], failed: String?
+                for url in urls {
+                    // All or nothing: nobody should think a file was sent when it wasn't.
+                    guard let file = try? FileStore.importForSending(url, move: false, into: folder) else { failed = url.lastPathComponent; break }
+                    files.append(file)
+                }
+                return (folder, files, failed)
             }.value
             guard !Task.isCancelled, self.flow === flow else {
-                if let file { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+                try? FileManager.default.removeItem(at: folder)
                 return
             }
-            guard let file else {
+            guard failed == nil, !files.isEmpty else {
+                try? FileManager.default.removeItem(at: folder)
                 close()
-                DownloadManager.shared.post(tr("تعذّر تجهيز الملف", "Couldn't prepare the file"), url.lastPathComponent, isError: true)
+                DownloadManager.shared.post(tr("تعذّر تجهيز الملف", "Couldn't prepare the file"), failed ?? "", isError: true)
                 return
             }
-            flow.selection.restore([file])
+            flow.selection.restore(files)
             flow.go(.sendWho)
             stage = .transfer
         }
@@ -151,12 +162,12 @@ final class BarqHost {
     func closed() {
         shutDown()
         flow = nil
-        item = nil
+        chosen = []
         closingSince = nil
         filesVersion += 1
         if let tap = tapWhileClosing {
             tapWhileClosing = nil
-            if Date().timeIntervalSince(tap.at) < 5 { open(sending: tap.url) }
+            if Date().timeIntervalSince(tap.at) < 5 { open(sending: tap.urls) }
         }
     }
 
@@ -214,6 +225,59 @@ enum BarqL10n {
     }
 }
 
+// MARK: - iPad
+
+/// Barq's screens are made for an upright phone. On the iPad its two big buttons use the whole screen;
+/// every other screen stands in the middle, as wide as a phone lying down.
+private struct BarqStage: View {
+    @ObservedObject var flow: Flow
+    @ObservedObject private var center = TransferCenter.shared
+
+    var body: some View {
+        if Device.isPad {
+            let isHome = flow.screen == .home && center.active == nil
+            BarqRootView(flow: flow)
+                .frame(maxWidth: isHome ? 1_200 : 620)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.page.ignoresSafeArea())
+        } else {
+            BarqRootView(flow: flow)
+        }
+    }
+}
+
+/// Send and Receive: one above the other on a phone, side by side when there is more width than height.
+struct BarqTiles<Tiles: View>: View {
+    @ViewBuilder let tiles: Tiles
+
+    var body: some View {
+        if Device.isPad {
+            GeometryReader { geo in
+                let layout = geo.size.width > geo.size.height ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
+                layout { tiles }.frame(width: geo.size.width, height: geo.size.height)
+            }
+        } else {
+            tiles
+        }
+    }
+}
+
+extension BarqHost {
+    /// An iPad is held every way round; the camera's picture has to turn with it.
+    static func turnCamera(_ view: UIView) {
+        guard Device.isPad, let link = (view.layer as? AVCaptureVideoPreviewLayer)?.connection,
+              let way = view.window?.windowScene?.effectiveGeometry.interfaceOrientation else { return }
+        let angle: CGFloat = switch way {
+        case .landscapeRight: 0
+        case .landscapeLeft: 180
+        case .portraitUpsideDown: 270
+        default: 90
+        }
+        if link.isVideoRotationAngleSupported(angle) { link.videoRotationAngle = angle }
+    }
+}
+
 // MARK: - The cover
 
 /// Tour, paywall and Barq share one cover, so moving between them never flashes back to Tanzeel.
@@ -235,7 +299,7 @@ struct BarqHostView: View {
                     .transition(.opacity)
             case .transfer:
                 if let flow = host.flow {
-                    BarqRootView(flow: flow)
+                    BarqStage(flow: flow)
                         .tint(Theme.ink)
                         .overlay(alignment: .topLeading) {
                             // Barq's first question has no way back of its own.
@@ -251,7 +315,7 @@ struct BarqHostView: View {
         .sheet(isPresented: $host.isReplayingTour) {
             BarqOnboardingView(isReplay: true, onFinish: { host.isReplayingTour = false }, onLater: {})
         }
-        .onAppear { AppDelegate.portraitOnly = true }
+        .onAppear { AppDelegate.portraitOnly = !Device.isPad }
         .onDisappear { AppDelegate.portraitOnly = false }
     }
 
