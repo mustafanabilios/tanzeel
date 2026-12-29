@@ -188,7 +188,7 @@ enum DemoDirector {
             await wait(0.6)
             if let movie = manager.items.first(where: { manager.items.first?.id == $0.id }) { PlaybackCenter.shared.open(movie) }
         case let name where name.hasPrefix("pad-"):
-            // iPad store pictures: `-demoTurn landscape | portrait`
+            // iPad store pictures
             await showPad(String(name.dropFirst(4)), router: router)
         case "whatsnew":
             break // the sheet shows itself
@@ -233,16 +233,7 @@ enum DemoDirector {
     }
 }
 extension DemoDirector {
-    static func turn(_ way: String?) async {
-        guard let way, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: way == "landscape" ? .landscapeRight : .portrait)) { error in
-            NSLog("turn: \(error)")
-        }
-        try? await Task.sleep(for: .seconds(1.5))
-    }
-
     private static func showPad(_ name: String, router: AppRouter) async {
-        await turn(args.string(forKey: "demoTurn"))
         let browser = BrowserModel.shared
         switch name {
         case "two", "three", "browser":

@@ -9,7 +9,9 @@ for NAME in 'iPad Pro 13' 'iPad (Pro|Air) 11' 'iPad mini' 'iPhone 17 Pro$'; do
   D=$(xcrun simctl create probe "$TYPE" "$RUNTIME") || { echo "cannot make $NAME"; continue; }
   xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b >/dev/null
   for i in 1 2 3; do xcrun simctl install "$D" "$1" && break; sleep 10; done
-  for LANG_ in ar en; do
+  for LANG_ in en ar; do
+    # English upright, Arabic sideways.
+    if [ "$LANG_" = ar ]; then case "$NAME" in iPad*) bash "$(dirname "$0")/sideways.sh" "$D" $ID;; esac; fi
     echo "=== $NAME, $LANG_ ($TYPE)"
     DATA=$(xcrun simctl get_app_container "$D" $ID data); rm -f "$DATA/Library/Application Support/"*/pad.log
     xcrun simctl launch "$D" $ID -PadProbe YES -barqHasPro YES -onboarding.completed YES -AppleLanguages "($LANG_)" >/dev/null

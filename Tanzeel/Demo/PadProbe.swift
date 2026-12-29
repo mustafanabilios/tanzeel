@@ -30,16 +30,17 @@ enum PadProbe {
     }
 
     static func runIfAsked() async {
+        if UserDefaults.standard.bool(forKey: "WindowSize") {
+            await pause(2)
+            try? "\(Int(window.width))x\(Int(window.height))".write(to: FileManager.default.temporaryDirectory.appendingPathComponent("window.txt"),
+                                                                atomically: true, encoding: .utf8)
+        }
         guard isRunning else { return }
         write("STARTED \(UIDevice.current.model) window \(window)")
         await pause(2)
         numbers()
         if Device.isPad {
-            await screen("start")
-            for way in ["landscape", "portrait"] {
-                await DemoDirector.turn(way)
-                await screen(way)
-            }
+            await screen(window.width > window.height ? "sideways" : "upright")
         }
         await files()
         await drops()
@@ -102,6 +103,7 @@ enum PadProbe {
     private static func there(_ name: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) }
 
     private static func files() async {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] { try? FileManager.default.removeItem(at: root.appendingPathComponent(name)) }
         let a = make("probe-a.txt", "a"), b = make("probe-b.txt", "b")
         _ = make("Probe/probe-a.txt", "older")
         let folder = root.appendingPathComponent("Probe")
