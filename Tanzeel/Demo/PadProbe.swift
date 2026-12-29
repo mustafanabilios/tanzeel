@@ -69,6 +69,7 @@ enum PadProbe {
         }
         await files()
         await archives()
+        await rars()
         await drops()
         await barq()
         write("FINISHED")
@@ -170,6 +171,42 @@ enum PadProbe {
         for old in [source, zip, out] { try? manager.removeItem(at: old) }
         AppRouter.shared.reveal(root)
         await pause(1)
+    }
+
+    /// RAR through the same screen, with passwords. (Two tiny archives, password "password".)
+    private static func rars() async {
+        let root = DownloadPaths.documents, center = ArchiveCenter.shared, manager = FileManager.default
+        let samples = ["Locked files": "UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAA1maebhMDAp8ABJ8AACJDfqmAAAEDQ01UUkFSNSBhcmNoaXZlIC0gbm9oZHItcGFzc3dvcmQKAJib2Y5ZAgM8wAAEgBCkgwLq7ii6gAMBCnN0ZXN0MS50eHQwAQADD36YLN0a4hw2x6OR2o0IimigOq0m9IJ7h9VMclznO2lngVHP9jZJwW4YaiIPCgMCgMwgl+YozAFvXOSKu4lkW22a9BUVMg/KTEgfLmj8fkUbh1+PPsmRIRwPkcBeDl2ssikAolPsTaFiZXO/K9VBSFSBmxJSN991gzr80GkCA0yAEASAEKSDAuruKLqAAAEKc3Rlc3QyLnR4dDABAAMPfpgs3RriHDbHo5HajQiKaN+D+gzYboi4tvhRRn15SdKBUc/2NknBbhhqIg8aAw6AzCCX5ijMAYAW4xIKtNEBgHBFFQq00QFJ0Rg4cbziZUNXpSVodpqNzcGF0zApOoi/Z5yIDtqpYBOczY75rzda9tBj5Od7CS8YnvyhckMbjxGbfkhAf1GRHQwF0y9hsZFUbS8EHWH+5o7FCxNwCK92rTKdNZuqGodC3zEs9e0p2yrfgMQKXLwS7ZkG+YMxbzwlfYN6vXc1Z4yFdcxDDnmeyIHG7JNoxlawEtgiQfDFhMbAysxIayz63U+peiDhZqsSjG8D/CRYIuACxZdPD9/h4teHcvCHfdwGm8em2c1w+kHIB/iwwTlbijb7yOxf9yRBkQoFh5aIu3NCObwScRaTN2Gut668RyCCDtfnBgvxekMV37ehVaekm5v/HyCIxXS2Y3vRbSDSKxgTA1HFZwxORH8OSJF0wank9IRhcdXr9PmEUn7lu4LID1rXyx5EbBaFyR7ngT9AkgQx7cwt2yFJKgx8y1Z9/3vXNNKDQmBdZxD6G+JD+oycEbitAFp6rZMxD5zAyaQSCTmDYOoH6Lfx+V5jsxINOndMhvJCBeYmJx5PlGXaThkhEIYKuV3zi2qLG1jT5cZ7KfjA7iPTiWo7o/Fx1p0QmuXRelJtvYhUXanI9F+7O3Nu47ZSqrYNqRuNAIDDiI50kGR4O2cSU7ea/PZ8qiHRgR53QL3gs+jgL78ELlJTuQQjRP3P7rekaqNwIE21YacQ79V9xTntLUq0s+BAnCVV8t6GpmhqWCqvAdSb/Fdu0ot8pHQZ1wmbK5khx7RvaSyq/Ct5UTutp+QLVckbf0ZQ1Bm1wmo5rav72fL0cypxwmSi1fpQwgZ97fKvCZ5b7umuE6a7Bh7i1KBp6bPdy8n4nWfDoWPyJlNbNiaJBHrVX6YniBDgb3WMswOKxLRRAu1yhRaaWlPWUN1EL3MrnmatY9BHskzD/lP66MhOgZnLbCGOKf8e1PGqsrb+QbJEbLpq0MmFPCSxT+GDnM7XLEmJguKZBfovXcMYtjJPwg0R7Yq1CASsVf/c339fal72x8k2Bgjy/M5zwiMjq7CxjDFVePxHQh7a2pbr1LpeDRR1jhCTizLPhebjUMOnDKUr2zODHLMJrUkxDa3QN1d9UIgDKoMr3kVTB+SWgDhOVHAM0WMX1XSxojDgIr2vRAr4wdKSZ7y7UnCHBSR9HRekf5KlshYMmKLwrYCCR6UJYpcyh/hsel0jDQgedzUWPbDcAPC+BCknbd7OZDUP95q9LgQhJ3QInJNTNrvpXyakWiKnX/YLWKukxe+zNLaYIJQ6xBABFI0LqsLa4S7KCWBcgT4mgt7rOUEeTvkOxk8oEJN8ViA436kZR0YsRR3CRTcYCHxkO2nZNOvon9o/j3kf27DwAjXDWRIrEW23UL6Hk35Z1kX/zPVzwhEE3Rj4xixro2xexLA2gGGopH2hgOK3yOemXRseVRpdpucqanE6ojKjO4rzThknQgT9vXkIwSUP0D47LG87UR5LmceFYjiH/26lQBmjOkJIJ+NompoSQ2PgRXohMwqbwa252zEIIVMwmj8jkchR+Bi+CgjqsApAXgebIGy0fAORu9DcLNWaVEWFFyYmfmaHt9v87O8SyppS6BKZZuhY1nJ41O2HnHSVFXg852Snbiz7JQyOWlK4mPK+m2UjsSCqEhQCGmMTgGNfHwBuo8a6PTH1Y0PDgBa9Q/9MXvfMrKNRj/mic71/5aOaqZoHzKMgjpHwJTliO+MmX/IDLTA2C9ixFBiZfnO0N8iy/YxASNV1V0wlvHDLgh4ddjP16vNhN4el1XGkLIkdWTinE2mJ1tn8Rg2Lk2yKd52WPiFzqqf9QdqeqFSoezHSjhhNAyXZIsuRPxmGKdByG2qGPIyZP3E+JKwg0f+ni59LGQ+kTUNnTvG0uAoA166bYQQzTOM4Bifd0DNvZb1COilHKkD4uXAy2UbD4Fn+JC6cvSXY/Icuhl4MaIgPDzFJTs1tVhbSW3CQ7W4NWRszSW6nVwXZ5C6uuLbhQ1tgV9UTHUh2O8jaIRdh++SAhFh6D2CLh2Wl9y1CbSigqe1dXfg3bsVd5a3fhVYr3szvn5vVDBuzJhxfWzKnNg3EI/FStxg5CLQPRC/fZlE8yfbBzP2LmGD1EUXybTUWzzG20Wjy07vvFzjz13o0bsS1BzfJe29CfQeMoF0997VJpIhrT2MxYeWM0tBYPBOER3dwn4tBO7CkwfvTgI+OsqjHTl/A7Ac7VamthyVeuVyr7+JSlv3m9SHjX1SaRFdHxt8k0R/oLQDnO69s4Qot0TqkaNdQYGhfv06rf3RiCCWjv50BF46+dDyoJVUy2qlarbbq/8njB882jXDHhF02mj5KHMvIcFTlDSr464r3tOmPGXf08aZwgqhHf8KQVvzLg+BQerTOOxPKAB6p9hmtTt0NOaYKQTRp7mNkxACZVj0i06WLrN8RTdT9Kdh+SoE/7SVhejXh3+Xe5uu19BDGLaqfcTRao6OP5FXDYROHoGSIWTDOpYn5AxyWxE+FJqlDWjvmUNuqvgVSvWcX3dRcC4Hb4B/aEpEi65AqFt8IayCVDvxtgmdnVMNOt0n3N/PHu+fld3v4QlhwUtwHTMnKakcvdwTY3zdo4564CizImbpTgwQ7hEcfyxe7qHGYp/Fbj5C5m5AAqfw+R7bmskrZwBvghzPVZxWOo30Pu9uT9l39iiPhiHQxRH6hNRkWQ1dmI1YEB4h1YTz23+Ma8bd2LsZ0xwTLGpG1WdcKJBcrBlJh45vKsL+6Qh13VlEDBQQA",
+                       "Locked names.part1": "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"]
+        for (name, text) in samples {
+            let rar = root.appendingPathComponent(name + ".rar"), out = root.appendingPathComponent(name.replacingOccurrences(of: ".part1", with: ""))
+            for old in [rar, out] { try? manager.removeItem(at: old) }
+            try? Data(base64Encoded: text)?.write(to: rar)
+            center.open(rar)
+            guard let model = center.showing else { check("rar: opens", false); continue }
+            if name == "Locked files" {
+                check("rar: opens, names visible", await until(20) { model.phase == .ready } && model.allFiles.map(\.name) == ["stest1.txt", "stest2.txt"], "\(model.phase)")
+                model.unpack(model.allFiles[1].files)
+                check("rar: asks for the password", await until(10) { model.lock?.wasWrong == false })
+            } else {
+                check("rar: hidden names ask first", await until(20) { model.phase == .locked && model.lock?.wasWrong == false }, "\(model.phase)")
+            }
+            await pause(1)
+            model.unlock(with: "wrong")
+            check("rar: says a wrong one is wrong", await until(20) { model.lock?.wasWrong == true }, "\(model.phase)")
+            await pause(1)
+            model.unlock(with: "password")
+            if name != "Locked files" {
+                check("rar: opens with the right one", await until(20) { model.phase == .ready }, "\(model.phase)")
+                model.unpack(model.allFiles.last?.files ?? [])
+            }
+            check("rar: one file alone", await until(20) { !model.isWorking && model.outCount == 1 }
+                  && (try? manager.contentsOfDirectory(atPath: out.path)) == ["stest2.txt"], "\((try? manager.contentsOfDirectory(atPath: out.path)) ?? [])")
+            check("rar: the screen shows it", await until(10) { frames["archive-bar"] != nil })
+            center.showing = nil
+            await pause(2)
+            for old in [rar, out] { try? manager.removeItem(at: old) }
+        }
     }
 
     private static func files() async {
