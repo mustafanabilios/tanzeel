@@ -19,6 +19,17 @@ for NAME in 'iPad Pro 13' 'iPad (Pro|Air) 11' 'iPad mini .A17' 'iPhone 17 Pro$';
     [ -n "$L" ] && cat "$L" || echo "FAILED no log"
     [ -n "$L" ] && { grep -q FINISHED "$L" || { echo "FAILED did not finish"; FAILS=1; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; }; grep -q FAILED "$L" && FAILS=1; rm -f "$L"; } || FAILS=1
     xcrun simctl terminate "$D" $ID
+    case "$NAME" in iPad*) ;; *) continue;; esac
+    for SCENE in pad-two pad-three pad-transfers pad-files player barq settings onboarding paywall-a; do
+      [ "$SCENE" = barq ] && EXTRA="-demo home" || EXTRA=""
+      xcrun simctl launch "$D" $ID -TanzeelDemo YES -demoScene $SCENE -demoLang $LANG_ -PadScene YES $EXTRA >/dev/null
+      L=""; for i in $(seq 20); do sleep 4; L=$(find "$DATA" -name pad.log | head -1); [ -n "$L" ] && grep -q FINISHED "$L" && break; done
+      sleep 3
+      if xcrun simctl spawn "$D" launchctl list 2>/dev/null | grep -q "UIKitApplication:$ID" && [ -n "$L" ]; then
+        echo "OK scene $SCENE: $(grep -v FINISHED "$L" | tr '\n' ';')"
+      else echo "FAILED scene $SCENE"; FAILS=1; fi
+      rm -f "$L"; xcrun simctl terminate "$D" $ID
+    done
   done
   xcrun simctl delete "$D"
 done

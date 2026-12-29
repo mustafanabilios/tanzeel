@@ -136,9 +136,7 @@ private struct PadPane: View {
             }
         }
         .environment(\.pane, PaneInfo(width: width))
-        #if DEBUG
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PadProbe.frames[tab.rawValue] = $0 }
-        #endif
+        .measured(tab.rawValue)
         .clipShape(.rect(cornerRadius: 28))
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -193,6 +191,7 @@ private struct PadColumn: View {
                 }
                 .keyboardShortcut(item.key, modifiers: .command)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
+                .measured("button-" + item.id)
             }
             Button { BarqHost.shared.open() } label: {
                 label(tr("برق", "Barq"), "bolt.fill", isOn: false, badge: 0)
@@ -201,7 +200,7 @@ private struct PadColumn: View {
             .modifier(BarqDrop())
 
             Spacer(minLength: 0)
-            PadSplitMenu(room: room)
+            PadSplitMenu(room: room).measured("split")
             Button(action: openSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 20, weight: .medium))
@@ -277,6 +276,7 @@ private struct PadBar: View {
         .padding(5)
         .glassEffect(.regular, in: .capsule)
         .fixedSize()
+        .measured("bar")
     }
 
     private func label(_ title: String, _ symbol: String, isOn: Bool, badge: Int) -> some View {

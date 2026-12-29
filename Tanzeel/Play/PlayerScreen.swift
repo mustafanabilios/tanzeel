@@ -133,13 +133,14 @@ struct PlayerScreen: View {
                 VStack(spacing: 0) {
                     header(roomy: roomy)
                     ZStack {
-                        SystemPlayer(player: live.player)
+                        SystemPlayer(player: live.player).measured("player")
                         if live.phase != .playing { waiting }
                     }
                 }
                 if roomy, showsTransfers {
                     PlayerTransfers(watching: session.id)
                         .frame(width: 370)
+                        .measured("player-list")
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }

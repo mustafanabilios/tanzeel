@@ -7,8 +7,8 @@ on:
     paths: ["tools/pad/**", "Tanzeel/**", ".github/workflows/pad.yml"]
 jobs:
   test:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 80
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Build for simulator (Debug)

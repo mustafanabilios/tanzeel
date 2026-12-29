@@ -255,6 +255,7 @@ struct ContentView: View {
                 onPlay: PlaybackCenter.shared.canPlay(item) ? { PlaybackCenter.shared.open(item) } : nil
             )
             .contextMenu { contextMenu(for: item) }
+            .measured("detail")
         } else {
             Color.clear
         }

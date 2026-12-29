@@ -306,6 +306,7 @@ struct FolderView: View {
                     if showsPreview {
                         FilePreviewPanel(entry: shown.first { $0.id == previewed && !$0.isFolder }) { open($0) }
                             .frame(width: min(400, paneWidth * 0.36))
+                            .measured("preview")
                             .padding(EdgeInsets(top: 4, leading: 0, bottom: 16, trailing: 16))
                     }
                 }
@@ -466,6 +467,7 @@ struct FolderView: View {
                         .contextMenu { menu(for: entry) }
                         .modifier(DragFile(entry: entry, isOn: !selecting))
                         .modifier(FolderDrop(folder: entry.url, radius: 24, isOn: entry.isFolder))
+                        .measured("tile-" + (shown.first?.id == entry.id ? "first" : entry.name))
                     }
                 }
                 if !search.isEmpty && shown.isEmpty {

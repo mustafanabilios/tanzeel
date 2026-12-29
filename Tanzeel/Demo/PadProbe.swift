@@ -35,6 +35,17 @@ enum PadProbe {
             try? "\(Int(window.width))x\(Int(window.height))".write(to: FileManager.default.temporaryDirectory.appendingPathComponent("window.txt"),
                                                                 atomically: true, encoding: .utf8)
         }
+        if UserDefaults.standard.bool(forKey: "PadScene") {
+            // One of the demo scenes: what is on the screen, and where.
+            await pause(7)
+            write("window \(Int(window.width))x\(Int(window.height))")
+            for (name, at) in frames.sorted(by: { $0.key < $1.key }) where !name.hasPrefix("tile-") || name == "tile-first" {
+                write("\(name) x\(Int(at.minX)) y\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))")
+            }
+            write("tiles \(frames.keys.filter { $0.hasPrefix("tile-") }.count)")
+            write("FINISHED")
+            return
+        }
         guard isRunning else { return }
         write("STARTED \(UIDevice.current.model) window \(window)")
         await pause(2)

@@ -5,6 +5,18 @@ enum Device {
     @MainActor static let isPad = UIDevice.current.userInterfaceIdiom == .pad
 }
 
+extension View {
+    /// Debug builds: tells `PadProbe` where this is on the screen.
+    func measured(_ name: String) -> some View {
+        #if DEBUG
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PadProbe.frames[name] = $0 }
+            .onDisappear { PadProbe.frames[name] = nil }
+        #else
+        self
+        #endif
+    }
+}
+
 /// The part of the iPad screen a tab is shown in. `nil` in the environment: the phone's layout.
 struct PaneInfo: Equatable {
     var width: CGFloat

@@ -238,6 +238,7 @@ private struct BarqStage: View {
             let isHome = flow.screen == .home && center.active == nil
             BarqRootView(flow: flow)
                 .frame(maxWidth: isHome ? 1_200 : 620)
+                .measured(isHome ? "barq-home" : "barq-screen")
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.page.ignoresSafeArea())
