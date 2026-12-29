@@ -77,7 +77,7 @@ final class ProStore {
     func start() {
         #if DEBUG
         // Store-capture mode: no StoreKit calls (they'd ask the simulator to sign in).
-        if BarqProbe.isActive { isPro = BarqProbe.hasPro; ProAccess.set(isPro); return }
+        if BarqProbe.isActive || PadProbe.isRunning { isPro = BarqProbe.hasPro; ProAccess.set(isPro); return }
         if DemoDirector.isActive { isPro = !DemoDirector.args.bool(forKey: "demoNoPro"); ProAccess.set(isPro); return }
         #endif
         detectLegacyUser()
