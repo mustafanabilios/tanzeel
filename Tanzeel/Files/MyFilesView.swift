@@ -285,6 +285,9 @@ struct FolderView: View {
     private var paneWidth: CGFloat { pane?.width ?? 0 }
     private var isGrid: Bool { paneWidth >= 600 }
     private var showsPreview: Bool { paneWidth >= 900 }
+    private var previewWidth: CGFloat { min(400, paneWidth * 0.36) }
+    /// As many tiles in a row as fit without getting narrower than 158 points.
+    private var columns: Int { max(2, Int((paneWidth - 32 - (showsPreview ? previewWidth + 16 : 0) + 14) / 172)) }
     private var pickedURLs: [URL] { entries.filter { picked.contains($0.id) }.map(\.url) }
 
     private var sort: FileSort { FileSort(rawValue: sortRaw) ?? .name }
@@ -302,10 +305,10 @@ struct FolderView: View {
                 emptyState
             } else if isGrid {
                 HStack(spacing: 0) {
-                    grid
+                    grid.frame(maxWidth: .infinity)
                     if showsPreview {
                         FilePreviewPanel(entry: shown.first { $0.id == previewed && !$0.isFolder }) { open($0) }
-                            .frame(width: min(400, paneWidth * 0.36))
+                            .frame(width: previewWidth)
                             .measured("preview")
                             .padding(EdgeInsets(top: 4, leading: 0, bottom: 16, trailing: 16))
                     }
@@ -456,7 +459,7 @@ struct FolderView: View {
         ScrollView {
             VStack(spacing: 14) {
                 if isRoot, let storage { StorageCapsule(used: storage.used, free: storage.free) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 230), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 14) {
                     ForEach(shown) { entry in
                         Button { tap(entry) } label: {
                             FileTile(entry: entry, isPicked: selecting && picked.contains(entry.id),
