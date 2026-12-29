@@ -37,7 +37,21 @@ enum PadProbe {
         }
         if UserDefaults.standard.bool(forKey: "PadScene") {
             // One of the demo scenes: what is on the screen, and where.
-            await pause(7)
+            // A slow machine draws late: wait for what this scene is about.
+            let wide = window.width - (window.height > window.width ? 28 : 128) >= 900
+            let expected: [String] = switch DemoDirector.scene {
+            case "pad-two": wide ? ["browser", "downloads"] : ["browser"]
+            case "pad-three": ["browser"]
+            case "pad-transfers": wide ? ["detail"] : ["downloads"]
+            case "pad-files": wide ? ["tile-first", "preview"] : ["tile-first"]
+            case "player": ["player"]
+            case "barq": ["barq-home"]
+            default: []
+            }
+            let came = Date()
+            let all = await until(60) { expected.allSatisfy { frames[$0] != nil } }
+            await pause(3)
+            write(all ? "all there after \(Int(Date().timeIntervalSince(came)) - 3) s" : "FAILED missing: \(expected.filter { frames[$0] == nil }.joined(separator: ", "))")
             write("window \(Int(window.width))x\(Int(window.height))")
             for (name, at) in frames.sorted(by: { $0.key < $1.key }) where !name.hasPrefix("tile-") || name == "tile-first" {
                 write("\(name) x\(Int(at.minX)) y\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))")

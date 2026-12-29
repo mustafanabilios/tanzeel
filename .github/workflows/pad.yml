@@ -2,9 +2,11 @@ name: iPad
 on:
   workflow_dispatch:
     inputs:
-      runner: { description: "macOS runner image", default: "macos-26" }
+      runner: { description: "macOS runner image", default: "macos-15-intel" }
+      pads: { description: "Only these devices, split by |", default: "" }
+      scenes: { description: "Only these demo scenes", default: "" }
   push:
-    paths: ["tools/pad/**", "Tanzeel/**", ".github/workflows/pad.yml"]
+    paths: [".github/workflows/pad.yml"]
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
@@ -20,4 +22,5 @@ jobs:
             || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
           echo "== warnings"; grep -E "warning:" sim.log | grep "/Tanzeel/Tanzeel/" | sed "s/.*\/Tanzeel\/Tanzeel\///" | sort -u | head -30
       - name: The app on three iPads and an iPhone
+        env: { PADS: "${{ inputs.pads }}", SCENES: "${{ inputs.scenes }}" }
         run: bash tools/pad/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app"
