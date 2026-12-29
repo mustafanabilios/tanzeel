@@ -129,7 +129,7 @@ struct TransferDetail: View {
     private var numbers: some View {
         HStack(spacing: 12) {
             number(tr("السرعة", "Speed"), TanzeelFormat.speed(speed))
-            number(tr("المتبقي", "Time left"), TanzeelFormat.duration(item.secondsRemaining(speed: speed)))
+            number(tr("المتبقي", "Time left"), TanzeelFormat.duration(item.secondsRemaining(speed: speed > 0 ? (manager.steadySpeeds[item.id] ?? speed) : 0)))
             number(tr("وصل", "Arrived"), TanzeelFormat.bytes(item.bytesWritten)
                    + (item.hasKnownSize ? " / " + TanzeelFormat.bytes(item.totalBytes) : ""))
         }

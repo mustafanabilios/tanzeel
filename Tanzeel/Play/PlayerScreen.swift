@@ -262,6 +262,7 @@ private struct PlayerTransfers: View {
                     DownloadRow(
                         item: item,
                         speed: manager.speeds[item.id] ?? 0,
+                        pace: manager.steadySpeeds[item.id],
                         pieceFractions: manager.pieceFractions(for: item),
                         connections: manager.activeConnections(for: item.id),
                         queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,

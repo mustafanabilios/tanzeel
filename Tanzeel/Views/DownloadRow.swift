@@ -3,6 +3,8 @@ import SwiftUI
 struct DownloadRow: View {
     let item: DownloadItem
     let speed: Double
+    /// The last minute's average, for the time left.
+    var pace: Double?
     /// Per-piece progress for multi-connection downloads (empty = classic bar).
     var pieceFractions: [Double] = []
     var connections: Int = 0
@@ -156,7 +158,7 @@ struct DownloadRow: View {
             if let note = item.note { return note }
             var parts = [sizeText]
             if speed > 0 { parts.append(TanzeelFormat.speed(speed)) }
-            if let eta = item.secondsRemaining(speed: speed) {
+            if let eta = item.secondsRemaining(speed: speed > 0 ? (pace ?? speed) : 0) {
                 parts.append(TanzeelFormat.remaining(eta))
             }
             if item.hasKnownSize { parts.insert(TanzeelFormat.percent(item.fraction), at: 0) }

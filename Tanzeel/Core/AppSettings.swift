@@ -85,6 +85,12 @@ enum AppSettings {
         hostLimits()[host.lowercased()].map { Int($0[0]) }
     }
 
+    static func forgetConnectionLimit(for host: String) {
+        var limits = hostLimits()
+        limits[host.lowercased()] = nil
+        UserDefaults.standard.set(limits, forKey: hostLimitsKey)
+    }
+
     static func rememberConnectionLimit(_ limit: Int, for host: String) {
         var limits = hostLimits()
         let key = host.lowercased()

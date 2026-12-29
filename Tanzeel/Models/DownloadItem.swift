@@ -153,6 +153,8 @@ struct DownloadSnapshot: Equatable {
     var writtenBytes: Int64 = 0
     var expectedBytes: Int64 = 0
     var speed: Double = 0
+    /// The last minute's average: what the time left is worked out from.
+    var steadySpeed: Double = 0
     var currentName = ""
     var lastFinishedName = ""
     /// Progress of a stream being merged (0…1), nil when nothing is merging.
@@ -165,7 +167,7 @@ struct DownloadSnapshot: Equatable {
 
     var eta: Double? {
         guard speed > 1, expectedBytes > writtenBytes else { return nil }
-        return Double(expectedBytes - writtenBytes) / speed
+        return Double(expectedBytes - writtenBytes) / (steadySpeed > 1 ? steadySpeed : speed)
     }
 
     var isBusy: Bool { activeCount > 0 || pausedCount > 0 }

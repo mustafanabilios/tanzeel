@@ -420,8 +420,8 @@ final class StreamEngine: NSObject {
 
     /// Starts up to `extra` more copies for this job; returns how many it started.
     func fillFastLane(_ id: UUID, adding extra: Int) -> Int {
-        guard let job = jobs[id], let tracks = job.tracks, job.lane == 0, !paused.contains(id), !assembling.contains(id),
-              !renewing.contains(id), !steppingDown.contains(id), manners[id]?.isWelcome ?? true,
+        guard let job = jobs[id], let tracks = job.tracks, !paused.contains(id), !assembling.contains(id),
+              !renewing.contains(id), !steppingDown.contains(id), job.lane != 0 || manners[id]?.isWelcome ?? true,
               ServerWait.until(Self.nextMissing(job)) == nil else { return 0 }
         var busy = fast[id] ?? [:]
         let live = meter.snapshot(id)
@@ -439,7 +439,7 @@ final class StreamEngine: NSObject {
         // The background queue is about to start the first few itself — unless someone has
         // been waiting for them, or nothing else is left.
         let waited = from != nil && Self.now - (wantedSince[id] ?? 0) > 3
-        let soon = waited ? 0 : AppSettings.connectionsPerServer
+        let soon = waited ? 0 : (job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
         // Near the end only those are left: start from the back, the queue comes from the front.
         if open.count > soon { open.removeFirst(soon) } else { open.reverse() }
         let chosen = open.prefix(extra)
@@ -458,6 +458,61 @@ final class StreamEngine: NSObject {
 
     var extraConnections: Int { fast.values.reduce(0) { $0 + $1.count } }
     func extraConnections(_ id: UUID) -> Int { fast[id]?.count ?? 0 }
+
+    func extraDelivering(_ id: UUID) -> Int { (fast[id] ?? [:]).values.filter { $0.countOfBytesReceived > 0 }.count }
+    /// 0 = full speed; 2 / 1 = a site that refused several connections.
+    func lane(_ id: UUID) -> Int { jobs[id]?.lane ?? 0 }
+
+    /// Too many extra connections for this site: the ones that brought the least make room.
+    func trimFastLane(_ id: UUID, to count: Int) {
+        let tasks = (fast[id] ?? [:]).sorted { $0.value.countOfBytesReceived < $1.value.countOfBytesReceived }
+        for (key, task) in tasks.prefix(max(0, tasks.count - count)) {
+            fast[id]?[key] = nil
+            meter.end(id, key + "F")
+            task.cancel()
+        }
+    }
+
+    /// The connections that crawl (see `PaceWatch`).
+    func crawling(_ id: UUID, _ pace: inout PaceWatch) -> [(key: String, fast: Bool)] {
+        guard jobs[id]?.tracks != nil, !paused.contains(id), !planning.contains(id), !assembling.contains(id),
+              !steppingDown.contains(id), !renewing.contains(id) else { return [] }
+        var lines: [PaceWatch.Line] = [], owner: [String: (key: String, fast: Bool)] = [:]
+        for (meterKey, live) in meter.snapshot(id) where live.expected > 0 {
+            let isFast = meterKey.hasSuffix("F"), key = isFast ? String(meterKey.dropLast()) : meterKey
+            guard let task = isFast ? fast[id]?[key] : running[id]?[key] else { continue }
+            let line = Self.line(meterKey, ObjectIdentifier(task))
+            lines.append(.init(key: line, received: live.written, whole: live.expected, keeps: false))
+            owner[line] = (key, isFast)
+        }
+        return pace.look(now: Self.now, lines: lines).compactMap { owner[$0] }
+    }
+
+    func replaceCrawling(_ id: UUID, _ slow: [(key: String, fast: Bool)]) {
+        DiagnosticsLog.add("pace \(id.uuidString.prefix(8)): \(slow.count) segment(s) crawl, new connections")
+        for one in slow where one.fast {
+            fast[id]?.removeValue(forKey: one.key)?.cancel()
+            meter.end(id, one.key + "F")
+        }
+        let queued = Set(slow.filter { !$0.fast }.map(\.key))
+        if !queued.isEmpty { replace(id, queued) }
+    }
+
+    private static func line(_ meterKey: String, _ task: ObjectIdentifier) -> String { "\(meterKey)#\(task.hashValue)" }
+
+    /// The site takes several connections again.
+    func fullSpeed(_ id: UUID) {
+        guard var job = jobs[id], job.lane != 0, !steppingDown.contains(id) else { return }
+        DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): the site takes more again → lane 0")
+        job.lane = 0
+        jobs[id] = job
+        save()
+        steppingDown.insert(id)
+        cancelTasks(id) { [weak self] in
+            self?.steppingDown.remove(id)
+            self?.enqueue(id)
+        }
+    }
 
     /// Bytes that count: a segment arriving twice counts once.
     func usefulBytes(_ id: UUID) -> Int64 {
@@ -869,6 +924,8 @@ final class StreamEngine: NSObject {
                     DownloadManager.shared.countWasted(bytes)
                 } else if retryAfter != nil {
                     refused(tag, status: status, retryAfter: retryAfter)
+                } else if job.lane != 0 {
+                    DownloadManager.shared.limitedRefused(tag.id)
                 } else {
                     manners[tag.id, default: FastLaneManners()].refused()
                     DownloadManager.shared.extraRefused()
@@ -929,6 +986,7 @@ final class StreamEngine: NSObject {
         }
         segmentFailures[tag.id]?[tag.key] = nil
         queuedAt[tag.id]?[tag.key] = nil
+        DownloadManager.shared.arrived(tag.id, on: Self.line(tag.meterKey, taskRef), bytes: bytes)
         silentRounds[tag.id] = nil
         job.bytes += bytes
         job.strikes = 0
@@ -1025,6 +1083,7 @@ final class StreamEngine: NSObject {
             guard kind != .known else { enqueue(id); return }
             DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): HTTP \(status), the server asks for \(Int(retryAfter)) s")
             DownloadManager.shared.extraRefused()
+            DownloadManager.shared.limitedClosed(id)
             // Waited as asked and still too much: fewer connections from now on.
             if kind == .again, job.lane != 1 { stepDown(id) }
             DownloadManager.shared.holdRequests(to: url)
@@ -1035,6 +1094,13 @@ final class StreamEngine: NSObject {
         let gone = [401, 403, 404, 410, 416].contains(status)
         let limiting = gone || [420, 421, 429, 451, 509].contains(status) || (500...599).contains(status)
         guard limiting else { retry(tag, atLeast: 3); return }
+
+        if job.lane != 0, !(fast[id]?.isEmpty ?? true) {
+            // One of the extra connections took this one's place: that one was too many.
+            DownloadManager.shared.limitedRefused(id)
+            retry(tag)
+            return
+        }
 
         // One refusal is an accident: just ask for that segment again. Only several within a few
         // seconds mean something, and then nothing that already arrived is thrown away.

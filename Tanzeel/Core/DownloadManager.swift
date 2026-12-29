@@ -136,6 +136,15 @@ final class DownloadManager {
     @ObservationIgnored private var restarted: Set<UUID> = []
     /// How many extra connections are worth having, from the new bytes they really bring.
     @ObservationIgnored private var governor = TurboGovernor()
+    /// Which connections crawl (see `PaceWatch`), for files and streams.
+    @ObservationIgnored private var pace: [UUID: PaceWatch] = [:]
+    /// More connections, one by one, where a site once refused several together.
+    @ObservationIgnored private var climbs: [UUID: GentleClimb] = [:]
+    /// The limit is evidently gone: no new extra connections, and full speed once these are done.
+    @ObservationIgnored private var freeing: [UUID: TimeInterval] = [:]
+    @ObservationIgnored private var freedOnce: Set<UUID> = []
+    /// Speed over the last minute, for the time left: it shouldn't jump with every part.
+    private(set) var steadySpeeds: [UUID: Double] = [:]
     @ObservationIgnored private var usefulSeen: [UUID: Int64] = [:]
     @ObservationIgnored private var usefulHosts: Set<String> = []
     @ObservationIgnored private var usefulBytes: Int64 = 0
@@ -608,6 +617,7 @@ final class DownloadManager {
 
     /// The network returned (or moved between Wi-Fi and cellular): nobody should sit out a back-off.
     private func networkCameBack() {
+        pace.removeAll()
         governor.newConditions()
         guard didReconcile else { return }
         StreamEngine.shared.startWaitingSegments()
@@ -1003,6 +1013,7 @@ final class DownloadManager {
 
         let verdict = items[index].judge(arrival, for: piece)
         if verdict == .good {
+            pace[id]?.arrived("\(taskIdentifier)", bytes: piece.length, now: Self.uptime)
             let destination = DownloadPaths.pieceURL(for: id, index: pieceIndex)
             try? fm.removeItem(at: destination)
             do {
@@ -1093,6 +1104,7 @@ final class DownloadManager {
 
     /// The server turned an extra connection away.
     private func extraRefused(_ id: UUID) {
+        if isLimited(id) { limitedRefused(id); return }
         manners[id, default: FastLaneManners()].refused()
         extraRefused()
     }
@@ -1114,6 +1126,7 @@ final class DownloadManager {
             fail(id, message: Self.httpMessage(status))
             return
         }
+        climbs[id, default: GentleClimb()].close()
         // Waited as asked and still too much: fewer connections from now on.
         if kind == .again, canStepDown(index) { stepDownPieces(id, reason: status) }
         holdRequests(to: items[index].url)
@@ -1136,11 +1149,11 @@ final class DownloadManager {
     func handlePieceHTTPError(id: UUID, index pieceIndex: Int, taskIdentifier: Int, statusCode: Int, retryAfter: TimeInterval?) {
         if Self.isFast(taskIdentifier) {
             if fastTasks[id]?[pieceIndex]?.laneKey == taskIdentifier { fastTasks[id]?[pieceIndex] = nil }
-            manners[id, default: FastLaneManners()].refused()
+            pieceProgress[id]?[pieceIndex] = nil
             if let retryAfter, index(of: id) != nil {
                 serverAskedToWait(id, seconds: retryAfter, status: statusCode)
             } else {
-                extraRefused()
+                extraRefused(id)
             }
             return
         }
@@ -1162,6 +1175,13 @@ final class DownloadManager {
         if let retryAfter {
             serverAskedToWait(id, seconds: retryAfter, status: statusCode)
             didChange(forceActivity: true)
+            return
+        }
+        if pushback, isLimited(id), !(fastTasks[id]?.isEmpty ?? true) {
+            // One of the extra connections took this one's place: that one was too many.
+            limitedRefused(id)
+            schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting)
+            didChange(forceActivity: false)
             return
         }
         if pushback, Self.lane(for: items[index].connectionLimit) != 1 {
@@ -1253,7 +1273,9 @@ final class DownloadManager {
         }
         guard items[index].state.isActive else { return }
 
-        if info.looksLikeServerRefusal {
+        if info.looksLikeServerRefusal, isLimited(id), !(fastTasks[id]?.isEmpty ?? true) {
+            limitedRefused(id)
+        } else if info.looksLikeServerRefusal {
             // Several connections turned away before a single byte = the server limits parallel
             // connections. (A weak network — timeouts, "offline", drops mid-transfer — never counts.)
             let now = ProcessInfo.processInfo.systemUptime
@@ -1625,7 +1647,8 @@ final class DownloadManager {
         guard let pieces = items[index].pieces.map({ inTransferOrder($0, of: items[index]) }) else { return }
         let lane = Self.lane(for: items[index].connectionLimit)
         let session = laneSessions[lane] ?? self.session!
-        items[index].note = lane == 0 ? items[index].note : Self.laneNote(lane)
+        // (Only while nothing arrives: a replaced connection isn't news.)
+        if lane != 0, (speeds[id] ?? 0) == 0 { items[index].note = Self.laneNote(lane) }
         let firstBatch = lane == 0 ? AppSettings.connectionsPerServer : lane
         var position = 0
         let inBackground = UIApplication.shared.applicationState != .active
@@ -1810,7 +1833,8 @@ final class DownloadManager {
         #endif
         let turbo = AppSettings.turboEnabled && !NetworkWatch.shared.isConstrained
         let watched = PlaybackCenter.shared.playing
-        guard turbo || watched != nil else {
+        let limited = transferOrder.filter { !$0.isQueued && isLimited($0.id) }
+        guard turbo || watched != nil || !limited.isEmpty else {
             if !fastTasks.isEmpty || !usedFast.isEmpty { stopFastLane() }
             return
         }
@@ -1818,14 +1842,20 @@ final class DownloadManager {
               TransferHealth.inFront || ContinuedProcessingController.shared.isRunning else { return }
         // One allowance for everything: copies already running count, whoever they work for.
         // When it shrinks, those finish what they carry and aren't replaced.
-        var room = (turbo ? governor.allowed : 0) - extraConnections
-        var order = transferOrder.filter { !$0.isQueued }
+        for item in limited where freeing[item.id] == nil {
+            let own = extraConnections(of: item)
+            let share = min((climbs[item.id]?.allowed ?? 0) - own, AppSettings.turboConnections - extraConnections)
+            guard share > 0 else { continue }
+            _ = item.isStream ? StreamEngine.shared.fillFastLane(item.id, adding: share) : fillPieces(item.id, adding: share)
+        }
+        var room = (turbo ? governor.allowed : 0) - turboRunning
+        var order = transferOrder.filter { !$0.isQueued && !isLimited($0.id) }
         if let watched, let i = order.firstIndex(where: { $0.id == watched }) { order.insert(order.remove(at: i), at: 0) }
         for item in order {
             guard turbo || item.id == watched else { continue }
             var share = room
             if item.id == watched {
-                let own = item.isStream ? StreamEngine.shared.extraConnections(item.id) : (fastTasks[item.id]?.count ?? 0)
+                let own = extraConnections(of: item)
                 share = max(room, min(AppSettings.playbackConnections - own, AppSettings.turboConnections - extraConnections))
             }
             guard share > 0 else { continue }
@@ -1847,7 +1877,7 @@ final class DownloadManager {
         if !hosts.isSubset(of: usefulHosts) { governor.newConditions() }
         usefulHosts = hosts
         let before = governor.allowed
-        governor.tick(now: Self.uptime, useful: usefulBytes, wasted: wastedBytes, running: extraConnections)
+        governor.tick(now: Self.uptime, useful: usefulBytes, wasted: wastedBytes, running: turboRunning)
         if governor.allowed != before {
             DiagnosticsLog.add("turbo: \(before) → \(governor.allowed) extra, \(Int(snapshot.speed / 1000)) KB/s, twice=\(wastedBytes >> 10) KB")
         }
@@ -1858,6 +1888,117 @@ final class DownloadManager {
 
     /// Extra connections running right now, for all files and streams together.
     var extraConnections: Int { fastTasks.values.reduce(0) { $0 + $1.count } + StreamEngine.shared.extraConnections }
+
+    private func extraConnections(of item: DownloadItem) -> Int {
+        item.isStream ? StreamEngine.shared.extraConnections(item.id) : (fastTasks[item.id]?.count ?? 0)
+    }
+
+    /// The extra connections that Turbo decides about.
+    private var turboRunning: Int {
+        extraConnections - items.filter { $0.state.isActive && isLimited($0.id) }.reduce(0) { $0 + extraConnections(of: $1) }
+    }
+
+    // MARK: - Sites that refused several connections
+
+    private func laneNow(_ id: UUID) -> Int {
+        guard let index = index(of: id) else { return 0 }
+        return items[index].isStream ? StreamEngine.shared.lane(id) : (items[index].pieces == nil ? 0 : Self.lane(for: items[index].connectionLimit))
+    }
+
+    func isLimited(_ id: UUID) -> Bool { laneNow(id) != 0 }
+
+    /// An extra connection on such a site was turned away, or took the place of a normal one.
+    func limitedRefused(_ id: UUID) {
+        climbs[id, default: GentleClimb()].refused(now: Self.uptime)
+        freeing[id] = nil
+        let allowed = climbs[id]?.allowed ?? 0
+        DiagnosticsLog.add("limit \(id.uuidString.prefix(8)): refused, \(allowed) extra from now on")
+        StreamEngine.shared.trimFastLane(id, to: allowed)
+        // The ones that brought the least make room.
+        for (pieceIndex, task) in (fastTasks[id] ?? [:]).sorted(by: { $0.value.countOfBytesReceived < $1.value.countOfBytesReceived })
+            .prefix(max(0, (fastTasks[id]?.count ?? 0) - allowed)) { dropFast(id, pieceIndex, task) }
+    }
+
+    func limitedClosed(_ id: UUID) { climbs[id, default: GentleClimb()].close() }
+
+    /// A stream's segment arrived.
+    func arrived(_ id: UUID, on line: String, bytes: Int64) { pace[id]?.arrived(line, bytes: bytes, now: Self.uptime) }
+
+    private func dropFast(_ id: UUID, _ pieceIndex: Int, _ task: URLSessionDownloadTask) {
+        fastTasks[id]?[pieceIndex] = nil
+        task.cancel()
+        if piecePulse[id]?[pieceIndex] == nil { pieceProgress[id]?[pieceIndex] = nil }
+    }
+
+    /// Once a second while the app is open: one more connection where that is welcome, and back
+    /// to full speed (in the background too) once the site has taken all of them for a while.
+    private func climbBack() {
+        for item in items where item.state.isActive && !item.isQueued && !item.isScheduled {
+            let id = item.id, lane = laneNow(id)
+            guard lane != 0, ServerWait.until(item.url) == nil else { continue }
+            let running = extraConnections(of: item)
+            if let since = freeing[id] {
+                guard running == 0 || Self.uptime - since > 8 else { continue }
+                freeing[id] = nil
+                freedOnce.insert(id)
+                if let host = item.url.host { AppSettings.forgetConnectionLimit(for: host) }
+                if item.isStream { StreamEngine.shared.fullSpeed(id) } else { changeLane(id, to: 0, why: "the site takes more again") }
+                continue
+            }
+            let delivering = item.isStream ? StreamEngine.shared.extraDelivering(id)
+                : (fastTasks[id] ?? [:]).values.filter { $0.countOfBytesReceived > 0 && ($0.response as? HTTPURLResponse)?.statusCode == 206 }.count
+            let before = climbs[id]?.allowed ?? 0
+            let free = climbs[id, default: GentleClimb()].tick(now: Self.uptime, delivering: delivering, cap: AppSettings.connectionsPerServer - lane)
+            if let now = climbs[id]?.allowed, now != before {
+                DiagnosticsLog.add("limit \(id.uuidString.prefix(8)): \(lane) + \(now) connections, \(Int((speeds[id] ?? 0) / 1000)) KB/s")
+            }
+            if free, !freedOnce.contains(id) { freeing[id] = Self.uptime }
+        }
+    }
+
+    // MARK: - Connections that crawl
+
+    private func keepPace() {
+        guard NetworkWatch.shared.isOnline else { return }
+        let now = Self.uptime
+        let active = Set(items.filter { $0.state.isActive && !$0.isQueued }.map(\.id))
+        pace = pace.filter { active.contains($0.key) }
+        climbs = climbs.filter { active.contains($0.key) }
+        for id in active {
+            guard let index = index(of: id) else { continue }
+            let item = items[index]
+            guard ServerWait.until(item.url) == nil else { continue }
+            if item.isStream {
+                var watch = pace[id] ?? PaceWatch()
+                let slow = StreamEngine.shared.crawling(id, &watch)
+                pace[id] = watch
+                if !slow.isEmpty { StreamEngine.shared.replaceCrawling(id, slow) }
+                continue
+            }
+            guard let pieces = item.pieces, !merging.contains(id), !steppingDown.contains(id), !verifying.contains(id) else { continue }
+            let keeps = !unreliableResume.contains(id) && item.validator != nil && item.ifRangeOff != true
+            var lines: [PaceWatch.Line] = [], owner: [String: (piece: Int, fast: Bool)] = [:]
+            for piece in pieces where !piece.done {
+                if let task = pieceTasks[id]?[piece.index], let pulse = piecePulse[id]?[piece.index] {
+                    let key = "\(task.laneKey)"
+                    lines.append(.init(key: key, received: pulse.bytes, whole: piece.length, keeps: keeps))
+                    owner[key] = (piece.index, false)
+                }
+                if let task = fastTasks[id]?[piece.index], task.countOfBytesReceived > 0,
+                   (task.response as? HTTPURLResponse)?.statusCode == 206 {
+                    let key = "\(task.laneKey)"
+                    lines.append(.init(key: key, received: task.countOfBytesReceived, whole: piece.length, keeps: false))
+                    owner[key] = (piece.index, true)
+                }
+            }
+            let slow = pace[id, default: PaceWatch()].look(now: now, lines: lines).compactMap { owner[$0] }
+            guard !slow.isEmpty else { continue }
+            DiagnosticsLog.add("pace \(id.uuidString.prefix(8)): \(slow.count) of \(lines.count) crawl, new connections (\(Int((speeds[id] ?? 0) / 1000)) KB/s)")
+            for one in slow where one.fast { if let task = fastTasks[id]?[one.piece] { dropFast(id, one.piece, task) } }
+            replacePieces(id, Set(slow.filter { !$0.fast }.map(\.piece)))
+            recomputePieceBytes(at: index)
+        }
+    }
 
     private func stopFastLane() {
         StreamEngine.shared.stopFastLane()
@@ -1877,8 +2018,8 @@ final class DownloadManager {
     private func fillPieces(_ id: UUID, adding extra: Int) -> Int {
         guard let index = index(of: id), items[index].state.isActive, let pieces = items[index].pieces,
               !merging.contains(id), !steppingDown.contains(id), !verifying.contains(id),
-              Self.lane(for: items[index].connectionLimit) == 0, ServerWait.until(items[index].url) == nil,
-              items[index].wifiOnly != true, manners[id]?.isWelcome ?? true else { return 0 }
+              ServerWait.until(items[index].url) == nil,
+              items[index].wifiOnly != true, isLimited(id) || manners[id]?.isWelcome ?? true else { return 0 }
         var busy = fastTasks[id] ?? [:]
         var open = inTransferOrder(pieces, of: items[index]).filter {
             !$0.done && busy[$0.index] == nil && (pieceProgress[id]?[$0.index] ?? 0) == 0
@@ -1886,7 +2027,8 @@ final class DownloadManager {
         // The background queue is about to start the first few itself — unless someone has
         // been waiting for them, or nothing else is left.
         let waited = playFrom[id] != nil && Self.uptime - (wantedSince[id] ?? 0) > 3
-        let soon = waited ? 0 : AppSettings.connectionsPerServer
+        let lane = Self.lane(for: items[index].connectionLimit)
+        let soon = waited ? 0 : (lane == 0 ? AppSettings.connectionsPerServer : lane)
         // Near the end only those are left: start from the back, the queue comes from the front.
         if open.count > soon { open.removeFirst(soon) } else { open.reverse() }
         let chosen = open.prefix(extra)
@@ -2327,17 +2469,22 @@ final class DownloadManager {
     /// Continues with fewer parallel connections (full → 2 → 1) and remembers the site.
     /// Finished pieces stay; running pieces keep their resume data.
     private func stepDownPieces(_ id: UUID, reason: Int) {
-        guard let index = index(of: id) else { return }
-        guard !steppingDown.contains(id) else { return }
+        guard let index = index(of: id), !steppingDown.contains(id) else { return }
         let next = Self.lane(for: items[index].connectionLimit) == 0 ? 2 : 1
-        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): fewer connections (reason \(reason)) → lane \(next)")
+        if let host = items[index].url.host { AppSettings.rememberConnectionLimit(next, for: host) }
+        changeLane(id, to: next, why: "reason \(reason)")
+    }
+
+    /// The same parts on another number of connections; what each one already has is kept.
+    private func changeLane(_ id: UUID, to next: Int, why: String) {
+        guard let index = index(of: id), !steppingDown.contains(id) else { return }
+        DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): \(why) → lane \(next)")
         pieceProgress[id] = nil
-        items[index].connectionLimit = next
+        items[index].connectionLimit = next == 0 ? nil : next
         items[index].retryCount = 0
         items[index].errorMessage = nil
-        items[index].note = Self.laneNote(next)
-        items[index].state = .waiting
-        if let host = items[index].url.host { AppSettings.rememberConnectionLimit(next, for: host) }
+        items[index].note = next == 0 ? nil : Self.laneNote(next)
+        items[index].state = next == 0 && items[index].bytesWritten > 0 ? .downloading : .waiting
         recomputePieceBytes(at: index)
         scheduleSave()
         // Continue as soon as the cancelled pieces have handed over their resume data — no app
@@ -2682,7 +2829,10 @@ final class DownloadManager {
                 s.expectedBytes += item.bytesWritten
                 s.writtenBytes += item.bytesWritten
             }
-            if item.state.isActive { s.speed += speeds[item.id] ?? 0 }
+            if item.state.isActive {
+                s.speed += speeds[item.id] ?? 0
+                s.steadySpeed += steadySpeeds[item.id] ?? speeds[item.id] ?? 0
+            }
         }
         s.currentName = downloadingName ?? waitingName ?? s.lastFinishedName
         let merging = mergeProgress.filter { id, _ in items.contains { $0.id == id && $0.state.isActive } }.values
@@ -2701,6 +2851,10 @@ final class DownloadManager {
 
     /// Once per second: decay stale speeds, refresh the Live Activity and the system progress.
     private func tick() {
+        if TransferHealth.inFront {
+            climbBack()
+            keepPace()
+        }
         steerTurbo()
         fillFastLane()
         // Turbo keeps the screen on: a locked phone gives every app less of the line.
@@ -2709,7 +2863,10 @@ final class DownloadManager {
         for (id, meter) in meters {
             let speed = meter.speed
             if speeds[id] != speed { speeds[id] = speed }
+            let steady = meter.steady
+            if steadySpeeds[id] != steady { steadySpeeds[id] = steady }
         }
+        steadySpeeds = steadySpeeds.filter { meters[$0.key] != nil }
         recomputeSnapshot()
         SpeedHistory.shared.record(speeds, running: items.filter { $0.state == .downloading }.map(\.id))
         LiveActivityController.shared.sync(snapshot, force: false)
@@ -2768,11 +2925,12 @@ final class DownloadManager {
     }
 }
 
-/// Rolling-window transfer speed (last ~5 seconds).
+/// Transfer speed over the last few seconds, and over the last minute for the time left.
 final class SpeedMeter {
     private var samples: [(time: TimeInterval, bytes: Int64)] = []
     private var lastRaw: Int64 = 0
     private var dropped: Int64 = 0
+    private var minute: [(time: TimeInterval, bytes: Int64)] = []
 
     func add(bytes raw: Int64) {
         let now = ProcessInfo.processInfo.systemUptime
@@ -2780,14 +2938,27 @@ final class SpeedMeter {
         if raw < lastRaw { dropped += lastRaw - raw }
         lastRaw = raw
         let bytes = raw + dropped
-        samples.append((now, bytes))
-        samples.removeAll { now - $0.time > 5 }
+        if samples.count > 1, now - samples[samples.count - 2].time < 0.1 {
+            samples[samples.count - 1] = (now, bytes)
+        } else {
+            samples.append((now, bytes))
+        }
+        samples.removeAll { now - $0.time > 8 }
+        if now - (minute.last?.time ?? 0) >= 1 { minute.append((now, bytes)) }
+        minute.removeAll { now - $0.time > 60 }
+    }
+
+    /// The pace to expect: a minute's average (or since the start, when that's shorter).
+    var steady: Double {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let first = minute.first, let last = samples.last, now - last.time < 30, now - first.time > 5 else { return speed }
+        return Double(last.bytes - first.bytes) / (now - first.time)
     }
 
     var speed: Double {
         let now = ProcessInfo.processInfo.systemUptime
         guard let first = samples.first, let last = samples.last else { return 0 }
-        if now - last.time > 3 { return 0 } // stalled
+        if now - last.time > 4 { return 0 } // stalled
         let span = max(last.time - first.time, 0.5)
         guard samples.count > 1 else { return 0 }
         return Double(last.bytes - first.bytes) / span

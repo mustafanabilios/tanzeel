@@ -175,6 +175,7 @@ struct ContentView: View {
                     DownloadRow(
                         item: item,
                         speed: manager.speeds[item.id] ?? 0,
+                        pace: manager.steadySpeeds[item.id],
                         pieceFractions: item.state == .completed ? [] : manager.pieceFractions(for: item),
                         connections: manager.activeConnections(for: item.id),
                         onUpgrade: { paywall = .speed },
