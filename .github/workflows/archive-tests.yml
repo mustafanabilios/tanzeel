@@ -1,0 +1,15 @@
+name: Archive tests
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/archive/**", "Tanzeel/Files/ZipArchive.swift", ".github/workflows/archive-tests.yml"]
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/archive/make.py "$RUNNER_TEMP/zips"
+          swiftc -O tools/archive/main.swift Tanzeel/Files/ZipArchive.swift -o archive-tests
+          ./archive-tests "$RUNNER_TEMP/zips"

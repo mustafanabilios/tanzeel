@@ -353,7 +353,9 @@ struct ContentView: View {
         case .failed where item.needsNewLink: startRefresh(item)
         case .paused, .failed: manager.resume(item.id)
         case .completed:
-            if let url = item.localURL { previewURL = url }
+            if let url = item.localURL {
+                if item.isPrivate != true, ArchiveCenter.isArchive(url) { ArchiveCenter.shared.open(url) } else { previewURL = url }
+            }
         }
     }
 
@@ -419,12 +421,10 @@ struct ContentView: View {
                 Label(tr("ترتيب النقل…", "Transfer order…"), systemImage: "list.number")
             }
         }
-        if item.state == .completed, item.isPrivate != true, Unzipper.isArchive(url: item.localURL) {
-            Button {
-                manager.extract(item.id) // everyone: the store listing promises it
-            } label: {
-                Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper")
-            }
+        // Everyone: the store listing promises it.
+        if item.state == .completed, item.isPrivate != true, let url = item.localURL, ArchiveCenter.isArchive(url) {
+            Button { ArchiveCenter.shared.open(url) } label: { Label(tr("شوف المحتويات", "Look inside"), systemImage: "doc.zipper") }
+            Button { ArchiveCenter.shared.unpackAll(url) } label: { Label(tr("فك الكل", "Unzip all"), systemImage: "arrow.up.bin") }
         }
         if item.state == .completed {
             Button {

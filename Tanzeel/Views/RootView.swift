@@ -54,6 +54,12 @@ struct RootView: View {
             WhatsNewSheet()
                 .presentationDetents([.large])
         }
+        // What's inside a ZIP, from any tab.
+        .sheet(item: Bindable(ArchiveCenter.shared).showing) { model in
+            ArchiveView(model: model)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         // Thank-you and rating card: first file, day 10, day 30.
         .sheet(item: $review.card) { moment in
             ReviewCard(moment: moment)

@@ -3214,12 +3214,6 @@ extension DownloadManager {
         }
     }
 
-    /// Unzips a finished archive into a folder next to it (everyone).
-    func extract(_ id: UUID) {
-        guard let i = index(of: id), let url = items[i].localURL else { return }
-        Unzipper.run(url)
-    }
-
     /// Keeps the list in step with renames and moves made in My Files.
     func fileMoved(from old: URL, to new: URL) {
         let root = DownloadPaths.documents.standardizedFileURL.path

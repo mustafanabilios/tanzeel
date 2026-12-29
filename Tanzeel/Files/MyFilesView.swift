@@ -3,44 +3,13 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - Unzip (shared by the Transfers list, My Files and "Open in Tanzeel")
-
-@MainActor
-enum Unzipper {
-    private static var running: Set<String> = []
-
-    static func isArchive(_ url: URL) -> Bool { url.pathExtension.lowercased() == "zip" }
-    static func isArchive(url: URL?) -> Bool { url.map(isArchive) ?? false }
-
-    /// Unzips next to the archive, then opens the new folder in My Files.
-    static func run(_ url: URL, reveal: Bool = true) {
-        let key = url.standardizedFileURL.path
-        guard !running.contains(key) else { return }
-        running.insert(key)
-        DownloadManager.shared.post(tr("جارٍ فك الضغط…", "Unzipping…"), url.lastPathComponent, isError: false)
-        Task.detached(priority: .userInitiated) {
-            let result = Result { try ZipExtractor.extract(url) }
-            await MainActor.run {
-                running.remove(key)
-                switch result {
-                case .success(let folder):
-                    DownloadManager.shared.post(tr("تم فك الضغط ✓", "Unzipped ✓"), folder.lastPathComponent, isError: false)
-                    if reveal { AppRouter.shared.reveal(folder) }
-                case .failure(let error):
-                    DownloadManager.shared.post(tr("تعذّر فك الضغط", "Couldn't unzip"), error.localizedDescription, isError: true)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Files from other apps ("Open in Tanzeel", Import from Files)
 
 @MainActor
 enum FileImport {
     /// Copies files the user brought from another app into Tanzeel's folder.
-    /// A single ZIP is unzipped straight away, which is why most people open it here.
-    static func receive(_ urls: [URL], unzipArchives: Bool = true) {
+    /// A single ZIP is opened straight away, which is why most people bring it here.
+    static func receive(_ urls: [URL], openArchives: Bool = true) {
         drainInbox()
         var landed: [URL] = []
         for url in urls {
@@ -52,8 +21,9 @@ enum FileImport {
             return
         }
         AppRouter.shared.tab = .files
-        if unzipArchives, landed.count == 1, let only = landed.first, Unzipper.isArchive(only) {
-            Unzipper.run(only)
+        if openArchives, landed.count == 1, let only = landed.first, ArchiveCenter.isArchive(only) {
+            AppRouter.shared.reveal(only.deletingLastPathComponent())
+            ArchiveCenter.shared.open(only)
         } else {
             AppRouter.shared.reveal(landed[0].deletingLastPathComponent())
             DownloadManager.shared.post(tr("انضاف لملفاتي ✓", "Added to My Files ✓"),
@@ -290,6 +260,8 @@ struct FolderView: View {
     private var columns: Int { max(2, Int((paneWidth - 32 - (showsPreview ? previewWidth + 16 : 0) + 14) / 172)) }
     private var pickedURLs: [URL] { entries.filter { picked.contains($0.id) }.map(\.url) }
 
+    private var firstArchive: URL? { entries.first { !$0.isFolder && ArchiveCenter.isArchive($0.url) }?.url }
+
     private var sort: FileSort { FileSort(rawValue: sortRaw) ?? .name }
 
     private var shown: [FileEntry] {
@@ -328,7 +300,7 @@ struct FolderView: View {
         .quickLookPreview($previewURL)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result, !urls.isEmpty {
-                FileImport.receive(urls, unzipArchives: false)
+                FileImport.receive(urls, openArchives: false)
                 reload()
             }
         }
@@ -402,6 +374,12 @@ struct FolderView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
+            if search.isEmpty, !selecting, let archive = firstArchive {
+                ArchiveTip(archive: archive)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(shown) { entry in
                 row(entry)
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -459,6 +437,7 @@ struct FolderView: View {
         ScrollView {
             VStack(spacing: 14) {
                 if isRoot, let storage { StorageCapsule(used: storage.used, free: storage.free) }
+                if search.isEmpty, !selecting, let archive = firstArchive { ArchiveTip(archive: archive).frame(maxWidth: 560) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 14) {
                     ForEach(shown) { entry in
                         Button { tap(entry) } label: {
@@ -561,8 +540,9 @@ struct FolderView: View {
         if !entry.isFolder {
             Button { previewURL = entry.url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
         }
-        if Unzipper.isArchive(entry.url) {
-            Button { Unzipper.run(entry.url) } label: { Label(tr("فك الضغط", "Unzip"), systemImage: "doc.zipper") }
+        if ArchiveCenter.isArchive(entry.url), !entry.isFolder {
+            Button { ArchiveCenter.shared.open(entry.url) } label: { Label(tr("شوف المحتويات", "Look inside"), systemImage: "doc.zipper") }
+            Button { ArchiveCenter.shared.unpackAll(entry.url) } label: { Label(tr("فك الكل", "Unzip all"), systemImage: "arrow.up.bin") }
         }
         ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
         Button { BarqHost.shared.open(sending: entry.url) } label: {
@@ -631,8 +611,8 @@ struct FolderView: View {
                 Text(isRoot ? tr("ملفاتك بتظهر هون", "Your files show up here") : tr("المجلد فاضي", "This folder is empty"))
                     .font(.title3.bold())
                 if isRoot {
-                    Text(tr("افتح أي ملف ZIP من واتساب أو تطبيق الملفات بـ Tanzeel، وبينفك هون مباشرة.",
-                            "Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel and it unzips right here."))
+                    Text(tr("افتح أي ملف ZIP من واتساب أو تطبيق الملفات بـ Tanzeel، شوف شو جواته، وفك بس اللي بدك إياه.",
+                            "Open any ZIP from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -674,8 +654,8 @@ struct FolderView: View {
     private func open(_ entry: FileEntry) {
         if entry.isFolder {
             AppRouter.shared.filesPath.append(entry.url)
-        } else if Unzipper.isArchive(entry.url) {
-            Unzipper.run(entry.url)
+        } else if ArchiveCenter.isArchive(entry.url) {
+            ArchiveCenter.shared.open(entry.url)
         } else {
             previewURL = entry.url
         }
@@ -757,8 +737,8 @@ struct FileRow: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .padding(.trailing, 6)
-            } else if Unzipper.isArchive(entry.url) {
-                Text(tr("فك", "Unzip"))
+            } else if ArchiveCenter.isArchive(entry.url) {
+                Text(tr("فتح", "Open"))
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)

@@ -225,7 +225,7 @@ struct FilePreviewPanel: View {
                 }
                 HStack(spacing: 10) {
                     Button { open(entry) } label: {
-                        Text(Unzipper.isArchive(entry.url) ? tr("فك الضغط", "Unzip") : tr("فتح", "Open")).frame(maxWidth: .infinity)
+                        Text(ArchiveCenter.isArchive(entry.url) ? tr("شوف المحتويات", "Look inside") : tr("فتح", "Open")).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.teal)

@@ -68,6 +68,7 @@ enum PadProbe {
             await screen(window.width > window.height ? "sideways" : "upright")
         }
         await files()
+        await archives()
         await drops()
         await barq()
         write("FINISHED")
@@ -126,6 +127,50 @@ enum PadProbe {
         return url
     }
     private static func there(_ name: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) }
+
+    /// Opening a ZIP, taking one file out, then the rest.
+    private static func archives() async {
+        let manager = FileManager.default, root = DownloadPaths.documents
+        let source = manager.temporaryDirectory.appendingPathComponent("Trip"), zip = root.appendingPathComponent("Trip.zip"), out = root.appendingPathComponent("Trip")
+        for old in [source, zip, out] { try? manager.removeItem(at: old) }
+        UserDefaults.standard.removeObject(forKey: ArchiveCenter.knownKey)
+        do {
+            for (name, size) in [("صور/one.jpg", 300_000), ("صور/two.jpg", 200_000), ("notes.txt", 5_000), ("film.mp4", 9_000_000)] {
+                let file = source.appendingPathComponent(name)
+                try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 7) }).write(to: file)
+            }
+            var trouble: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: source, options: .forUploading, error: &trouble) { try? manager.copyItem(at: $0, to: zip) }
+        } catch { check("archive: made", false, "\(error)"); return }
+        func here() -> [String] { (manager.enumerator(atPath: out.path)?.allObjects as? [String] ?? []).filter { !$0.hasPrefix(".") }.sorted() }
+
+        AppRouter.shared.reveal(root)
+        check("archive: the tip shows up beside a ZIP", await until(25) { frames["archive-tip"] != nil })
+        ArchiveCenter.shared.open(zip)
+        guard let model = ArchiveCenter.shared.showing else { check("archive: opens", false); return }
+        check("archive: opens", await until(25) { model.phase == .ready && frames["archive-bar"] != nil }, "\(model.phase) \(model.allFiles.count) files, \(model.totalSize) bytes")
+        check("archive: the list is on the screen, inside its only folder", await until(20) { frames["archive-file"] != nil }, "\(model.firstFolder) \(frames["archive-bar"] ?? .zero)")
+        check("archive: looking inside unpacks nothing", here().isEmpty, "\(here())")
+        guard let note = model.allFiles.first(where: { $0.name == "notes.txt" }), let film = model.allFiles.first(where: { $0.name == "film.mp4" }) else { check("archive: names", false); return }
+        model.unpack(note.files)
+        check("archive: one file alone", await until(20) { !model.isWorking && model.outCount == 1 } && here() == ["notes.txt"], "\(here())")
+        check("archive: identical", (try? Data(contentsOf: out.appendingPathComponent("notes.txt"))) == (try? Data(contentsOf: source.appendingPathComponent("notes.txt"))))
+        let photos = model.children.values.flatMap { $0 }.first { $0.isFolder && $0.name == "صور" }
+        model.unpack(photos?.files ?? [])
+        check("archive: a folder", await until(20) { !model.isWorking && model.outCount == 3 }, "\(here())")
+        try? Data("mine".utf8).write(to: out.appendingPathComponent("film.mp4"))
+        ArchiveCenter.shared.showing = nil
+        await pause(2)
+        ArchiveCenter.shared.unpackAll(zip)
+        check("archive: the rest, nothing overwritten", await until(30) { here().contains("film (1).mp4") }
+              && (try? String(contentsOf: out.appendingPathComponent("film.mp4"), encoding: .utf8)) == "mine", "\(here())")
+        check("archive: the tip is gone once it's known", await until(10) { frames["archive-tip"] == nil })
+        check("archive: size of the film", film.size == 9_000_000)
+        for old in [source, zip, out] { try? manager.removeItem(at: old) }
+        AppRouter.shared.reveal(root)
+        await pause(1)
+    }
 
     private static func files() async {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] { try? FileManager.default.removeItem(at: root.appendingPathComponent(name)) }
