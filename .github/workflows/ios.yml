@@ -211,12 +211,17 @@ jobs:
               req = urllib.request.Request(API + path, method=method,
                                            data=json.dumps(payload).encode() if payload is not None else None,
                                            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-              try:
-                  with urllib.request.urlopen(req) as r:
-                      raw = r.read()
-                      return json.loads(raw) if raw else {}
-              except urllib.error.HTTPError as e:
-                  raise SystemExit("%s %s -> %s\n%s" % (method, path, e.code, e.read().decode()))
+              # Apple now and then answers one read of a working key with 401 or 5xx: ask again.
+              for wait in (5, 15, 30, None):
+                  try:
+                      with urllib.request.urlopen(req) as r:
+                          raw = r.read()
+                          return json.loads(raw) if raw else {}
+                  except urllib.error.HTTPError as e:
+                      if method != "GET" or wait is None or (e.code not in (401, 429) and e.code < 500):
+                          raise SystemExit("%s %s -> %s\n%s" % (method, path, e.code, e.read().decode()))
+                      print("%s -> %s, asking again in %d s" % (path, e.code, wait))
+                      time.sleep(wait)
 
           # The distribution certificate whose identity is in the keychain (match by SHA-1)
           hashes = set(re.findall(r"\b([0-9A-F]{40})\b", pathlib.Path(os.environ["RUNNER_TEMP"], "identities.txt").read_text()))
