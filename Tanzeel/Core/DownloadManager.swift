@@ -143,6 +143,9 @@ final class DownloadManager {
     /// The limit is evidently gone: no new extra connections, and full speed once these are done.
     @ObservationIgnored private var freeing: [UUID: TimeInterval] = [:]
     @ObservationIgnored private var freedOnce: Set<UUID> = []
+    /// Connections were just closed or replaced: a site that counts them may still see the old ones.
+    @ObservationIgnored private var settling: [UUID: TimeInterval] = [:]
+    private static let settleTime: TimeInterval = 1.5
     /// Speed over the last minute, for the time left: it shouldn't jump with every part.
     private(set) var steadySpeeds: [UUID: Double] = [:]
     @ObservationIgnored private var usefulSeen: [UUID: Int64] = [:]
@@ -1159,9 +1162,12 @@ final class DownloadManager {
         }
         resumedTasks.remove(taskIdentifier)
         guard let index = index(of: id) else { return }
-        if pieceTasks[id]?[pieceIndex]?.laneKey == taskIdentifier {
-            pieceTasks[id]?[pieceIndex] = nil
-        }
+        // Late answers to requests from before a change of lanes, or to a connection that has been
+        // replaced since, say nothing about the requests that are out now.
+        let current = pieceTasks[id]?[pieceIndex]?.laneKey
+        if steppingDown.contains(id) || current.map({ $0 != taskIdentifier }) ?? false
+            || taskIdentifier / 100_000_000 != Self.lane(for: items[index].connectionLimit) { return }
+        pieceTasks[id]?[pieceIndex] = nil
         pieceProgress[id]?[pieceIndex] = nil
         guard items[index].state.isActive else { return }
         DiagnosticsLog.add("pieces \(id.uuidString.prefix(8)): HTTP \(statusCode) on piece \(pieceIndex) lane=\(Self.lane(for: items[index].connectionLimit)) done=\(items[index].pieces?.filter(\.done).count ?? 0)")
@@ -1184,6 +1190,11 @@ final class DownloadManager {
             didChange(forceActivity: false)
             return
         }
+        if pushback, Self.uptime < settling[id] ?? 0 {
+            schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting, atLeast: Self.settleTime)
+            didChange(forceActivity: false)
+            return
+        }
         if pushback, Self.lane(for: items[index].connectionLimit) != 1 {
             let now = Self.uptime
             let recent = (refusals[id] ?? []).filter { now - $0 < TransferHealth.refusalWindow } + [now]
@@ -1192,6 +1203,7 @@ final class DownloadManager {
                 refusals[id] = nil
                 stepDownPieces(id, reason: statusCode)
             } else {
+                if isLimited(id) { holdQueue(id, for: 2) }
                 schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting)
             }
             didChange(forceActivity: true)
@@ -1207,7 +1219,11 @@ final class DownloadManager {
                 linkStrikes[id] = nil
                 expire(id, statusCode: statusCode)
             } else {
-                schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting, atLeast: [3, 8, 20][strikes - 1])
+                // Everything that waits in line would get the same answer within a second, and
+                // that would look like four strikes: one question at a time.
+                let pause: TimeInterval = [3, 8, 20][strikes - 1]
+                holdQueue(id, for: pause)
+                schedulePieceRetry(id, piece: pieceIndex, message: TransferHealth.reconnecting, atLeast: pause)
             }
         case 416:
             if items[index].pieces?.contains(where: \.done) == true {
@@ -1754,7 +1770,17 @@ final class DownloadManager {
         }
     }
 
-    private func replacePieces(_ id: UUID, _ indices: Set<Int>) {
+    /// Requests of this file that haven't begun yet wait a little.
+    private func holdQueue(_ id: UUID, for seconds: TimeInterval) {
+        for (pieceIndex, task) in pieceTasks[id] ?? [:] where task.countOfBytesReceived == 0 && !resumedTasks.contains(task.laneKey) {
+            pieceTasks[id]?[pieceIndex] = nil
+            task.cancel()
+        }
+        startPieces(id, notBefore: Date().addingTimeInterval(seconds))
+    }
+
+    private func replacePieces(_ id: UUID, _ indices: Set<Int>, settle: Bool = false) {
+        if settle { settling[id] = Self.uptime + Self.settleTime * 2 }
         let group = DispatchGroup()
         for pieceIndex in indices {
             guard let task = pieceTasks[id]?[pieceIndex] else { continue }
@@ -1789,7 +1815,9 @@ final class DownloadManager {
             guard let self, !continued else { return }
             continued = true
             guard let index = self.index(of: id), self.items[index].state.isActive, !self.items[index].isQueued else { return }
-            self.startPieces(id)
+            // Parts with bytes to continue from go last: a site that still counts the old
+            // connections would refuse them, and what they had would be gone.
+            self.startPieces(id, notBefore: settle ? Date().addingTimeInterval(Self.settleTime) : nil)
             self.recomputePieceBytes(at: index)
         }
         group.notify(queue: .main) { MainActor.assumeIsolated { resume() } }
@@ -1995,7 +2023,7 @@ final class DownloadManager {
             guard !slow.isEmpty else { continue }
             DiagnosticsLog.add("pace \(id.uuidString.prefix(8)): \(slow.count) of \(lines.count) crawl, new connections (\(Int((speeds[id] ?? 0) / 1000)) KB/s)")
             for one in slow where one.fast { if let task = fastTasks[id]?[one.piece] { dropFast(id, one.piece, task) } }
-            replacePieces(id, Set(slow.filter { !$0.fast }.map(\.piece)))
+            replacePieces(id, Set(slow.filter { !$0.fast }.map(\.piece)), settle: isLimited(id))
             recomputePieceBytes(at: index)
         }
     }
@@ -2491,13 +2519,14 @@ final class DownloadManager {
         // timer (it would never fire once iOS suspends the app). A background-task assertion
         // keeps the app awake for those few moments even when this happens in the background.
         steppingDown.insert(id)
+        settling[id] = Self.uptime + Self.settleTime * 2
         let background = BackgroundTaskBox()
         background.id = UIApplication.shared.beginBackgroundTask(withName: "Tanzeel.lanes") { background.end() }
         cancelPieceTasks(id, keepResumeData: true) { [weak self] in
             guard let self else { background.end(); return }
             self.steppingDown.remove(id)
             if let i = self.index(of: id), self.items[i].state.isActive {
-                self.startPieces(id)
+                self.startPieces(id, notBefore: Date().addingTimeInterval(Self.settleTime))
                 self.didChange(forceActivity: false)
             }
             background.end()
