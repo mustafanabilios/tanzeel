@@ -66,8 +66,9 @@ struct PaceWatch {
             if better {
                 trial = nil; patience = Self.firstPatience; nextAt = now; misses = 0; hasWon = true
             } else if now - running.at >= Self.grownUp {
-                trial = nil; nextAt = now + patience; misses += 1
                 // Where new connections have paid off before, bad luck a few times means little.
+                trial = nil; misses += 1
+                nextAt = hasWon && misses < 6 ? now : now + patience
                 patience = min(patience * 1.6, hasWon && misses < 12 ? 6 : Self.longestPatience)
             }
         }
