@@ -260,11 +260,22 @@ private struct Checksum {
             while i + 8 <= n {
                 let a = c ^ UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self))
                 let b = UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: i + 4, as: UInt32.self))
-                c = t[1792 + Int(a & 255)] ^ t[1536 + Int(a >> 8 & 255)] ^ t[1280 + Int(a >> 16 & 255)] ^ t[1024 + Int(a >> 24)]
-                    ^ t[768 + Int(b & 255)] ^ t[512 + Int(b >> 8 & 255)] ^ t[256 + Int(b >> 16 & 255)] ^ t[Int(b >> 24)]
+                var next: UInt32 = t[1792 + Int(a & 255)]
+                next ^= t[1536 + Int((a >> 8) & 255)]
+                next ^= t[1280 + Int((a >> 16) & 255)]
+                next ^= t[1024 + Int(a >> 24)]
+                next ^= t[768 + Int(b & 255)]
+                next ^= t[512 + Int((b >> 8) & 255)]
+                next ^= t[256 + Int((b >> 16) & 255)]
+                next ^= t[Int(b >> 24)]
+                c = next
                 i += 8
             }
-            while i < n { c = t[Int((c ^ UInt32(bytes[i])) & 255)] ^ (c >> 8); i += 1 }
+            while i < n {
+                let slot = Int((c ^ UInt32(bytes[i])) & 255)
+                c = t[slot] ^ (c >> 8)
+                i += 1
+            }
         }
         state = c
     }
