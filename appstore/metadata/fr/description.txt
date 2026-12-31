@@ -3,23 +3,20 @@ Tanzeel est un organiseur de fichiers et un navigateur pour iPhone et iPad. Gard
 REGARDEZ DANS UN ZIP OU UN RAR
 Voyez le contenu d'une archive avant de la décompresser et sortez seulement le fichier voulu. Le reste reste compressé. Mots de passe et archives en plusieurs parties compris. Reçue par WhatsApp, Mail ou Fichiers ? Choisissez Tanzeel dans le menu Partager.
 
+MERULA : LE LECTEUR INTÉGRÉ (PRO)
+Lit MKV, MP4, AVI, WebM, MP3, FLAC et plus, là où sont vos fichiers. Sous-titres du fichier, d'à côté ou des sites de sous-titres. Vous reprenez à la seconde exacte. Sans Pro, essayez-le 3 minutes avec chaque fichier.
+
 BARQ : DE TÉLÉPHONE À TÉLÉPHONE (PRO)
-Envoyez photos, vidéos et fichiers directement au téléphone d'à côté : sans câble, sans internet, sans compte. Deux iPhone se connectent directement : touchez Envoyer sur l'un et Recevoir sur l'autre. Avec un téléphone Android, scannez le code dans son app Barq, ou utilisez simplement son navigateur sur le même Wi-Fi. Le navigateur d'un ordinateur fonctionne aussi. Si la connexion coupe, Barq reprend là où il s'est arrêté.
+Envoyez photos, vidéos et fichiers directement au téléphone d'à côté : sans câble, sans internet, sans compte. Deux iPhone se connectent directement : touchez Envoyer sur l'un et Recevoir sur l'autre. Avec un téléphone Android, scannez le code dans son app Barq, ou utilisez simplement son navigateur sur le même Wi-Fi. Si la connexion coupe, Barq reprend là où il s'est arrêté.
 
 REGARDEZ PENDANT L'ARRIVÉE
-Touchez lecture sur une vidéo en cours de transfert. Elle démarre en quelques instants et la suite arrive pendant que vous regardez. Vous avancez ? Cette partie arrive en premier. Fonctionne avec MP4, MOV et les médias en streaming.
-
-MES FICHIERS
-Parcourez tout le dossier Tanzeel : recherche, tri, renommage, nouveaux dossiers, aperçu et partage, sans quitter l'app.
+Touchez lecture sur une vidéo en cours de transfert. Elle démarre en quelques instants et la suite arrive pendant que vous regardez.
 
 DES TRANSFERTS PLUS RAPIDES
 Si le serveur le permet, Tanzeel découpe un gros fichier en parties transférées par plusieurs connexions à la fois, puis les assemble et les vérifie.
 
 LIMITE DE VITESSE
 Touchez la vitesse et choisissez la part de connexion que Tanzeel peut utiliser. Le reste est libre pour naviguer.
-
-SUR L'IPAD
-Navigateur, transferts et fichiers côte à côte.
 
 ÇA CONTINUE EN ARRIÈRE-PLAN
 Verrouillez l'iPhone ou changez d'app : iOS poursuit le transfert. Progression, vitesse et temps restant sur l'écran verrouillé et dans la Dynamic Island, avec une alerte à la fin.
@@ -32,6 +29,7 @@ Utilisez le navigateur intégré et touchez le lien d'un fichier. Tanzeel le cap
 
 TANZEEL PRO
 La version gratuite couvre l'essentiel. Pro ajoute :
+• Merula : toutes vos vidéos et musiques, avec sous-titres
 • Barq : envoyez et recevez des fichiers entre téléphones
 • Jusqu'à 16 connexions par fichier au lieu de 4
 • Turbo : des connexions supplémentaires quand l'app est ouverte, seulement tant qu'elles accélèrent le fichier

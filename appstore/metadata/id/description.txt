@@ -3,6 +3,9 @@ Tanzeel adalah pengatur file dan browser untuk iPhone dan iPad. Simpan dokumen, 
 LIHAT ISI ZIP ATAU RAR
 Lihat isi arsip sebelum diekstrak, lalu ambil file yang Anda perlukan saja. Sisanya tetap terkompresi dan tidak memakan ruang tambahan. Arsip berkata sandi dan yang terbagi beberapa bagian juga bisa. Dapat arsip dari WhatsApp, Mail, atau File? Pilih Tanzeel di menu Bagikan.
 
+MERULA: PEMUTAR DI DALAMNYA (PRO)
+Memutar MKV, MP4, AVI, WebM, MP3, FLAC, dan lainnya, langsung di tempat file Anda. Subtitle dari dalam file, dari sebelahnya, atau dari situs subtitle. Anda lanjut di detik terakhir. Tanpa Pro, coba 3 menit untuk setiap file.
+
 BARQ: DARI PONSEL KE PONSEL (PRO)
 Kirim foto, video, dan file langsung ke ponsel di sebelah Anda: tanpa kabel, tanpa internet, tanpa akun. Dua iPhone terhubung langsung: ketuk Kirim di satu iPhone dan Terima di yang lain. Dengan ponsel Android, pindai kode di app Barq-nya, atau cukup pakai browsernya di Wi-Fi yang sama. Browser komputer juga bisa. Jika koneksi terputus, Barq melanjutkan dari titik terakhir.
 
@@ -32,6 +35,7 @@ Gunakan browser bawaan dan ketuk tautan file. Tanzeel menangkapnya dan menjaga s
 
 TANZEEL PRO
 Versi gratis mencakup hal penting. Pro menambahkan:
+• Merula: setiap video dan lagu, dengan subtitle
 • Barq: kirim dan terima file antarponsel
 • Hingga 16 koneksi per file, bukan 4
 • Turbo: koneksi tambahan selama app terbuka, hanya selagi membuat file lebih cepat

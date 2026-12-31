@@ -3,23 +3,20 @@ Tanzeel ist ein Datei-Organizer und Browser für iPhone und iPad. Bewahre Dokume
 IN ZIP UND RAR HINEINSCHAUEN
 Sieh nach, was in einem Archiv steckt, und nimm nur die Datei heraus, die du brauchst. Der Rest bleibt gepackt und braucht keinen Platz. Auch mit Passwort und in mehreren Teilen. Eins in WhatsApp, Mail oder Dateien bekommen? Wähle Tanzeel im Teilen-Menü.
 
+MERULA: DER PLAYER IN TANZEEL (PRO)
+Spielt MKV, MP4, AVI, WebM, MP3, FLAC und mehr, direkt dort, wo deine Dateien liegen. Untertitel aus der Datei, von daneben oder von Untertitelseiten. Du machst in derselben Sekunde weiter. Ohne Pro: 3 Minuten mit jeder Datei ausprobieren.
+
 BARQ: VON TELEFON ZU TELEFON (PRO)
-Sende Fotos, Videos und Dateien direkt an das Telefon neben dir – ohne Kabel, ohne Internet, ohne Konto. Zwei iPhones verbinden sich direkt: auf dem einen Senden, auf dem anderen Empfangen tippen. Bei einem Android-Telefon scannst du den Code in seiner Barq-App oder nutzt einfach seinen Browser im selben WLAN. Auch der Browser eines Computers funktioniert. Bricht die Verbindung ab, macht Barq dort weiter, wo es aufhörte.
+Sende Fotos, Videos und Dateien direkt an das Telefon neben dir – ohne Kabel, ohne Internet, ohne Konto. Zwei iPhones verbinden sich direkt: auf dem einen Senden, auf dem anderen Empfangen tippen. Bei einem Android-Telefon scannst du den Code in seiner Barq-App oder nutzt einfach seinen Browser im selben WLAN. Bricht die Verbindung ab, macht Barq dort weiter, wo es aufhörte.
 
 ANSEHEN, WÄHREND ES ANKOMMT
-Tippe bei einem laufenden Video auf Wiedergabe. Es startet nach wenigen Augenblicken, der Rest kommt, während du schaust. Springst du vor, kommt dieser Teil zuerst. Funktioniert mit MP4, MOV und gestreamten Medien.
-
-MEINE DATEIEN
-Alles im Tanzeel-Ordner durchsuchen: suchen, sortieren, umbenennen, Ordner anlegen, Vorschau und Teilen – ohne die App zu verlassen.
+Tippe bei einem laufenden Video auf Wiedergabe. Es startet nach wenigen Augenblicken, der Rest kommt, während du schaust. Funktioniert mit MP4, MOV und gestreamten Medien.
 
 SCHNELLERE ÜBERTRAGUNGEN
 Wenn der Server es unterstützt, teilt Tanzeel eine große Datei in Teile, überträgt sie über mehrere Verbindungen gleichzeitig und fügt sie danach geprüft zusammen.
 
 TEMPOLIMIT
 Tippe auf das Tempo und wähle, wie viel deiner Leitung Tanzeel nutzen darf, während es läuft. Der Rest bleibt frei zum Surfen.
-
-AUF DEM IPAD
-Browser, Übertragungen und Dateien nebeneinander.
 
 LÄUFT IM HINTERGRUND WEITER
 Sperre dein iPhone oder wechsle die App: iOS setzt die Übertragung fort. Fortschritt, Tempo und Restzeit auf dem Sperrbildschirm und in der Dynamic Island, mit Hinweis bei Abschluss.
@@ -32,6 +29,7 @@ Nutze den integrierten Browser und tippe auf einen Dateilink. Tanzeel erfasst ih
 
 TANZEEL PRO
 Die Gratisversion deckt das Wesentliche ab. Pro bietet zusätzlich:
+• Merula: jedes Video und jeder Song, mit Untertiteln
 • Barq: Dateien zwischen Telefonen senden und empfangen
 • Bis zu 16 Verbindungen pro Datei statt 4
 • Turbo: zusätzliche Verbindungen bei offener App, nur solange sie die Datei schneller machen

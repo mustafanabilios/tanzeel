@@ -3,14 +3,14 @@ Tanzeel é um organizador de arquivos e navegador para iPhone e iPad. Guarde num
 VEJA DENTRO DE UM ZIP OU RAR
 Veja o que há num arquivo compactado antes de abrir e tire só o que precisa. O resto continua compactado e não ocupa mais espaço. Funciona com senha e em várias partes. Recebeu um no WhatsApp, Mail ou Arquivos? Escolha o Tanzeel no menu Compartilhar.
 
+MERULA: O PLAYER INTEGRADO (PRO)
+Reproduz MKV, MP4, AVI, WebM, MP3, FLAC e mais, sem tirar seus arquivos do lugar. Legendas do próprio arquivo, do lado dele ou de sites de legendas. Você continua no segundo em que parou. Sem o Pro, teste por 3 minutos com cada arquivo.
+
 BARQ: DE CELULAR PARA CELULAR (PRO)
 Envie fotos, vídeos e arquivos direto para o celular ao lado: sem cabo, sem internet e sem conta. Dois iPhones se conectam diretamente: toque em Enviar em um e em Receber no outro. Com um celular Android, escaneie o código no app Barq dele ou use só o navegador dele na mesma rede Wi-Fi. O navegador de um computador também funciona. Se a conexão cair, o Barq continua de onde parou.
 
 ASSISTA ENQUANTO CHEGA
 Toque em reproduzir num vídeo que ainda está sendo transferido. Ele começa em instantes e o resto chega enquanto você assiste. Pulou para a frente? Essa parte chega primeiro. Funciona com MP4, MOV e mídia em streaming.
-
-MEUS ARQUIVOS
-Navegue por tudo na pasta do Tanzeel: busque, ordene, renomeie, crie pastas, visualize e compartilhe sem sair do app.
 
 TRANSFERÊNCIAS MAIS RÁPIDAS
 Quando o servidor permite, o Tanzeel divide um arquivo grande em partes, transfere por várias conexões ao mesmo tempo e depois junta e verifica.
@@ -32,6 +32,7 @@ Use o navegador integrado e toque no link de um arquivo. O Tanzeel captura e man
 
 TANZEEL PRO
 A versão grátis tem o essencial. O Pro adiciona:
+• Merula: todos os vídeos e músicas, com legendas
 • Barq: envie e receba arquivos entre celulares
 • Até 16 conexões por arquivo em vez de 4
 • Turbo: conexões extras com o app aberto, só enquanto deixam o arquivo mais rápido

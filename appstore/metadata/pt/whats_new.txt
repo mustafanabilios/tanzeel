@@ -1,8 +1,5 @@
-Veja dentro dos arquivos compactados, escolha sua velocidade, e o Tanzeel chega ao iPad.
+O Merula está dentro: um player para todos os seus arquivos.
 
-• ZIP e RAR: veja o que há dentro e descompacte só o que precisa. Também com senha e em várias partes
-• Limite de velocidade: toque na velocidade e escolha quanto da sua internet o Tanzeel pode usar enquanto funciona
-• iPad: navegador, transferências e arquivos lado a lado, com detalhes de cada arquivo
-• Links difíceis: conexões lentas são trocadas sozinhas e o tempo restante não fica mais pulando
-• Alguns sites que aceitam poucas conexões faziam um link válido parecer expirado. Corrigido
-• Meus arquivos: selecione vários para mover, compartilhar ou enviar com o Barq (Pro)
+• Merula (Pro): reproduz MKV, AVI, WebM, MP3, FLAC e mais, com legendas do arquivo ou de sites de legendas. Você continua de onde parou, e o som segue com a tela bloqueada. Todos podem testar por 3 minutos com qualquer arquivo
+• Assista a um MKV enquanto o resto ainda chega
+• Ajuda e privacidade têm uma nova página, nos Ajustes

@@ -3,6 +3,9 @@ Tanzeel, iPhone ve iPad için bir dosya düzenleyici ve tarayıcıdır. Saklama 
 ZIP VE RAR'IN İÇİNE BAKIN
 Arşivi açmadan önce içindekileri görün ve yalnızca ihtiyacınız olan dosyayı çıkarın. Kalanı sıkıştırılmış kalır, ek yer kaplamaz. Parolalı ve çok parçalı arşivler de açılır. WhatsApp, Mail veya Dosyalar'da bir arşiv mi geldi? Paylaş menüsünden Tanzeel'i seçin.
 
+MERULA: İÇİNDEKİ OYNATICI (PRO)
+MKV, MP4, AVI, WebM, MP3, FLAC ve daha fazlasını dosyalarınızın olduğu yerde oynatır. Altyazılar dosyadan, yanından veya altyazı sitelerinden gelir. Durduğunuz saniyeden devam edersiniz. Pro olmadan her dosyayla 3 dakika deneyin.
+
 BARQ: TELEFONDAN TELEFONA (PRO)
 Fotoğrafları, videoları ve dosyaları doğrudan yanınızdaki telefona gönderin: kablo yok, internet yok, hesap yok. İki iPhone doğrudan bağlanır: birinde Gönder'e, diğerinde Al'a dokunun. Android telefonda Barq uygulamasındaki kodu tarayın veya aynı Wi-Fi ağında yalnızca tarayıcısını kullanın. Bilgisayarın tarayıcısı da çalışır. Bağlantı koparsa Barq kaldığı yerden devam eder.
 
@@ -32,6 +35,7 @@ Yerleşik tarayıcıyı kullanın ve bir dosya bağlantısına dokunun. Tanzeel 
 
 TANZEEL PRO
 Ücretsiz sürüm temel ihtiyaçları karşılar. Pro şunları ekler:
+• Merula: her video ve şarkı, altyazılarla
 • Barq: telefonlar arasında dosya gönderin ve alın
 • Dosya başına 4 yerine 16'ya kadar bağlantı
 • Turbo: Uygulama açıkken, yalnızca dosyayı hızlandırdıkları sürece eklenen ek bağlantılar
