@@ -40,7 +40,7 @@ enum MerulaProbe {
     /// Opens it like a tap in My Files, and waits until the clock runs.
     private static func plays(_ name: String, among: [URL] = [], seconds: Double = 2) async -> Bool {
         guard host.take(file(name), among: among) else { write("  not taken: \(name)"); return false }
-        let first = name.split(separator: "/").last?.prefix(4).lowercased() ?? ""
+        let first = file(name).deletingPathExtension().lastPathComponent.prefix(4).lowercased()
         let runs = await until(60) { merula.nowPlaying?.title.lowercased().hasPrefix(first) == true && merula.report.phase == "playing" && merula.report.time > 0.5 }
         let from = merula.report.time
         await pause(seconds)
