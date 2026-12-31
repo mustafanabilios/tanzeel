@@ -36,7 +36,7 @@ struct LimitWidth {
     private var slowSince: TimeInterval?
     private var looks = 0, open = 0
     /// Longer after every step back, so it settles.
-    private var patience: TimeInterval = 15
+    private var patience: TimeInterval = 10
 
     init(limit: Double, usual: Int) {
         self.usual = max(1, usual)
@@ -64,7 +64,8 @@ struct LimitWidth {
         guard lane != 0, count(lane) < usual, !wasClosed, speed > 0, speed < limit * 0.7 else { slowSince = nil; return false }
         guard let since = slowSince else { slowSince = now; return false }
         guard now - since >= patience else { return false }
-        lane = lane == 1 ? 2 : 0
+        // As many as it needs at what one of them brings, in one step.
+        lane = lane == 1 && usual > 2 && speed * 2 >= limit ? 2 : 0
         slowSince = nil; looks = 0; open = 0
         return true
     }
