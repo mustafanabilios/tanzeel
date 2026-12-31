@@ -55,4 +55,4 @@ PENGGUNAAN BERTANGGUNG JAWAB
 Simpan hanya file dan media milik Anda atau yang Anda punya izin untuk disimpan. Tanzeel tidak bekerja dengan YouTube, media sosial, atau layanan streaming, tidak melewati DRM, dan tidak mendukung torrent maupun siaran langsung.
 
 Ketentuan Penggunaan: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privasi: https://tanzeelapp.surge.sh/privacy.html
+Privasi: https://mnapp.pages.dev/tanzeel/privacy

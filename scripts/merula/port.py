@@ -142,10 +142,10 @@ def adapt(root):
          "MerulaInfo.version", "the version on the About page")
     swap(root, "Screens/Settings/SettingsScreen.swift", 'Bundle.main.url(forResource: "Acknowledgements"', 'Bundle.module.url(forResource: "Acknowledgements"',
          "where the licences are")
-    swap(root, "Screens/Settings/SettingsScreen.swift", 'static let privacy = site.appending(path: "privacy/")',
-         'static let privacy = URL(string: "https://tanzeelapp.surge.sh/privacy.html")!', "the privacy link")
-    swap(root, "Screens/Settings/SettingsScreen.swift", 'static let support = site.appending(path: "support/")',
-         'static let support = URL(string: "https://tanzeelapp.surge.sh/support.html")!', "the help link")
+    for name, old, page in (("site", 'static let site = URL(string: "https://mustafanabilios.github.io/Merula/")!', "merula"),
+                            ("privacy", 'static let privacy = site.appending(path: "privacy/")', "merula/privacy"),
+                            ("help", 'static let support = site.appending(path: "support/")', "tanzeel/support")):
+        swap(root, "Screens/Settings/SettingsScreen.swift", old, f'static var {old.split()[2]}: URL {{ MerulaText.page("{page}") }}', f"the {name} link")
 
 
 def strings(root):

@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 enum AppLinks {
-    static let help = URL(string: "https://tanzeelapp.surge.sh/support.html")!
-    static let privacy = URL(string: "https://tanzeelapp.surge.sh/privacy.html")!
+    static var help: URL { AppSite.support }
+    static var privacy: URL { AppSite.privacy }
 }
 
 /// Which screen is showing. One screen at a time, always one tap from home.

@@ -10,6 +10,11 @@ extension UserDefaults {
 nonisolated enum MerulaText {
     nonisolated(unsafe) static var bundle = Bundle.main
     nonisolated(unsafe) static var locale = Locale.current
+
+    /// A page of the studio's site, in Arabic when Tanzeel is.
+    static func page(_ name: String) -> URL {
+        URL(string: "https://mnapp.pages.dev/" + (locale.language.languageCode?.identifier == "ar" ? "ar/" : "") + name)!
+    }
 }
 
 extension String {

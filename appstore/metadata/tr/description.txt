@@ -55,4 +55,4 @@ SORUMLU KULLANIM
 Yalnızca size ait olan veya saklama izniniz bulunan dosya ve medyaları kaydedin. Tanzeel; YouTube, sosyal ağlar veya yayın hizmetleriyle çalışmaz, DRM'yi aşmaz, torrent ve canlı yayınları desteklemez.
 
 Kullanım Koşulları: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Gizlilik: https://tanzeelapp.surge.sh/privacy.html
+Gizlilik: https://mnapp.pages.dev/tanzeel/privacy

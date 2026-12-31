@@ -118,8 +118,14 @@ def dump():
 
 LOCALES = {"ar": "ar-SA", "en": "en-US", "es": "es-ES", "mx": "es-MX", "pt": "pt-BR", "fr": "fr-FR",
            "de": "de-DE", "tr": "tr", "id": "id"}
-PRIVACY_URL = "https://tanzeelapp.surge.sh/privacy.html"
-SUPPORT_URL = "https://tanzeelapp.surge.sh/support.html"
+SITE = "https://mnapp.pages.dev/"  # his site for all his apps (since 2026-12-31)
+
+
+def page(locale, name=""):
+    """Tanzeel's page there, in Arabic for the Arabic listing: "privacy", "support" or the app itself."""
+    return SITE + ("ar/" if locale.startswith("ar") else "") + "tanzeel" + ("/" + name if name else "")
+
+
 SHOT_TYPE = "APP_IPHONE_67"
 PREVIEW_TYPE = "IPHONE_67"
 # Only versions nobody is reviewing may be renamed to the new version number.
@@ -268,7 +274,8 @@ def apply(version, build):
                                              ("promotionalText", "promotional_text"), ("whatsNew", "whats_new"),
                                              ("supportUrl", "support_url"), ("marketingUrl", "marketing_url"))}
         fields = {k: val for k, val in fields.items() if val}
-        fields.setdefault("supportUrl", SUPPORT_URL)
+        fields.setdefault("supportUrl", page(locale, "support"))
+        fields.setdefault("marketingUrl", page(locale))
         if locale in existing:
             lid = existing[locale]["id"]
             call("PATCH", "/v1/appStoreVersionLocalizations/" + lid, {"data": {
@@ -284,7 +291,7 @@ def apply(version, build):
         if info:
             info_locs = get_all("/v1/appInfos/%s/appInfoLocalizations" % info["id"])
             if not any(il["attributes"]["locale"] == locale for il in info_locs):
-                ia = {"locale": locale, "privacyPolicyUrl": PRIVACY_URL,
+                ia = {"locale": locale, "privacyPolicyUrl": page(locale, "privacy"),
                       "name": text(d, "name") or "Tanzeel Files", "subtitle": text(d, "subtitle")}
                 call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations",
                      "attributes": {k: v for k, v in ia.items() if v},
@@ -293,7 +300,7 @@ def apply(version, build):
             for il in info_locs:
                 if il["attributes"]["locale"] == locale:
                     ia = {k: text(d, f) for k, f in (("name", "name"), ("subtitle", "subtitle"))}
-                    ia = {k: val for k, val in ia.items() if val}
+                    ia = {k: val for k, val in ia.items() if val} | {"privacyPolicyUrl": page(locale, "privacy")}
                     if ia:
                         call("PATCH", "/v1/appInfoLocalizations/" + il["id"], {"data": {
                             "type": "appInfoLocalizations", "id": il["id"], "attributes": ia}})
@@ -340,7 +347,7 @@ def precheck(version):
         d = loc["attributes"].get("description") or ""
         if "stdeula" not in d and loc["attributes"]["locale"] in ("en-US", "ar-SA"):
             bad.append("no Terms of Use link in description " + loc["attributes"]["locale"])
-    for url in ("https://tanzeelapp.surge.sh/privacy.html", "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"):
+    for url in (page("en", "privacy"), page("ar", "privacy"), page("en", "support"), page("ar", "support"), "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"):
         try:
             code = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).status
         except Exception as e:

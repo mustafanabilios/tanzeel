@@ -234,6 +234,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 }
                 Section {
+                    Link(destination: AppSite.support) { Label(tr("المساعدة والتواصل", "Help and contact"), systemImage: "questionmark.circle") }
+                    Link(destination: AppSite.privacy) { Label(tr("الخصوصية", "Privacy"), systemImage: "hand.raised") }
                     NavigationLink(tr("تراخيص البرمجيات", "Software licenses")) { LicensesView() }
                 }
             }

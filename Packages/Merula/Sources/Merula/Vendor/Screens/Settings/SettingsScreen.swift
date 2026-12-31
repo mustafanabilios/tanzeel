@@ -329,9 +329,9 @@ private struct PrivacySettings: View {
 
 /// Pages on the web. The site lives in the `site` folder of the repository.
 nonisolated enum AppLinks {
-    static let site = URL(string: "https://mustafanabilios.github.io/Merula/")!
-    static let privacy = URL(string: "https://tanzeelapp.surge.sh/privacy.html")!
-    static let support = URL(string: "https://tanzeelapp.surge.sh/support.html")!
+    static var site: URL { MerulaText.page("merula") }
+    static var privacy: URL { MerulaText.page("merula/privacy") }
+    static var support: URL { MerulaText.page("tanzeel/support") }
 }
 
 private struct AboutSettings: View {
