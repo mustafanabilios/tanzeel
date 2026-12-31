@@ -82,6 +82,7 @@ struct ContentView: View {
             .sheet(isPresented: $showLimit) { SpeedLimitSheet() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowQueue)) { _ in showQueue = true }
+            .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowLimit)) { showLimit = $0.object as? Bool ?? true }
             #endif
             .fullScreenCover(item: $paywall) { reason in
                 PaywallView(reason: reason) { paywall = nil }

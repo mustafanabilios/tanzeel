@@ -70,6 +70,7 @@ enum PadProbe {
         await files()
         await archives()
         await rars()
+        await limit()
         await drops()
         await barq()
         write("FINISHED")
@@ -207,6 +208,25 @@ enum PadProbe {
             await pause(2)
             for old in [rar, out] { try? manager.removeItem(at: old) }
         }
+    }
+
+    /// The speed limit: its page, and that it and Turbo never apply together.
+    private static func limit() async {
+        let limiter = SpeedLimiter.shared, defaults = UserDefaults.standard
+        AppRouter.shared.tab = .downloads
+        await pause(1)
+        NotificationCenter.default.post(name: .tanzeelDemoShowLimit, object: true)
+        check("limit: its page opens", await until(15) { frames["limit-slider"] != nil }, "\(frames["limit-slider"] ?? .zero)")
+        defaults.set(true, forKey: AppSettings.turboKey)
+        limiter.set(500 * 1024)
+        check("limit: on, with few connections, Turbo off", limiter.isOn && limiter.lane == 1 && !defaults.bool(forKey: AppSettings.turboKey) && !AppSettings.turboEnabled)
+        await pause(1)
+        limiter.set(5120 * 1024)
+        check("limit: a high one needs the usual connections", limiter.lane == 0)
+        limiter.set(0)
+        check("limit: off again", !limiter.isOn && defaults.integer(forKey: SpeedLimiter.key) == 0)
+        NotificationCenter.default.post(name: .tanzeelDemoShowLimit, object: false)
+        await pause(1)
     }
 
     private static func files() async {

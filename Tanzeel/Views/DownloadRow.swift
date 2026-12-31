@@ -93,7 +93,7 @@ struct DownloadRow: View {
 
     /// Free tier, a segmented file crawling below ~2 MB/s: the moment more connections help.
     private var showsSpeedHint: Bool {
-        !ProAccess.isPro && item.state == .downloading && item.isSegmented
+        !ProAccess.isPro && !SpeedLimiter.shared.isOn && item.state == .downloading && item.isSegmented
             && speed > 0 && speed < 2_000_000 && item.fraction < 0.9
     }
 
