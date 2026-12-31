@@ -198,7 +198,7 @@ struct NoticeBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: notice.isError ? "hand.raised.fill" : "bolt.fill")
+            Image(systemName: notice.isError ? "hand.raised.fill" : notice.undo != nil ? "trash.fill" : "bolt.fill")
                 .font(.title3)
                 .foregroundStyle(notice.isError ? .orange : .teal)
                 .symbolEffect(.bounce, value: notice.id)
@@ -210,9 +210,22 @@ struct NoticeBanner: View {
                     .lineLimit(2)
             }
             Spacer(minLength: 0)
+            if let undo = notice.undo {
+                Button {
+                    withAnimation(.smooth) { DownloadManager.shared.notice = nil }
+                    undo()
+                } label: {
+                    Text(tr("تراجع", "Undo")).font(.subheadline.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.teal)
+                .measured("undo")
+            }
         }
         .padding(14)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .frame(maxWidth: 560)
         .padding(.horizontal, 16)
+        .accessibilityElement(children: .contain)
     }
 }

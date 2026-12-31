@@ -43,8 +43,18 @@ enum L10n {
         AppLanguage(rawValue: defaults.string(forKey: storageKey) ?? "") ?? .system
     }
 
-    /// Resolved language code: one of `supported`.
-    static var current: String { resolve(choice.rawValue) }
+    /// Resolved language code: one of `supported`. Every text on the screen asks for it, so the answer is kept
+    /// for as long as the choice is the same. (iOS restarts the app when the phone's own language changes.)
+    static var current: String {
+        let raw = defaults.string(forKey: storageKey) ?? ""
+        kept.lock(); defer { kept.unlock() }
+        if let last, last.raw == raw { return last.code }
+        let code = resolve(raw)
+        last = (raw, code)
+        return code
+    }
+    private static let kept = NSLock()
+    nonisolated(unsafe) private static var last: (raw: String, code: String)?
 
     static func resolve(_ raw: String) -> String {
         if supported.contains(raw) { return raw }
@@ -82,18 +92,20 @@ func tr(_ arabic: String, _ english: String) -> String {
 enum Translations {
     private final class Table: @unchecked Sendable {
         let exact: [String: String]
-        let templates: [(NSRegularExpression, String)]
+        /// The words before and after the values rule out most templates without trying them.
+        let templates: [(regex: NSRegularExpression, value: String, head: String, tail: String)]
 
         init(_ dict: [String: String]) {
             var exact: [String: String] = [:]
-            var templates: [(NSRegularExpression, String)] = []
+            var templates: [(regex: NSRegularExpression, value: String, head: String, tail: String)] = []
             for (key, value) in dict {
                 if key.contains("%@") {
-                    let pattern = "^" + key.components(separatedBy: "%@")
+                    let words = key.components(separatedBy: "%@")
+                    let pattern = "^" + words
                         .map { NSRegularExpression.escapedPattern(for: $0) }
                         .joined(separator: "(.*?)") + "$"
                     if let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) {
-                        templates.append((regex, value))
+                        templates.append((regex, value, words[0], words[words.count - 1]))
                     }
                 } else {
                     exact[key] = value
@@ -101,7 +113,7 @@ enum Translations {
             }
             self.exact = exact
             // Longer keys first, so the most specific template wins.
-            self.templates = templates.sorted { $0.0.pattern.count > $1.0.pattern.count }
+            self.templates = templates.sorted { $0.regex.pattern.count > $1.regex.pattern.count }
         }
     }
 
@@ -123,8 +135,8 @@ enum Translations {
         guard let table = table(lang) else { return nil }
         if let hit = table.exact[english] { return hit }
         let range = NSRange(english.startIndex..., in: english)
-        for (regex, value) in table.templates {
-            guard let match = regex.firstMatch(in: english, range: range) else { continue }
+        for (regex, value, head, tail) in table.templates {
+            guard english.hasPrefix(head), english.hasSuffix(tail), let match = regex.firstMatch(in: english, range: range) else { continue }
             var out = value
             for i in 1..<match.numberOfRanges {
                 guard let r = Range(match.range(at: i), in: english),
@@ -134,5 +146,16 @@ enum Translations {
             return out
         }
         return nil
+    }
+}
+
+/// Arabic counts change the word: ملف، ملفين، 3 ملفات، 11 ملف.
+enum ArabicCount {
+    static func files(_ count: Int) -> String {
+        switch count {
+        case 1: return "ملف"
+        case 2: return "ملفين"
+        default: return (3...10).contains(count % 100) ? "\(count) ملفات" : "\(count) ملف"
+        }
     }
 }

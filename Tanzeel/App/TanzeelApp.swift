@@ -26,7 +26,9 @@ struct TanzeelApp: App {
             case .active:
                 manager.appDidBecomeActive()
                 FileImport.drainInbox()
-            case .background: manager.appDidEnterBackground()
+            case .background:
+                manager.appDidEnterBackground()
+                PrivateVault.shared.lock()
             default: break
             }
         }
@@ -87,6 +89,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // for transfers that finished while the app was not running.
         _ = DownloadManager.shared      // also recreates the video-stream session
         _ = LiveActivityController.shared
+        _ = TransferBoard.shared
+        FileTrash.empty()
         ProStore.shared.start()
         // Barq only runs while it is open; iOS just wants to hear about its background task at launch.
         BackgroundActivity.registerHandlers()

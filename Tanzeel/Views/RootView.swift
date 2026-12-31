@@ -37,7 +37,9 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .onTapGesture { withAnimation(.smooth) { manager.notice = nil } }
                     .task(id: notice.id) {
-                        try? await Task.sleep(for: .seconds(3.5))
+                        // (With a way back, a little less than the file waits.)
+                        try? await Task.sleep(for: .seconds(notice.undo == nil ? 3.5 : FileTrash.seconds - 0.5))
+                        guard !Task.isCancelled else { return }
                         withAnimation(.smooth) {
                             if manager.notice?.id == notice.id { manager.notice = nil }
                         }
@@ -81,7 +83,7 @@ struct RootView: View {
             Tab(tr("النقل", "Transfers"), systemImage: "arrow.left.arrow.right.circle", value: AppTab.downloads) {
                 ContentView()
             }
-            .badge(manager.snapshot.activeCount)
+            .badge(TransferBoard.shared.activeCount)
 
             Tab(tr("ملفاتي", "My Files"), systemImage: "folder", value: AppTab.files) {
                 MyFilesView()

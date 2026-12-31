@@ -590,5 +590,17 @@
 "Delete the archive?": "Supprimer l’archive ?",
 "Delete archive": "Supprimer l’archive",
 "The files you unzipped stay.": "Les fichiers décompressés restent.",
-"Help and contact": "Aide et contact"
+"Help and contact": "Aide et contact",
+"Already in the list": "Déjà dans la liste",
+"Completed files cleared from the list": "Fichiers terminés retirés de la liste",
+"Copied a link?": "Un lien copié ?",
+"Copy a link, open Tanzeel and tap Paste: it starts. Deleted something by mistake? Undo brings it back.": "Copiez un lien, ouvrez Tanzeel et touchez Coller : c’est parti. Supprimé par erreur ? Annuler le récupère.",
+"Copy the file's link and try again": "Copiez le lien du fichier et réessayez",
+"Couldn't bring it back": "Impossible de le récupérer",
+"Deleted": "Supprimé",
+"Details": "Détails",
+"One-tap paste, and undo": "Coller d’un geste, et annuler",
+"Removed from the list": "Retiré de la liste",
+"Undo": "Annuler",
+"Your files stay in My Files": "Vos fichiers restent dans Mes fichiers"
 }

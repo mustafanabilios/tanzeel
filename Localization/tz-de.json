@@ -590,5 +590,17 @@
 "Delete the archive?": "Archiv löschen?",
 "Delete archive": "Archiv löschen",
 "The files you unzipped stay.": "Die entpackten Dateien bleiben.",
-"Help and contact": "Hilfe und Kontakt"
+"Help and contact": "Hilfe und Kontakt",
+"Already in the list": "Schon in der Liste",
+"Completed files cleared from the list": "Fertige Dateien aus der Liste entfernt",
+"Copied a link?": "Link kopiert?",
+"Copy a link, open Tanzeel and tap Paste: it starts. Deleted something by mistake? Undo brings it back.": "Link kopieren, Tanzeel öffnen, auf Einsetzen tippen: Es geht los. Versehentlich gelöscht? Widerrufen holt es zurück.",
+"Copy the file's link and try again": "Kopiere den Link der Datei und versuche es erneut",
+"Couldn't bring it back": "Konnte nicht zurückgeholt werden",
+"Deleted": "Gelöscht",
+"Details": "Details",
+"One-tap paste, and undo": "Einfügen mit einem Tipp, und widerrufen",
+"Removed from the list": "Aus der Liste entfernt",
+"Undo": "Widerrufen",
+"Your files stay in My Files": "Deine Dateien bleiben in „Meine Dateien“"
 }

@@ -81,6 +81,9 @@ jobs:
       - name: Builds
         if: ${{ inputs.appstore_action == 'builds' }}
         run: python3 tools/asc.py builds
+      - name: What to Test
+        if: ${{ inputs.appstore_action == 'notes' }}
+        run: python3 tools/asc.py notes "${{ inputs.build_number }}"
       - name: Dump
         if: ${{ inputs.appstore_action == 'dump' }}
         run: python3 tools/asc.py dump
@@ -380,3 +383,17 @@ jobs:
           path: |
             ${{ runner.temp }}/archive.log
             ${{ runner.temp }}/export.log
+  notes:
+    # TestFlight's "What to Test", from appstore/testflight, as soon as Apple has processed the build.
+    needs: build
+    if: ${{ needs.build.result == 'success' && inputs.upload != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyjwt cryptography
+      - run: python3 tools/asc.py notes "${{ inputs.build_number }}"

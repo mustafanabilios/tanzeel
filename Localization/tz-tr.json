@@ -590,5 +590,17 @@
 "Delete the archive?": "Arşiv silinsin mi?",
 "Delete archive": "Arşivi sil",
 "The files you unzipped stay.": "Çıkardığın dosyalar kalır.",
-"Help and contact": "Yardım ve iletişim"
+"Help and contact": "Yardım ve iletişim",
+"Already in the list": "Zaten listede",
+"Completed files cleared from the list": "Tamamlanan dosyalar listeden kaldırıldı",
+"Copied a link?": "Bağlantı mı kopyaladın?",
+"Copy a link, open Tanzeel and tap Paste: it starts. Deleted something by mistake? Undo brings it back.": "Bağlantıyı kopyala, Tanzeel’i aç, Yapıştır’a dokun: başlar. Yanlışlıkla mı sildin? Geri al onu geri getirir.",
+"Copy the file's link and try again": "Dosyanın bağlantısını kopyala ve tekrar dene",
+"Couldn't bring it back": "Geri getirilemedi",
+"Deleted": "Silindi",
+"Details": "Ayrıntılar",
+"One-tap paste, and undo": "Tek dokunuşla yapıştır, geri al",
+"Removed from the list": "Listeden kaldırıldı",
+"Undo": "Geri al",
+"Your files stay in My Files": "Dosyaların Dosyalarım’da kalır"
 }

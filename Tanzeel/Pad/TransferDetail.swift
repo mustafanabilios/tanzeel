@@ -1,7 +1,7 @@
 import QuickLookThumbnailing
 import SwiftUI
 
-/// The last minute of speed of every running transfer, one value a second. Kept on the iPad only.
+/// The last minute of speed of every running transfer, one value a second.
 @MainActor
 @Observable
 final class SpeedHistory {
@@ -10,7 +10,6 @@ final class SpeedHistory {
     private(set) var values: [UUID: [Double]] = [:]
 
     func record(_ speeds: [UUID: Double], running: [UUID]) {
-        guard Device.isPad else { return }
         var next: [UUID: [Double]] = [:]
         for id in running {
             next[id] = Array(((values[id] ?? []) + [speeds[id] ?? 0]).suffix(Self.length))
@@ -19,18 +18,16 @@ final class SpeedHistory {
     }
 }
 
-/// Everything about one transfer, beside the list: numbers, the parts of the file and its speed.
+/// Everything about one transfer: numbers, the parts of the file and its speed.
 struct TransferDetail: View {
-    let item: DownloadItem
+    let row: TransferBoard.Row
     let isFirst: Bool
-    let onPrimary: () -> Void
-    let onFirst: () -> Void
-    let onNewLink: (() -> Void)?
-    let onPlay: (() -> Void)?
+    /// The phone's sheet: no card of its own, and narrower.
+    let inSheet: Bool
+    let actions: TransferDetailHost.Actions
 
-    @Environment(DownloadManager.self) private var manager
-
-    private var speed: Double { manager.speeds[item.id] ?? 0 }
+    private var item: DownloadItem { row.item }
+    private var speed: Double { row.speed }
     private var done: Bool { item.state == .completed }
     private var tint: Color {
         switch item.state {
@@ -56,13 +53,13 @@ struct TransferDetail: View {
                     parts
                     if item.state == .downloading { chart }
                 }
-                actions
+                buttons
             }
-            .padding(24)
+            .padding(inSheet ? EdgeInsets(top: 28, leading: 20, bottom: 24, trailing: 20) : EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24))
+            .measured(inSheet ? "sheet-detail" : "pane-detail")
         }
         .scrollBounceBehavior(.basedOnSize)
-        .clipShape(.rect(cornerRadius: 28))
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .modifier(DetailCard(isOn: !inSheet))
     }
 
     // MARK: Pieces
@@ -81,7 +78,7 @@ struct TransferDetail: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onPrimary) {
+            Button(action: actions.primary) {
                 Image(systemName: primarySymbol)
                     .font(.system(size: 19, weight: .bold))
                     .frame(width: 34, height: 34)
@@ -98,7 +95,7 @@ struct TransferDetail: View {
         if item.state == .failed { return item.errorMessage ?? tr("تعذّر النقل", "Transfer failed") }
         if let note = item.note, !done { return note }
         if item.isQueued {
-            let place = manager.queuePosition(of: item.id).map { tr(" · رقم \($0)", " · #\($0)") } ?? ""
+            let place = row.place.map { tr(" · رقم \($0)", " · #\($0)") } ?? ""
             return tr("في الدور", "In line") + place
         }
         if item.state == .paused { return tr("متوقف مؤقتاً", "Paused") }
@@ -126,12 +123,24 @@ struct TransferDetail: View {
         }
     }
 
+    @ViewBuilder
     private var numbers: some View {
-        HStack(spacing: 12) {
+        let first = Group {
             number(tr("السرعة", "Speed"), TanzeelFormat.speed(speed))
-            number(tr("المتبقي", "Time left"), TanzeelFormat.duration(item.secondsRemaining(speed: speed > 0 ? (manager.steadySpeeds[item.id] ?? speed) : 0)))
-            number(tr("وصل", "Arrived"), TanzeelFormat.bytes(item.bytesWritten)
-                   + (item.hasKnownSize ? " / " + TanzeelFormat.bytes(item.totalBytes) : ""))
+            number(tr("المتبقي", "Time left"), TanzeelFormat.duration(item.secondsRemaining(speed: speed > 0 ? (row.pace ?? speed) : 0)))
+        }
+        let arrived = number(tr("وصل", "Arrived"), TanzeelFormat.bytes(item.bytesWritten)
+                             + (item.hasKnownSize ? " / " + TanzeelFormat.bytes(item.totalBytes) : ""))
+        if inSheet {
+            VStack(spacing: 12) {
+                HStack(spacing: 12) { first }
+                arrived
+            }
+        } else {
+            HStack(spacing: 12) {
+                first
+                arrived
+            }
         }
     }
 
@@ -151,13 +160,13 @@ struct TransferDetail: View {
     }
 
     private var arrived: [Double] {
-        item.isStream ? StreamEngine.shared.arrivalMap(item.id) : manager.pieceFractions(for: item)
+        item.isStream ? StreamEngine.shared.arrivalMap(item.id) : row.pieces
     }
 
     @ViewBuilder
     private var parts: some View {
         let map = arrived
-        let lines = manager.activeConnections(for: item.id)
+        let lines = row.connections
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("أجزاء الملف", "Parts of the file")).font(.subheadline.weight(.semibold))
@@ -165,7 +174,7 @@ struct TransferDetail: View {
                 if item.state == .downloading, lines > 1 {
                     Label("×\(lines)", systemImage: "bolt.fill")
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(Color.bolt)
                         .accessibilityLabel(tr("\(lines) اتصالات مع بعض", "\(lines) connections at once"))
                 }
                 Text(TanzeelFormat.percent(item.fraction))
@@ -189,30 +198,30 @@ struct TransferDetail: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var actions: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], spacing: 10) {
+    private var buttons: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: inSheet ? 150 : 170), spacing: 10)], spacing: 10) {
             if done, let url = item.localURL {
                 ShareLink(item: url) { wide(tr("مشاركة", "Share"), "square.and.arrow.up") }
                 if item.isPrivate != true {
-                    Button { AppRouter.shared.reveal(url.deletingLastPathComponent()) } label: {
+                    Button { actions.reveal(url) } label: {
                         wide(tr("إظهار في ملفاتي", "Show in My Files"), "folder")
                     }
-                    Button { BarqHost.shared.open(sending: url) } label: {
+                    Button { actions.barq(url) } label: {
                         wide(tr("أرسل بواسطة برق", "Send with Barq"), "bolt.fill")
                     }
                 }
             } else {
-                if let onPlay {
-                    Button(action: onPlay) { wide(tr("احضر وهو بيوصل", "Watch while it arrives"), "play.fill") }
+                if PlaybackCenter.shared.canPlay(item) {
+                    Button(action: actions.play) { wide(tr("احضر وهو بيوصل", "Watch while it arrives"), "play.fill") }
                 }
                 if item.state.isActive || isFirst {
-                    Button(action: onFirst) {
+                    Button(action: actions.first) {
                         wide(isFirst ? tr("رجّعه للترتيب العادي", "Back to normal order") : tr("انقله أولاً", "Transfer first"),
                              isFirst ? "arrow.uturn.down" : "arrow.up.to.line")
                     }
                 }
-                if let onNewLink {
-                    Button(action: onNewLink) { wide(tr("تحديث الرابط", "Refresh link"), "link.badge.plus") }
+                if item.canRefreshLink {
+                    Button(action: actions.newLink) { wide(tr("تحديث الرابط", "Refresh link"), "link.badge.plus") }
                 }
             }
         }
@@ -226,6 +235,13 @@ struct TransferDetail: View {
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity)
+    }
+}
+
+private struct DetailCard: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View {
+        if isOn { content.clipShape(.rect(cornerRadius: 28)).glassEffect(.regular, in: .rect(cornerRadius: 28)) } else { content }
     }
 }
 

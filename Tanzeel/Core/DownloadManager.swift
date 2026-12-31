@@ -8,6 +8,10 @@ struct ManagerNotice: Identifiable, Equatable {
     let title: String
     let message: String
     let isError: Bool
+    /// Takes it back. The banner has a button for it.
+    var undo: (@MainActor () -> Void)?
+
+    static func == (a: ManagerNotice, b: ManagerNotice) -> Bool { a.id == b.id }
 }
 
 /// A video stream waiting for the user to choose a quality.
@@ -169,6 +173,7 @@ final class DownloadManager {
         }
         #endif
         items = DownloadStore.load()
+        recoverPrivateFiles()
         if AppSettings.clearedOldConnectionLimits {
             for i in items.indices where items[i].state != .completed { items[i].connectionLimit = nil }
             DownloadStore.save(items)
@@ -456,9 +461,52 @@ final class DownloadManager {
         didChange(forceActivity: true)
     }
 
-    func clearCompleted() {
-        items.removeAll { $0.state == .completed }
+    // MARK: - Finished files off the list, and back
+
+    struct TakenRow {
+        let index: Int
+        let item: DownloadItem
+    }
+
+    func takeRows(_ ids: Set<UUID>) -> [TakenRow] {
+        let taken = items.enumerated().filter { ids.contains($0.element.id) && $0.element.state == .completed }
+            .map { TakenRow(index: $0.offset, item: $0.element) }
+        guard !taken.isEmpty else { return [] }
+        let gone = Set(taken.map(\.item.id))
+        items.removeAll { gone.contains($0.id) }
         didChange(forceActivity: false)
+        return taken
+    }
+
+    /// Everything finished. Not the private files: the list is the only way to them.
+    func takeFinished() -> [TakenRow] {
+        takeRows(Set(items.filter { $0.state == .completed && $0.isPrivate != true }.map(\.id)))
+    }
+
+    func putBack(_ rows: [TakenRow]) {
+        for row in rows.sorted(by: { $0.index < $1.index }) where index(of: row.item.id) == nil {
+            items.insert(row.item, at: min(row.index, items.count))
+        }
+        didChange(forceActivity: false)
+    }
+
+    /// Up to 2.1, "Clear completed" also took private files off the list, and nothing showed them again.
+    func recoverPrivateFiles() {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]
+        let known = Set(items.filter { $0.isPrivate == true }.compactMap(\.localFileName))
+        let files = (try? FileManager.default.contentsOfDirectory(at: DownloadPaths.privateFolder, includingPropertiesForKeys: Array(keys),
+                                                                  options: [.skipsHiddenFiles])) ?? []
+        for url in files where !known.contains(url.lastPathComponent) {
+            let values = try? url.resourceValues(forKeys: keys)
+            guard values?.isDirectory != true else { continue }
+            var item = DownloadItem(id: UUID(), url: url, fileName: url.lastPathComponent, hasCustomName: true, state: .completed)
+            item.localFileName = url.lastPathComponent
+            item.isPrivate = true
+            item.totalBytes = Int64(values?.fileSize ?? 0)
+            item.bytesWritten = item.totalBytes
+            item.completedAt = values?.contentModificationDate
+            items.append(item)
+        }
     }
 
     var hasActive: Bool { items.contains { $0.state.isActive } }
@@ -2878,8 +2926,8 @@ final class DownloadManager {
         speeds[id] = meter.speed
     }
 
-    func post(_ title: String, _ message: String, isError: Bool) {
-        notice = ManagerNotice(title: title, message: message, isError: isError)
+    func post(_ title: String, _ message: String, isError: Bool, undo: (@MainActor () -> Void)? = nil) {
+        notice = ManagerNotice(title: title, message: message, isError: isError, undo: undo)
     }
 
     private func didChange(forceActivity: Bool) {
@@ -3120,6 +3168,12 @@ extension DownloadManager {
         return waiting.firstIndex { $0.id == id }.map { $0 + 1 }
     }
 
+    /// The same for every waiting file at once.
+    var queuePlaces: [UUID: Int] {
+        guard items.contains(where: \.isQueued) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: transferOrder.filter(\.isQueued).enumerated().map { ($0.element.id, $0.offset + 1) })
+    }
+
     func canStartAnother(excluding id: UUID) -> Bool {
         if hasTransferFirst && transferFirstID != id { return false }
         let running = items.filter {
@@ -3311,15 +3365,15 @@ extension DownloadManager {
         if changed { scheduleSave() }
     }
 
-    /// A file or folder was deleted in My Files: drop the rows that pointed at it.
-    func fileDeleted(_ url: URL) {
-        let path = url.standardizedFileURL.path
+    /// Files or folders left My Files: take the rows that pointed at them.
+    func takeRows(at urls: [URL]) -> [TakenRow] {
+        let paths = urls.map(\.standardizedFileURL.path)
         let gone = items.filter { item in
             guard item.isPrivate != true, item.state == .completed,
                   let local = item.localURL?.standardizedFileURL.path else { return false }
-            return local == path || local.hasPrefix(path + "/")
+            return paths.contains { local == $0 || local.hasPrefix($0 + "/") }
         }
-        for item in gone { remove(item.id, deleteFile: false) }
+        return takeRows(Set(gone.map(\.id)))
     }
 }
 
@@ -3363,6 +3417,24 @@ extension DownloadManager {
         }
         recomputeSnapshot()
         return urls.count
+    }
+
+    /// `PadProbe`: a transfer that isn't one, and its bytes the way a connection reports them.
+    func probePut(_ item: DownloadItem) {
+        items.insert(item, at: 0)
+        recomputeSnapshot()
+    }
+    func probeArrive(_ id: UUID, piece: Int, bytes: Int64) {
+        guard let i = index(of: id) else { return }
+        pieceProgress[id, default: [:]][piece] = bytes
+        recomputePieceBytes(at: i)
+        items[i].state = .downloading
+        measure(id, bytes: items[i].bytesWritten)
+        recomputeSnapshot()
+    }
+    func probeState(_ id: UUID, _ state: DownloadState) {
+        guard let i = index(of: id) else { return }
+        items[i].state = state
     }
 
     static func demoPieces(total: Int64, count: Int) -> [DownloadPiece] {

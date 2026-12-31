@@ -303,6 +303,7 @@ extension DemoDirector {
 
 extension Notification.Name {
     static let tanzeelDemoShowQueue = Notification.Name("tanzeel.demo.showQueue")
+    static let tanzeelDemoShowDetails = Notification.Name("tanzeel.demo.showDetails")
     static let tanzeelDemoShowLimit = Notification.Name("tanzeel.demo.showLimit")
 }
 #endif

@@ -37,5 +37,10 @@ final class PrivateVault {
         }
     }
 
-    func lock() { isUnlocked = false }
+    /// Also when the app leaves the screen.
+    func lock() { if isUnlocked { isUnlocked = false } }
+
+    #if DEBUG
+    func probeUnlock() { isUnlocked = true }
+    #endif
 }

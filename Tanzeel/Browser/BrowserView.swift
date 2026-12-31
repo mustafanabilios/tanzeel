@@ -260,6 +260,7 @@ struct BrowserView: View {
                 }
                 Button {
                     UIPasteboard.general.url = url
+                    ClipboardOffer.shared.dismiss()
                 } label: {
                     Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
                 }
@@ -600,6 +601,7 @@ struct CaughtMediaSheet: View {
                             .contextMenu {
                                 Button {
                                     UIPasteboard.general.url = media.url
+                                    ClipboardOffer.shared.dismiss()
                                 } label: {
                                     Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
                                 }

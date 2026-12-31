@@ -8,7 +8,7 @@ struct SummaryCard: View {
 
     private var headline: String {
         if snapshot.activeCount > 0 {
-            return snapshot.activeCount == 1 ? tr("يجري نقل ملف واحد", "Transferring 1 file") : tr("يجري نقل \(snapshot.activeCount) ملفات", "Transferring \(snapshot.activeCount) files")
+            return snapshot.activeCount == 1 ? tr("يجري نقل ملف واحد", "Transferring 1 file") : tr("يجري نقل \(ArabicCount.files(snapshot.activeCount))", "Transferring \(snapshot.activeCount) files")
         }
         if snapshot.pausedCount > 0 { return tr("النقل متوقف مؤقتاً", "Transfers paused") }
         if snapshot.failedCount > 0 && snapshot.completedInBatch == 0 { return tr("تعذّر إكمال النقل", "Transfers couldn't finish") }
