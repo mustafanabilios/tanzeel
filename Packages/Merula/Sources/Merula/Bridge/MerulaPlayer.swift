@@ -12,12 +12,12 @@ public final class Merula {
     public static let shared = Merula()
 
     /// Everybody can try Merula with every title for this long.
-    public static let trialSeconds = 180.0
+    public nonisolated static let trialSeconds = 180.0
 
     // What Tanzeel hands in.
-    @ObservationIgnored public var isPro: () -> Bool = { false }
-    @ObservationIgnored public var onTrialEnd: () -> Void = {}
-    @ObservationIgnored public var onClose: () -> Void = {}
+    @ObservationIgnored public var isPro: @MainActor () -> Bool = { false }
+    @ObservationIgnored public var onTrialEnd: @MainActor () -> Void = {}
+    @ObservationIgnored public var onClose: @MainActor () -> Void = {}
 
     /// Home, library and search, or only the player over black when a file was opened from My Files.
     public private(set) var isLibraryShown = false
@@ -32,11 +32,11 @@ public final class Merula {
 
     // MARK: What it can do
 
-    public static let version = MerulaInfo.version
+    public nonisolated static let version = MerulaInfo.version
 
     /// Video and sound by name. Disc images stay with Tanzeel: they are rarely films.
-    public static func plays(_ url: URL) -> Bool { MediaExtensions.isMedia(url) && url.pathExtension.lowercased() != "iso" }
-    public static func isAudio(_ url: URL) -> Bool { MediaExtensions.audio.contains(url.pathExtension.lowercased()) }
+    public nonisolated static func plays(_ url: URL) -> Bool { MediaExtensions.isMedia(url) && url.pathExtension.lowercased() != "iso" }
+    public nonisolated static func isAudio(_ url: URL) -> Bool { MediaExtensions.audio.contains(url.pathExtension.lowercased()) }
 
     public var orientations: UIInterfaceOrientationMask { AppDelegate.orientations }
 

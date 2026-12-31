@@ -45,7 +45,9 @@ struct MerulaHeroCard: View {
         }
         .task(id: host.version) {
             last = Merula.shared.unfinished(limit: 1).first
-            picture = if let last { await Merula.shared.picture(of: last.id) } else { nil }
+            var found: UIImage?
+            if let last { found = await Merula.shared.picture(of: last.id) }
+            picture = found
         }
     }
 
