@@ -265,14 +265,17 @@ for s in 20..<200 {
     for k in 0..<5 { back.saw(isOpen: Double((s * 5 + k) % 100) < share * 100) }
     if back.tick(now: Double(s), speed: 2 * mb, limit: 2 * mb, wasClosed: true) { steps.append(back.lane) }
 }
-check(steps.first == 0 && steps.count <= 3 && back.lane != 0, "limit: more connections than it needs are given back, and it settles: \(steps)")
+check(steps == [0, 2], "limit: more connections than it needs are given back, and it settles: \(steps)")
+var flood = LimitWidth(limit: 2 * mb, usual: 8), jumps: [Int] = []
+for s in 0..<30 { if flood.tick(now: Double(s), speed: 0.5 * mb, limit: 2 * mb, wasClosed: false, flooded: flood.lane == 0) { jumps.append(flood.lane) } }
+check(jumps == [0, 2], "limit: flooded by too many connections, back to the first number at once: \(jumps)")
 var full = LimitWidth(limit: 10 * mb, usual: 8), moved = 0
 for s in 0..<200 { for _ in 0..<5 { full.saw(isOpen: true) }; if full.tick(now: Double(s), speed: 6 * mb, limit: 10 * mb, wasClosed: false) { moved += 1 } }
 check(moved == 0, "limit: a line slower than the limit keeps its connections")
 var single = LimitWidth(limit: 2 * mb, usual: 1), told = 0
 for s in 0..<100 { single.saw(isOpen: true); if single.tick(now: Double(s), speed: 0.2 * mb, limit: 2 * mb, wasClosed: false) { told += 1 } }
 check(told == 0, "limit: never more than the person's own number")
-var some = LimitWidth(limit: mb, usual: 8); for s in 0..<30 { _ = some.tick(now: Double(s), speed: (some.lane == 1 ? 0.6 : 1.2) * mb, limit: mb, wasClosed: false) }
+var some = LimitWidth(limit: mb, usual: 8); for s in 0..<30 { _ = some.tick(now: Double(s), speed: (some.lane == 1 ? 0.55 : 1.1) * mb, limit: mb, wasClosed: false) }
 check(some.lane == 2, "limit: two connections where two are enough")
 check(LimitWidth.fewer(0, 1) == 1 && LimitWidth.fewer(2, 0) == 2 && LimitWidth.fewer(1, 2) == 1 && LimitWidth.fewer(0, 0) == 0, "limit: the smaller number of connections counts")
 

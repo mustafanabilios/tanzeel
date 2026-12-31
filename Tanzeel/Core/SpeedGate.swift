@@ -11,6 +11,8 @@ struct SpeedGate {
     private(set) var isOpen = true
     private var credit: Double
     private var last: TimeInterval?
+    /// So many seconds of the limit arrived at once: more connections than it can steer.
+    var isFlooded: Bool { credit < -4 * limit }
 
     init(limit: Double) { self.limit = limit; credit = limit / 2 }
 
@@ -28,11 +30,12 @@ struct SpeedGate {
 
 /// How many connections a limit needs. Few connections make it smooth, and they are what is left
 /// of the limit if iOS stops the app. A site that is slow per connection gets more of them, and
-/// gives them back when it turns out that fewer would do.
+/// gives them back when it turns out that the first number would do.
 struct LimitWidth {
     /// 1 or 2 connections, 0 = as many as usual.
     private(set) var lane: Int
     private let usual: Int
+    private let start: Int
     private var slowSince: TimeInterval?
     private var looks = 0, open = 0
     /// Longer after every step back, so it settles.
@@ -40,7 +43,8 @@ struct LimitWidth {
 
     init(limit: Double, usual: Int) {
         self.usual = max(1, usual)
-        lane = limit <= 1.1 * 1_048_576 ? 1 : (limit <= 3.1 * 1_048_576 ? 2 : 0)
+        start = limit <= 1.1 * 1_048_576 ? 1 : (limit <= 3.1 * 1_048_576 ? 2 : 0)
+        lane = start
     }
 
     private func count(_ lane: Int) -> Int { lane == 0 ? usual : min(lane, usual) }
@@ -49,19 +53,19 @@ struct LimitWidth {
     mutating func saw(isOpen: Bool) { looks += 1; if isOpen { open += 1 } }
 
     /// Once a second. True when another number of connections fits better than the one so far.
-    mutating func tick(now: TimeInterval, speed: Double, limit: Double, wasClosed: Bool) -> Bool {
-        if looks >= 75 {
+    mutating func tick(now: TimeInterval, speed: Double, limit: Double, wasClosed: Bool, flooded: Bool = false) -> Bool {
+        if flooded || looks >= 75 {
             // Open for a tenth of the time means that a tenth of these connections would do.
-            let share = Double(open) / Double(looks)
+            let share = Double(open) / Double(max(1, looks))
             looks = 0; open = 0
-            if let fewer = [1, 2].first(where: { Double(count($0)) >= 1.5 * share * Double(count(lane)) }), count(fewer) < count(lane) {
-                lane = fewer
+            if count(start) < count(lane), flooded || Double(count(start)) >= 1.5 * share * Double(count(lane)) {
+                lane = start
                 slowSince = nil
-                patience = min(120, patience * 2)
+                patience = min(120, patience * 3)
                 return true
             }
         }
-        guard lane != 0, count(lane) < usual, !wasClosed, speed > 0, speed < limit * 0.7 else { slowSince = nil; return false }
+        guard lane != 0, count(lane) < usual, !wasClosed, speed > 0, speed < limit * 0.6 else { slowSince = nil; return false }
         guard let since = slowSince else { slowSince = now; return false }
         guard now - since >= patience else { return false }
         // As many as it needs at what one of them brings, in one step.

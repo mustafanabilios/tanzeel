@@ -2085,6 +2085,7 @@ final class DownloadManager {
                   !running.isEmpty else { continue }
             restartOnLane(item.id, why: "speed limit")
         }
+        StreamEngine.shared.limitChanged(from: before)
         fastLaneMoved()
     }
 

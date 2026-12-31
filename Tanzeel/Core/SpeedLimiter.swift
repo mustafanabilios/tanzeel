@@ -25,6 +25,9 @@ final class SpeedLimiter {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var closedAt: TimeInterval = -100
+    /// This phone is too busy to look in time: the speed says nothing about the connections then.
+    @ObservationIgnored private var lateAt: TimeInterval = -100
+    @ObservationIgnored private var lastTick: TimeInterval?
     /// iOS is about to stop the app: hands off until it's back.
     @ObservationIgnored private var isAway = false
 
@@ -73,13 +76,15 @@ final class SpeedLimiter {
         let manager = DownloadManager.shared
         guard isOn, manager.hasActive else { release(); return }
         let now = ProcessInfo.processInfo.systemUptime
+        if let lastTick, now - lastTick > 1 { lateAt = now }
+        lastTick = now
         let open = gate?.tick(now: now, arrived: manager.arrivedSinceLastLook()) ?? true
         width?.saw(isOpen: open)
         if open { manager.letGo() } else { closedAt = now; manager.holdBack() }
         ticks += 1
         if ticks % 5 == 0 {
             let before = lane
-            if width?.tick(now: now, speed: manager.snapshot.speed, limit: Double(limit), wasClosed: now - closedAt < 5) == true {
+            if width?.tick(now: now, speed: manager.snapshot.speed, limit: Double(limit), wasClosed: now - closedAt < 5 || now - lateAt < 5, flooded: gate?.isFlooded ?? false) == true {
                 DiagnosticsLog.add("limit: at \(Int(manager.snapshot.speed / 1024)) KB/s, connections \(before) → \(lane == 0 ? "as usual" : "\(lane)")")
                 manager.limitChanged(from: before)
             }
@@ -88,6 +93,7 @@ final class SpeedLimiter {
 
     private func release() {
         timer?.invalidate()
+        lastTick = nil
         timer = nil
         DownloadManager.shared.letGo()
     }

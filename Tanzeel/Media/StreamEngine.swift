@@ -253,7 +253,7 @@ final class StreamEngine: NSObject {
             if let last = rate[id], now - last.at >= 2 {
                 rate[id] = (bytes, now, Double(max(0, bytes - last.bytes)) / (now - last.at))
             } else if rate[id] == nil { rate[id] = (bytes, now, 0) }
-            let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
+            let lanes = max(1, lane(of: job) == 0 ? AppSettings.connectionsPerServer : lane(of: job))
 
             // 1. Connections that were delivering and went quiet.
             let othersMove = live.values.contains { now - $0.movedAt < 5 }
@@ -439,7 +439,7 @@ final class StreamEngine: NSObject {
         // The background queue is about to start the first few itself — unless someone has
         // been waiting for them, or nothing else is left.
         let waited = from != nil && Self.now - (wantedSince[id] ?? 0) > 3
-        let soon = waited ? 0 : (job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
+        let soon = waited ? 0 : (lane(of: job) == 0 ? AppSettings.connectionsPerServer : lane(of: job))
         // Near the end only those are left: start from the back, the queue comes from the front.
         if open.count > soon { open.removeFirst(soon) } else { open.reverse() }
         let chosen = open.prefix(extra)
@@ -530,6 +530,23 @@ final class StreamEngine: NSObject {
         meter.restartClocks()
     }
 
+    /// The connections in use: what the site takes, or what a speed limit needs.
+    private func lane(of job: StreamJob) -> Int { LimitWidth.fewer(job.lane, SpeedLimiter.shared.lane) }
+
+    /// Another speed limit, or none: the segments continue on the number of connections it needs.
+    func limitChanged(from before: Int) {
+        for (id, job) in jobs where !(running[id]?.isEmpty ?? true) && !paused.contains(id) && !assembling.contains(id)
+            && !renewing.contains(id) && !steppingDown.contains(id) {
+            guard LimitWidth.fewer(job.lane, before) != lane(of: job) else { continue }
+            DiagnosticsLog.add("stream \(id.uuidString.prefix(8)): speed limit → lane \(lane(of: job))")
+            steppingDown.insert(id)
+            cancelTasks(id) { [weak self] in
+                self?.steppingDown.remove(id)
+                self?.enqueue(id)
+            }
+        }
+    }
+
     /// Takes back every request to this server that hasn't begun; they're queued again for when
     /// its wait is over. What is already arriving goes on.
     func holdRequests(to url: URL) {
@@ -564,7 +581,7 @@ final class StreamEngine: NSObject {
         let jumped = abs((playFrom[id] ?? 0) - segment) > 3
         playFrom[id] = segment
         wantedSince[id] = Self.now
-        guard let job = jobs[id], job.lane != 0, jumped, Self.now - (movedForward[id] ?? 0) > 8 else { return }
+        guard let job = jobs[id], lane(of: job) != 0, jumped, Self.now - (movedForward[id] ?? 0) > 8 else { return }
         // A site that takes only one or two connections: reorder the queue itself.
         movedForward[id] = Self.now
         let waiting = (running[id] ?? [:]).filter { $0.value.countOfBytesReceived == 0 }.keys
@@ -743,7 +760,7 @@ final class StreamEngine: NSObject {
         for task in tasks {
             if task.state == .suspended { task.resume() } // paused by a speed limit when the app was closed
             guard let tag = SegmentTag(task.taskDescription), let job = jobs[tag.id],
-                  job.lane == lane, !paused.contains(tag.id),
+                  job.lane == lane || (SpeedLimiter.shared.isOn && LimitWidth.fewer(job.lane, lane) == lane), !paused.contains(tag.id),
                   let download = task as? URLSessionDownloadTask else {
                 task.cancel()
                 continue
@@ -840,14 +857,14 @@ final class StreamEngine: NSObject {
     /// `notBefore`: the system waits until then before starting the tasks queued now (a back-off
     /// that keeps working while iOS has the app suspended — unlike an app timer).
     private func enqueue(_ id: UUID, notBefore: Date? = nil) {
-        guard let job = jobs[id], let tracks = job.tracks, let session = sessions[job.lane],
+        guard let job = jobs[id], let tracks = job.tracks, let session = sessions[lane(of: job)],
               !steppingDown.contains(id), !paused.contains(id), !renewing.contains(id) else { return }
         var queued = running[id] ?? [:]
         guard queued.count < Self.maxQueued else { return }
         let work = Self.workFolder(for: id)
         var order = 0
         let inBackground = UIApplication.shared.applicationState != .active
-        let lanes = max(1, job.lane == 0 ? AppSettings.connectionsPerServer : job.lane)
+        let lanes = max(1, lane(of: job) == 0 ? AppSettings.connectionsPerServer : lane(of: job))
         var waitingFor: Date?
 
         func add(_ segment: StreamSegment, track: Int, index: Int) {
