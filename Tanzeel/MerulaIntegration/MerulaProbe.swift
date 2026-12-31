@@ -25,7 +25,7 @@ enum MerulaProbe {
     private static func file(_ name: String) -> URL { DownloadPaths.documents.appendingPathComponent(name) }
     private static var now: String {
         let r = merula.report
-        return "\(r.phase) \(r.engine) at \(String(format: "%.1f", r.time)) of \(String(format: "%.0f", r.duration)), \(r.subtitles) subtitles, \(r.audio) sound tracks \(r.failure)"
+        return "[\(host.isOpen ? "open" : "closed") \(host.stage)] \(r.phase) \(r.engine) at \(String(format: "%.1f", r.time)) of \(String(format: "%.0f", r.duration)), \(r.subtitles) subtitles, \(r.audio) sound tracks \(r.failure)"
     }
 
     static func runIfAsked() async {
@@ -40,7 +40,8 @@ enum MerulaProbe {
     /// Opens it like a tap in My Files, and waits until the clock runs.
     private static func plays(_ name: String, among: [URL] = [], seconds: Double = 2) async -> Bool {
         guard host.take(file(name), among: among) else { write("  not taken: \(name)"); return false }
-        let runs = await until(60) { merula.report.phase == "playing" && merula.report.time > 0.5 }
+        let first = name.split(separator: "/").last?.prefix(4).lowercased() ?? ""
+        let runs = await until(60) { merula.nowPlaying?.title.lowercased().hasPrefix(first) == true && merula.report.phase == "playing" && merula.report.time > 0.5 }
         let from = merula.report.time
         await pause(seconds)
         // A busy test machine may need longer, but the clock has to move.
@@ -158,14 +159,14 @@ enum MerulaProbe {
         check("the offer comes after the free minutes", await until(20) { host.stage == .paywall }, now)
         await pause(1)
         check("the film waits", merula.report.phase == "paused", now)
+        var version = host.version
         host.paywallClosed()
-        check("not now: back in Tanzeel", await until(6) { !host.isOpen } && merula.nowPlaying == nil)
-        await pause(1.5)
+        check("not now: back in Tanzeel", await until(20) { !host.isOpen && host.version != version } && merula.nowPlaying == nil)
+        version = host.version
         _ = host.take(file("Night Train 2024.mkv"))
         check("the same film: the offer at once", await until(20) { host.isOpen && host.stage == .paywall }, now)
         host.paywallClosed()
-        _ = await until(6) { !host.isOpen }
-        await pause(1.5)
+        _ = await until(20) { host.version != version }
         check("another file has minutes of its own", await plays("old.avi"), now)
         await leave()
         host.open(file("clip.mp4"))

@@ -32,7 +32,7 @@ final class MerulaHost {
     private var tapWhileClosing: (open: () -> Void, at: Date)?
 
     private func waits(_ open: @escaping () -> Void) -> Bool {
-        guard let closingSince, Date().timeIntervalSince(closingSince) < 5 else { return false }
+        guard let closingSince, Date().timeIntervalSince(closingSince) < 10 else { return false }
         tapWhileClosing = (open, Date())
         return true
     }
@@ -231,7 +231,7 @@ final class MerulaHost {
         closingSince = nil
         if let tap = tapWhileClosing {
             tapWhileClosing = nil
-            if Date().timeIntervalSince(tap.at) < 8 { tap.open() }
+            if Date().timeIntervalSince(tap.at) < 12 { tap.open() }
         }
     }
 }
