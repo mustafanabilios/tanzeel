@@ -242,15 +242,15 @@ func limited(_ limit: Double, line: Double, late: Double = 0, gulp: Double = 0, 
 }
 let mb = 1_048_576.0
 for (limit, line) in [(0.1, 6.0), (0.25, 6), (0.5, 6), (1, 6), (1, 40), (5, 40)] {
-    let r = limited(limit * mb, line: line * mb)
-    check(abs(r.average / (limit * mb) - 1) < 0.05 && r.worst < limit * mb * 1.6 + line * mb * 0.02, String(format: "limit: %.2f MB/s on a %.0f MB/s line → %.2f on average, %.2f in the fastest ten seconds, closed for %.1f s at most", limit, line, r.average / mb, r.worst / mb, r.longest))
+    let one = limited(limit * mb, line: line * mb)
+    check(abs(one.average / (limit * mb) - 1) < 0.05 && one.worst < limit * mb * 1.6 + line * mb * 0.02, String(format: "limit: %.2f MB/s on a %.0f MB/s line → %.2f on average, %.2f in the fastest ten seconds, closed for %.1f s at most", limit, line, one.average / mb, one.worst / mb, one.longest))
 }
-var r = limited(1 * mb, line: 6 * mb, late: 2 * mb)
-check(abs(r.average / mb - 1) < 0.06, String(format: "limit: two late megabytes after every closing are counted too: %.2f", r.average / mb))
-r = limited(1 * mb, line: 6 * mb, gulp: 6 * mb)
-check(abs(r.average / mb - 1) < 0.12, String(format: "limit: seen only in pieces of 6 MB: %.2f", r.average / mb))
-r = limited(1 * mb, line: 0.4 * mb)
-check(abs(r.average / mb - 0.4) < 0.01 && r.opens == 0, "limit: a line slower than the limit is never held back")
+var flow = limited(1 * mb, line: 6 * mb, late: 2 * mb)
+check(abs(flow.average / mb - 1) < 0.06, String(format: "limit: two late megabytes after every closing are counted too: %.2f", flow.average / mb))
+flow = limited(1 * mb, line: 6 * mb, gulp: 6 * mb)
+check(abs(flow.average / mb - 1) < 0.12, String(format: "limit: seen only in pieces of 6 MB: %.2f", flow.average / mb))
+flow = limited(1 * mb, line: 0.4 * mb)
+check(abs(flow.average / mb - 0.4) < 0.01 && flow.opens == 0, "limit: a line slower than the limit is never held back")
 var rest = SpeedGate(limit: mb); _ = rest.tick(now: 0, arrived: 0); _ = rest.tick(now: 500, arrived: 0)
 check(!rest.tick(now: 500.2, arrived: Int64(1.3 * mb)), "limit: a long pause saves up no more than a second")
 _ = rest.tick(now: 501, arrived: 400 << 20); check((1...30).contains { rest.tick(now: 501 + Double($0), arrived: 0) }, "limit: an odd count can't stop everything for long")
