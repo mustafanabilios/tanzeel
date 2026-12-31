@@ -115,7 +115,7 @@ def adapt(root):
          '                    Button { Merula.shared.close() } label: { Label("Close", systemImage: "xmark") }.accessibilityIdentifier("merula.close")\n'
          "                }\n                ToolbarItem(placement: .topBarLeading) {\n", "the left of the home bar")
 
-    # 4. Pro is asked before a title plays (Bridge/Merula.swift).
+    # 4. Pro is asked before a title plays (Bridge/MerulaPlayer.swift).
     swap(root, "Playback/PlaybackCenter.swift", "    private func start(_ item: MediaItem, fromStart: Bool = false, at chosen: Double? = nil) {\n",
          "    private func start(_ item: MediaItem, fromStart: Bool = false, at chosen: Double? = nil) {\n"
          "        guard Merula.shared.mayPlay(item) else { return refused(item) }\n", "where a title starts")

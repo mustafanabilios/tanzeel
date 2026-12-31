@@ -32,7 +32,7 @@ jobs:
           xcodebuild -version; uname -m
           source scripts/merula/prepare.sh
           xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -clonedSourcePackagesDirPath "$HOME/spm" -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -destination 'generic/platform=iOS Simulator' ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_STYLE=Manual > sim.log 2>&1 \
             || { grep -E "error:" sim.log | sort -u | head -60; tail -15 sim.log; exit 1; }
           echo "== warnings"; grep -E "warning:" sim.log | grep -E "/(Tanzeel/Tanzeel|Bridge)/" | sed "s/.*\/tanzeel\///" | sort -u | head -30
