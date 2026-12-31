@@ -2,7 +2,7 @@ name: Transfer reliability
 on:
   workflow_dispatch:
     inputs:
-      runner: { description: "macOS runner image", default: "macos-15" }
+      runner: { description: "macOS runner image", default: "macos-26-intel" }
       scenarios: { description: "JSON list of scenario/target[#mode]", default: '["clean/master.m3u8#bg","clean/file.bin#bg","clean/master.m3u8#kill","clean/file.bin#kill","capped/file.bin#pro","capped/file.bin#turbo","capped/master.m3u8#turbo","capped/film.mp4#play","capped/master.m3u8#play","hang/master.m3u8","expire/master.m3u8","hiccup/file.bin","hang/file.bin#turbo","hiccup/master.m3u8#turbo"]' }
       limit: { description: "seconds per scenario", default: "240" }
       device: { description: "ipad = run on an iPad", default: "" }
@@ -17,7 +17,8 @@ jobs:
         run: |
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           set -o pipefail
-          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -configuration Debug -sdk iphonesimulator \
+          source scripts/merula/prepare.sh
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -clonedSourcePackagesDirPath "$HOME/spm" -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_STYLE=Manual > sim.log 2>&1 \
             || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }

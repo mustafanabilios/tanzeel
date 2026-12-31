@@ -68,7 +68,7 @@ struct ContentView: View {
             .sheet(isPresented: $showAdd) {
                 AddLinksSheet()
             }
-            .sheet(isPresented: $showSettings, onDismiss: { BarqHost.shared.openIfAsked() }) {
+            .sheet(isPresented: $showSettings, onDismiss: { BarqHost.shared.openIfAsked(); MerulaHost.shared.openIfAsked() }) {
                 SettingsView()
             }
             .sheet(item: $refreshing) { item in
@@ -192,7 +192,7 @@ struct ContentView: View {
                         if showsDetail {
                             withAnimation(.smooth(duration: 0.25)) { selected = item.id }
                         } else if item.state == .completed, let url = item.localURL {
-                            previewURL = url
+                            show(url)
                         }
                     }
                     .overlay {
@@ -362,9 +362,14 @@ struct ContentView: View {
         case .paused, .failed: manager.resume(item.id)
         case .completed:
             if let url = item.localURL {
-                if item.isPrivate != true, ArchiveCenter.isArchive(url) { ArchiveCenter.shared.open(url) } else { previewURL = url }
+                if item.isPrivate != true, ArchiveCenter.isArchive(url) { ArchiveCenter.shared.open(url) } else { show(url) }
             }
         }
+    }
+
+    /// Videos and songs go to Merula when it's its turn, everything else to Apple's preview.
+    private func show(_ url: URL) {
+        if !MerulaHost.shared.take(url) { previewURL = url }
     }
 
     /// Link refresh: Pro, or free for people who used Tanzeel before Pro.
@@ -402,6 +407,7 @@ struct ContentView: View {
     private func contextMenu(for item: DownloadItem) -> some View {
         if item.state == .completed, let url = item.localURL {
             Button { previewURL = url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
+            MerulaMenuButton(url: url)
             ShareLink(item: url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
             if item.isPrivate != true {
                 Button { AppRouter.shared.reveal(url.deletingLastPathComponent()) } label: {

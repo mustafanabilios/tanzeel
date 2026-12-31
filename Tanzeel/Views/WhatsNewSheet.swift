@@ -24,6 +24,10 @@ final class WhatsNew {
 
     static var items: [Item] {
         [
+            Item(symbol: "play.rectangle.fill", tint: .orange,
+                 title: tr("Merula: مشغّل لكل ملفاتك", "Merula: a player for all your files"),
+                 text: tr("MKV وباقي الصيغ مع الترجمة، وبتكمل من وين وقفت. ضمن Pro، والكل بيقدر يجربها 3 دقايق مع أي ملف.",
+                          "MKV and more, with subtitles, and you go on where you stopped. Part of Pro; everyone can try it for 3 minutes with any file.")),
             Item(symbol: "gauge.with.dots.needle.33percent", tint: .green,
                  title: tr("حد السرعة", "Speed limit"),
                  text: tr("اضغط على السرعة واختار كم بياخد Tanzeel من النت، والباقي بيضل إلك.",
@@ -59,7 +63,7 @@ final class WhatsNew {
     var isDue: Bool {
         #if DEBUG
         if DemoDirector.isActive { return DemoDirector.scene == "whatsnew" }
-        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive || PadProbe.isRunning { return false }
+        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive || PadProbe.isRunning || MerulaProbe.isRunning { return false }
         #endif
         return UserDefaults.standard.string(forKey: Self.key) != Self.version
     }
@@ -72,7 +76,7 @@ final class WhatsNew {
             let pro = ProStore.shared
             guard isDue, !pro.needsHardPaywall, pro.presentedReason == nil, ReviewPrompter.shared.card == nil,
                   DownloadManager.shared.pendingStream == nil, PlaybackCenter.shared.playing == nil,
-                  !BarqHost.shared.isOpen else { return }
+                  !BarqHost.shared.isOpen, !MerulaHost.shared.isOpen else { return }
             showsBarq = BarqSpotlightBanner.isDue
             markSeen()
             isShowing = true

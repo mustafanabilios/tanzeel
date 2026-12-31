@@ -197,6 +197,9 @@ struct TransferDetail: View {
                     Button { AppRouter.shared.reveal(url.deletingLastPathComponent()) } label: {
                         wide(tr("إظهار في ملفاتي", "Show in My Files"), "folder")
                     }
+                    if MerulaHost.offers(url) {
+                        Button { MerulaHost.shared.open(url) } label: { wide(tr("افتح بـ Merula", "Open with Merula"), "play.rectangle") }
+                    }
                     Button { BarqHost.shared.open(sending: url) } label: {
                         wide(tr("أرسل بواسطة برق", "Send with Barq"), "bolt.fill")
                     }

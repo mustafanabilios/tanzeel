@@ -369,6 +369,10 @@ struct FolderView: View {
                     .listRowSeparator(.hidden)
             }
             if isRoot, search.isEmpty, pane == nil {
+                MerulaHeroCard()
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 BarqHeroCard()
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
@@ -539,6 +543,7 @@ struct FolderView: View {
     private func menu(for entry: FileEntry) -> some View {
         if !entry.isFolder {
             Button { previewURL = entry.url } label: { Label(tr("معاينة", "Preview"), systemImage: "eye") }
+            MerulaMenuButton(url: entry.url, among: shown.map(\.url))
         }
         if ArchiveCenter.isArchive(entry.url), !entry.isFolder {
             Button { ArchiveCenter.shared.open(entry.url) } label: { Label(tr("شوف المحتويات", "Look inside"), systemImage: "doc.zipper") }
@@ -656,7 +661,7 @@ struct FolderView: View {
             AppRouter.shared.filesPath.append(entry.url)
         } else if ArchiveCenter.isArchive(entry.url) {
             ArchiveCenter.shared.open(entry.url)
-        } else {
+        } else if !MerulaHost.shared.take(entry.url, among: shown.map(\.url)) {
             previewURL = entry.url
         }
     }

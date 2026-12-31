@@ -47,7 +47,7 @@ struct PadWorkspace: View {
         .onChange(of: router.tab, initial: true) { _, tab in
             withAnimation(.smooth(duration: 0.32)) { layout.bring(tab) }
         }
-        .sheet(isPresented: $settings, onDismiss: { BarqHost.shared.openIfAsked() }) {
+        .sheet(isPresented: $settings, onDismiss: { BarqHost.shared.openIfAsked(); MerulaHost.shared.openIfAsked() }) {
             SettingsView()
         }
     }
@@ -198,6 +198,8 @@ private struct PadColumn: View {
             }
             .keyboardShortcut("4", modifiers: .command)
             .modifier(BarqDrop())
+            Button { MerulaHost.shared.openLibrary() } label: { label("Merula", "play.rectangle", isOn: false, badge: 0) }
+                .keyboardShortcut("5", modifiers: .command)
 
             Spacer(minLength: 0)
             PadSplitMenu(room: room).measured("split")
@@ -259,6 +261,7 @@ private struct PadBar: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
             Button { BarqHost.shared.open() } label: { label(tr("برق", "Barq"), "bolt.fill", isOn: false, badge: 0) }
+            Button { MerulaHost.shared.openLibrary() } label: { label("Merula", "play.rectangle", isOn: false, badge: 0) }
                 .keyboardShortcut("4", modifiers: .command)
                 .modifier(BarqDrop())
             if PadLayout.capacity(room) > 1 { PadSplitMenu(room: room) }

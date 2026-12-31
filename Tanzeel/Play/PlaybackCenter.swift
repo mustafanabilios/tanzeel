@@ -11,7 +11,12 @@ import Foundation
 final class PlaybackCenter {
     static let shared = PlaybackCenter()
 
-    struct Session: Identifiable, Equatable { let id: UUID; let title: String }
+    struct Session: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        /// Merula has the screen: Tanzeel's own player stays closed.
+        var inMerula = false
+    }
 
     /// The open player.
     private(set) var session: Session?
@@ -24,6 +29,10 @@ final class PlaybackCenter {
     nonisolated static func isFilm(_ name: String) -> Bool {
         ["mp4", "m4v", "mov"].contains((name as NSString).pathExtension.lowercased())
     }
+    /// Containers only Merula can read, also while they are still arriving.
+    nonisolated static func isForMerula(_ name: String) -> Bool { ["mkv", "webm"].contains((name as NSString).pathExtension.lowercased()) }
+    /// Films keep their index at an end of the file: both ends are cut into small parts and come first.
+    nonisolated static func hasIndex(_ name: String) -> Bool { isFilm(name) || isForMerula(name) }
     private nonisolated static func isSong(_ name: String) -> Bool {
         ["mp3", "m4a"].contains((name as NSString).pathExtension.lowercased())
     }
@@ -40,7 +49,7 @@ final class PlaybackCenter {
             guard let stream = StreamEngine.shared.watchable(item.id) else { return false }
             return Self.isPlayable(stream.tracks)
         }
-        return item.pieces != nil && (Self.isFilm(item.fileName) || Self.isSong(item.fileName))
+        return item.pieces != nil && (Self.hasIndex(item.fileName) || Self.isSong(item.fileName)) && (item.isPrivate != true || !Self.isForMerula(item.fileName))
     }
 
     private static func isPlayable(_ tracks: [SegmentTrack]) -> Bool {
@@ -54,8 +63,17 @@ final class PlaybackCenter {
 
     func open(_ item: DownloadItem) {
         guard canPlay(item) else { return }
+        if !item.isStream, Self.isForMerula(item.fileName) { return MerulaHost.shared.watch(item) }
         PlayServer.shared.start()
         session = Session(id: item.id, title: item.fileName)
+        if item.state == .paused || item.state == .failed, !item.needsNewLink { DownloadManager.shared.resume(item.id) }
+        DownloadManager.shared.fastLaneMoved()
+    }
+
+    /// The same preparations, with Merula in front.
+    func openForMerula(_ item: DownloadItem) {
+        PlayServer.shared.start()
+        session = Session(id: item.id, title: item.fileName, inMerula: true)
         if item.state == .paused || item.state == .failed, !item.needsNewLink { DownloadManager.shared.resume(item.id) }
         DownloadManager.shared.fastLaneMoved()
     }

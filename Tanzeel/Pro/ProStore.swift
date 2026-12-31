@@ -77,7 +77,7 @@ final class ProStore {
     func start() {
         #if DEBUG
         // Store-capture mode: no StoreKit calls (they'd ask the simulator to sign in).
-        if BarqProbe.isActive || PadProbe.isRunning { isPro = BarqProbe.hasPro; ProAccess.set(isPro); return }
+        if BarqProbe.isActive || PadProbe.isRunning || MerulaProbe.isRunning { isPro = BarqProbe.hasPro; ProAccess.set(isPro); return }
         if DemoDirector.isActive { isPro = !DemoDirector.args.bool(forKey: "demoNoPro"); ProAccess.set(isPro); return }
         #endif
         detectLegacyUser()
@@ -224,7 +224,7 @@ final class ProStore {
 
 /// Why the paywall opened — sets its headline.
 enum PaywallReason: String, Identifiable {
-    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess, queue, barq
+    case onboarding, speed, simultaneous, schedule, unzip, vault, autoSort, refreshLink, settings, firstSuccess, queue, barq, merula
     var id: String { rawValue }
 
     var headline: String {
@@ -238,6 +238,7 @@ enum PaywallReason: String, Identifiable {
         case .refreshLink: return tr("الرابط انتهى؟ كمّل من مكانك", "Link expired? Keep going")
         case .queue: return tr("ملفاتك بالترتيب اللي بدك", "Your files, in your order")
         case .barq: return tr("انقل الملفات بأقصى سرعة مع برق", "Move files at full speed with Barq")
+        case .merula: return tr("كل فيديو وصوت، مع Merula", "Every video and song, with Merula")
         case .onboarding, .settings: return tr("Tanzeel Pro", "Tanzeel Pro")
         }
     }

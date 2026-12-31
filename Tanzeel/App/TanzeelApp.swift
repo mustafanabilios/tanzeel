@@ -1,3 +1,4 @@
+import Merula
 import SwiftUI
 import UIKit
 
@@ -39,6 +40,7 @@ struct TanzeelApp: App {
         // "Open in Tanzeel" / "Copy to Tanzeel" from WhatsApp, Mail, the Files app…
         if url.isFileURL {
             BarqHost.shared.makeRoom()
+            MerulaHost.shared.makeRoom()
             FileImport.receive([url])
             return
         }
@@ -105,7 +107,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        Self.portraitOnly ? .portrait : Device.isPad ? .all : .allButUpsideDown
+        Self.portraitOnly ? .portrait : Device.isPad ? .all : Merula.shared.orientations // Merula's rotate button
     }
 
     /// iOS relaunched the app in the background because transfers finished.
@@ -174,6 +176,7 @@ struct AppShell: View {
         .task { await BarqProbe.runIfAsked() }
         .task { await LinkProbe.runIfAsked() }
         .task { await PadProbe.runIfAsked() }
+        .task { await MerulaProbe.runIfAsked() }
         #endif
         // Sheets and covers take their direction from the window, not from the view that opens them.
         .onChange(of: lang, initial: true) { _, lang in

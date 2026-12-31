@@ -1,0 +1,22 @@
+{
+ "Make sure it has finished downloading, then add it again.": {
+  "en": "Make sure the whole file has arrived, then add it again.",
+  "ar": "تأكد إن الملف وصل كاملاً، ثم أضفه مرة أخرى.",
+  "es": "Comprueba que el archivo haya llegado completo y añádelo de nuevo.",
+  "pt-BR": "Confira se o arquivo chegou inteiro e adicione de novo.",
+  "fr": "Vérifiez que le fichier est arrivé en entier, puis ajoutez-le à nouveau.",
+  "de": "Prüfe, ob die Datei vollständig angekommen ist, und füge sie noch einmal hinzu.",
+  "tr": "Dosyanın tamamının geldiğinden emin olup yeniden ekleyin.",
+  "id": "Pastikan seluruh file sudah sampai, lalu tambahkan lagi."
+ },
+ "The file may be damaged or not fully downloaded. Try again, or add a fresh copy.": {
+  "en": "The file may be damaged or incomplete. Try again, or add a fresh copy.",
+  "ar": "قد يكون الملف تالفًا أو ناقصًا. حاول مجددًا، أو أضف نسخة جديدة.",
+  "es": "Puede que el archivo esté dañado o incompleto. Inténtalo de nuevo o añade otra copia.",
+  "pt-BR": "O arquivo pode estar danificado ou incompleto. Tente de novo ou adicione outra cópia.",
+  "fr": "Le fichier est peut-être abîmé ou incomplet. Réessayez ou ajoutez une nouvelle copie.",
+  "de": "Die Datei ist vielleicht beschädigt oder unvollständig. Versuch es noch einmal oder füge eine neue Kopie hinzu.",
+  "tr": "Dosya bozuk veya eksik olabilir. Yeniden deneyin ya da yeni bir kopya ekleyin.",
+  "id": "File mungkin rusak atau tidak lengkap. Coba lagi, atau tambahkan salinan baru."
+ }
+}

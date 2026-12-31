@@ -395,9 +395,12 @@ def main():
         if DEST.exists():
             shutil.rmtree(DEST)
         shutil.copytree(root, DEST)
-        for path, body in tables.items():
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(body, encoding="utf-8")
+        # Merula's texts share the same table: scripts/vendored_strings.py puts the two together.
+        sys.path.insert(0, str(REPO / "scripts"))
+        import vendored_strings
+        unescape = lambda text: text.replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
+        vendored_strings.save("barq", {path.parent.name.removesuffix(".lproj"): {unescape(k): unescape(v) for k, v in STRING.findall(body)}
+                                       for path, body in tables.items()})
     print(f"Barq {COMMIT[:7]} ({DATE}) is in Tanzeel/BarqVendor.")
 
 

@@ -1538,7 +1538,7 @@ final class DownloadManager {
                 }
                 items[index].pieces = PiecePlanner.plan(total: probe.totalBytes,
                                                         connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer,
-                                                        film: PlaybackCenter.isFilm(items[index].fileName))
+                                                        film: PlaybackCenter.hasIndex(items[index].fileName))
                 items[index].validator = probe.validator
             }
         }
@@ -1754,7 +1754,7 @@ final class DownloadManager {
             // Accepted but never answered: pieces long after it are finished already.
             let ordered = pieces.sorted { $0.start < $1.start }
             // (The fast lane finishes pieces out of order, and covers these by itself.)
-            let body = PlaybackCenter.isFilm(items[index].fileName) ? Array(ordered.dropLast()) : ordered
+            let body = PlaybackCenter.hasIndex(items[index].fileName) ? Array(ordered.dropLast()) : ordered
             if !usedFast.contains(id), playFrom[id] == nil, !SpeedLimiter.shared.isHoldingBack, let newest = body.lastIndex(where: \.done), newest > lanes * 2 {
                 for piece in body[..<(newest - lanes * 2)]
                 where !piece.done && pulse[piece.index] == nil && now - (pieceQueuedAt[id]?[piece.index] ?? now) > 20 {
@@ -1841,7 +1841,7 @@ final class DownloadManager {
         if let from = playFrom[item.id], let first = ordered.firstIndex(where: { $0.end >= from }), first > 0 {
             ordered = Array(ordered[first...]) + Array(ordered[..<first])
         }
-        if ordered.count > 3, PlaybackCenter.isFilm(item.fileName), playFrom[item.id] == nil {
+        if ordered.count > 3, PlaybackCenter.hasIndex(item.fileName), playFrom[item.id] == nil {
             ordered.insert(ordered.removeLast(), at: 1)
         }
         return ordered
@@ -2511,7 +2511,7 @@ final class DownloadManager {
         items[index].validator = probe.validator
         items[index].pieces = PiecePlanner.plan(total: expected,
                                                 connections: items[index].connectionLimit ?? AppSettings.connectionsPerServer,
-                                                film: PlaybackCenter.isFilm(items[index].fileName))
+                                                film: PlaybackCenter.hasIndex(items[index].fileName))
         scheduleSave()
         startPieces(id)
         didChange(forceActivity: false)

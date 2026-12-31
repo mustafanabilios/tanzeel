@@ -39,6 +39,8 @@ struct PaywallView: View {
                     Group {
                         if reason == .barq {
                             BarqPhones(right: "smartphone", size: 86)
+                        } else if reason == .merula {
+                            MerulaBadge(size: 130)
                         } else {
                             SpeedDuelHero(accent: gold, lang: lang, active: appeared, compact: true)
                         }
@@ -104,6 +106,8 @@ struct PaywallView: View {
                 .lineLimit(2)
             Text(reason == .barq
                  ? tr("بين آيفون وآيفون، أو آيفون وأندرويد. مباشرة، وبدون إنترنت.", "Between iPhones, or iPhone and Android. Direct, no internet needed.")
+                 : reason == .merula
+                 ? tr("كل الصيغ والترجمات، وبتكمل من وين وقفت. وكل أدوات Pro معها.", "Every format and subtitles, and you go on where you stopped. Every Pro tool included.")
                  : variant == .a
                  ? tr("نفس الملف، بأربع أضعاف الطرق. وكل أدوات Pro معه.", "Same file, four times the lanes. Every Pro tool included.")
                  : tr("دفعة واحدة، وTanzeel كامل إلك للأبد.", "One payment. All of Tanzeel, yours for good."))

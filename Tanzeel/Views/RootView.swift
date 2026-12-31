@@ -20,7 +20,7 @@ struct RootView: View {
         @Bindable var bindable = manager
 
         Group {
-            if Device.isPad, width != .compact { PadWorkspace() } else { tabs }
+            if Device.isPad, width != .compact { PadWorkspace().merulaPadBar() } else { tabs.merulaBar() }
         }
         .tint(.teal)
         // Streams from Safari, a pasted .m3u8 or a tanzeel:// link: pick a quality.
@@ -45,12 +45,13 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: manager.notice)
-        .fullScreenCover(item: Binding(get: { PlaybackCenter.shared.session },
+        .fullScreenCover(item: Binding(get: { PlaybackCenter.shared.session.flatMap { $0.inMerula ? nil : $0 } },
                                        set: { if $0 == nil { PlaybackCenter.shared.close() } })) { session in
             PlayerScreen(session: session)
         }
         .barqPresenter()
-        .sheet(isPresented: Bindable(WhatsNew.shared).isShowing, onDismiss: { BarqHost.shared.openIfAsked() }) {
+        .merulaPresenter()
+        .sheet(isPresented: Bindable(WhatsNew.shared).isShowing, onDismiss: { BarqHost.shared.openIfAsked(); MerulaHost.shared.openIfAsked() }) {
             WhatsNewSheet()
                 .presentationDetents([.large])
         }
@@ -67,7 +68,7 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active, !BarqHost.shared.isOpen else { return }
+            guard phase == .active, !BarqHost.shared.isOpen, !MerulaHost.shared.isOpen else { return }
             WhatsNew.shared.showIfDue()
             if !WhatsNew.shared.isDue { review.appBecameActive() }
         }

@@ -1,0 +1,42 @@
+name: Merula
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: "macOS runner image", default: "macos-26-intel" }
+      device: { description: "Simulator to use", default: "iPhone 17 Pro" }
+      only: { description: "compile = no tests", default: "" }
+  push:
+    paths: ["Packages/Merula/**", "Tanzeel/MerulaIntegration/**", ".github/workflows/merula.yml"]
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          bash tools/merula/media.sh media
+          ls -la media
+      - uses: actions/upload-artifact@v4
+        with: { name: media, path: media }
+  test:
+    needs: media
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: media, path: media }
+      - name: Build for the simulator (Debug)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version; uname -m
+          source scripts/merula/prepare.sh
+          xcodebuild build -project Tanzeel.xcodeproj -scheme Tanzeel -clonedSourcePackagesDirPath "$HOME/spm" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_STYLE=Manual > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -60; tail -15 sim.log; exit 1; }
+          echo "== warnings"; grep -E "warning:" sim.log | grep -E "/(Tanzeel/Tanzeel|Bridge)/" | sed "s/.*\/tanzeel\///" | sort -u | head -30
+          du -sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app"
+      - name: Play real files
+        if: ${{ inputs.only != 'compile' }}
+        run: bash tools/merula/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app" media "${{ inputs.device || 'iPhone 17 Pro' }}"

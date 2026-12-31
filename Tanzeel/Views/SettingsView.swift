@@ -39,6 +39,11 @@ struct SettingsView: View {
                     }
                 }
 
+                MerulaSettingsSection(openLibrary: {
+                    MerulaHost.shared.openOnceDismissed()
+                    dismiss()
+                }, onUpgrade: { paywall = .merula })
+
                 Section {
                     Picker(selection: $languageChoice) {
                         Text(tr("لغة الجهاز", "System")).tag(AppLanguage.system.rawValue)
