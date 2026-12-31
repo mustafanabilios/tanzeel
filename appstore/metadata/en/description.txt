@@ -55,4 +55,4 @@ RESPONSIBLE USE
 Please save only files and media you own or have permission to keep. Tanzeel does not work with YouTube, social networks or streaming services, does not bypass DRM, and does not support torrents or live broadcasts.
 
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacy Policy: https://tanzeelapp.surge.sh/privacy.html
+Privacy Policy: https://mnapp.pages.dev/tanzeel/privacy

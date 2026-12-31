@@ -353,7 +353,7 @@ struct PaywallView: View {
             }
             Button(tr("رمز عرض", "Offer code")) { redeemingCode = true }
             Link(tr("الشروط", "Terms"), destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
-            Link(tr("الخصوصية", "Privacy"), destination: URL(string: "https://tanzeelapp.surge.sh/privacy.html")!)
+            Link(tr("الخصوصية", "Privacy"), destination: AppSite.privacy)
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.white.opacity(0.6))

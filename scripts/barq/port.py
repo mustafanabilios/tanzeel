@@ -126,9 +126,9 @@ def adapt(root):
          "whether Barq's own first pages were seen")
     swap(root, "App/BarqApp.swift", "        return true\n    }\n\n    private func open(_ url: URL) {",
          "        return BarqHost.shared.playsSplash\n    }\n\n    private func open(_ url: URL) {", "when the lightning is shown")
-    swap(root, "App/BarqApp.swift", "https://mustafanabilios.github.io/Barq/support.html", "https://tanzeelapp.surge.sh/support.html",
+    swap(root, "App/BarqApp.swift", "static let help = URL(string: \"https://mustafanabilios.github.io/Barq/support.html\")!", "static var help: URL { AppSite.support }",
          "the help link")
-    swap(root, "App/BarqApp.swift", "https://mustafanabilios.github.io/Barq/privacy.html", "https://tanzeelapp.surge.sh/privacy.html",
+    swap(root, "App/BarqApp.swift", "static let privacy = URL(string: \"https://mustafanabilios.github.io/Barq/privacy.html\")!", "static var privacy: URL { AppSite.privacy }",
          "the privacy link")
 
     # 2. Settings keys and the history file get names of their own.

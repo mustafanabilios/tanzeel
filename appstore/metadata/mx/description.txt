@@ -55,4 +55,4 @@ USO RESPONSABLE
 Guarda solo archivos y medios que te pertenecen o que tienes permiso para conservar. Tanzeel no funciona con YouTube, redes sociales ni servicios de streaming, no evita DRM y no admite torrents ni directos.
 
 Términos de uso: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacidad: https://tanzeelapp.surge.sh/privacy.html
+Privacidad: https://mnapp.pages.dev/tanzeel/privacy

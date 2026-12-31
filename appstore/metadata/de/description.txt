@@ -55,4 +55,4 @@ VERANTWORTUNGSVOLLE NUTZUNG
 Sichere nur Dateien und Medien, die dir gehören oder die du behalten darfst. Tanzeel funktioniert nicht mit YouTube, sozialen Netzwerken oder Streamingdiensten, umgeht kein DRM und unterstützt weder Torrents noch Livestreams.
 
 Nutzungsbedingungen: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Datenschutz: https://tanzeelapp.surge.sh/privacy.html
+Datenschutz: https://mnapp.pages.dev/tanzeel/privacy
