@@ -585,5 +585,9 @@
 "If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "iOS uygulamayı arka planda durdurursa dosyaların daha az bağlantı ve düşük öncelikle devam eder, hız sınırın üzerine çıkabilir.",
 "A limit switches Turbo off, and turning Turbo on removes the limit.": "Sınır koymak Turbo’yu kapatır, Turbo’yu açmak sınırı kaldırır.",
 "Max %@": "En çok %@",
-"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Hıza dokun ve Tanzeel’in internetinin ne kadarını kullanabileceğini seç. Kalanı senin."
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Hıza dokun ve Tanzeel’in internetinin ne kadarını kullanabileceğini seç. Kalanı senin.",
+"Delete archive · %@": "Arşivi sil · %@",
+"Delete the archive?": "Arşiv silinsin mi?",
+"Delete archive": "Arşivi sil",
+"The files you unzipped stay.": "Çıkardığın dosyalar kalır."
 }

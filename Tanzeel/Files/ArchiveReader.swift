@@ -35,7 +35,17 @@ struct ArchiveEntry: Sendable {
     static func parts(of name: String) -> [String]? {
         let parts = name.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
             .filter { $0 != "." && $0 != ".." && !$0.contains("\0") }
-        return parts.isEmpty || parts[0] == "__MACOSX" || parts.last == ".DS_Store" ? nil : parts
+        return parts.isEmpty || parts[0] == "__MACOSX" || parts.last == ".DS_Store" ? nil : parts.map(short)
+    }
+
+    /// iOS takes names of up to 255 bytes; Windows allows Arabic ones that are far longer.
+    private static func short(_ name: String) -> String {
+        guard name.utf8.count > 240 else { return name }
+        let dot = name.lastIndex(of: ".").flatMap { name[$0...].utf8.count <= 16 && $0 != name.startIndex ? $0 : nil }
+        let end = dot.map { String(name[$0...]) } ?? ""
+        var body = dot.map { name[..<$0] } ?? name[...]
+        while body.utf8.count + end.utf8.count > 240 { body.removeLast() }
+        return body + end
     }
 }
 

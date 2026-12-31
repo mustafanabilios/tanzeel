@@ -54,7 +54,7 @@ final class ArchiveModel: Identifiable {
     @ObservationIgnored private let stop = StopFlag()
 
     var name: String { url.lastPathComponent }
-    var packedSize: Int64 { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0 }
+    var packedSize: Int64 { volumes.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }
     private(set) var outCount = 0
     var isAllOut: Bool { !allFiles.isEmpty && outCount == allFiles.count }
     func status(of node: Node) -> Status { node.entry.map { status[$0] ?? .packed } ?? .packed }
@@ -72,6 +72,19 @@ final class ArchiveModel: Identifiable {
             n += 1
         }
         return folder
+    }
+
+    /// Every file the archive consists of ("Film.part1.rar", "Film.part2.rar", …).
+    var volumes: [URL] {
+        let name = url.lastPathComponent
+        guard let mark = name.range(of: #"\.part\d+\.rar$"#, options: [.regularExpression, .caseInsensitive]) else { return [url] }
+        let base = String(name[..<mark.lowerBound])
+        let beside = (try? FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return beside.filter { other in
+            let n = other.lastPathComponent
+            guard n.hasPrefix(base), let end = n.range(of: #"\.part\d+\.rar$"#, options: [.regularExpression, .caseInsensitive]) else { return false }
+            return n[..<end.lowerBound] == base[...]
+        }
     }
 
     // MARK: - Opening

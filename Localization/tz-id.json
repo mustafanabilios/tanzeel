@@ -585,5 +585,9 @@
 "If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "Jika iOS menghentikan aplikasi di latar belakang, file kamu tetap lanjut dengan koneksi lebih sedikit dan prioritas rendah, dan kecepatannya bisa melebihi batas.",
 "A limit switches Turbo off, and turning Turbo on removes the limit.": "Batas mematikan Turbo, dan menyalakan Turbo menghapus batas.",
 "Max %@": "Maks. %@",
-"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Ketuk kecepatan dan pilih seberapa banyak internetmu yang boleh dipakai Tanzeel. Sisanya milikmu."
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Ketuk kecepatan dan pilih seberapa banyak internetmu yang boleh dipakai Tanzeel. Sisanya milikmu.",
+"Delete archive · %@": "Hapus arsip · %@",
+"Delete the archive?": "Hapus arsip ini?",
+"Delete archive": "Hapus arsip",
+"The files you unzipped stay.": "File yang sudah kamu ekstrak tetap ada."
 }

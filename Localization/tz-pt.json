@@ -584,5 +584,9 @@
 "If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "Se o iOS parar o app em segundo plano, seus arquivos continuam com menos conexões e prioridade baixa, e a velocidade pode passar do limite.",
 "A limit switches Turbo off, and turning Turbo on removes the limit.": "Um limite desliga o Turbo, e ligar o Turbo remove o limite.",
 "Max %@": "Máx. %@",
-"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Toque na velocidade e escolha quanto da sua internet o Tanzeel pode usar. O resto é seu."
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Toque na velocidade e escolha quanto da sua internet o Tanzeel pode usar. O resto é seu.",
+"Delete archive · %@": "Apagar compactado · %@",
+"Delete the archive?": "Apagar o arquivo compactado?",
+"Delete archive": "Apagar compactado",
+"The files you unzipped stay.": "Os arquivos que você descompactou ficam."
 }

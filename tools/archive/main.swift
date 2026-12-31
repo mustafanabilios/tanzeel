@@ -33,7 +33,9 @@ check(big.entries.count == 70_001, "ZIP64 with \(big.entries.count) entries, lis
 check(same(take(big, "big/text.txt", "64.txt"), "chapter.txt"), "ZIP64 entry, identical")
 check((try? String(contentsOf: take(big, "many/69/69999.txt", "last.txt").get(), encoding: .utf8)) == "69999", "the last of 70,000")
 let evil = try open("evil.zip").get()
-check(evil.entries.map(\.path) == ["outside.txt", "abs/inside.txt", "win/dir/file.txt"], "nothing leads outside: \(evil.entries.map(\.path))")
+check(Array(evil.entries.map(\.path).prefix(3)) == ["outside.txt", "abs/inside.txt", "win/dir/file.txt"], "nothing leads outside")
+let long = evil.entries.last?.path ?? ""
+check(long.hasSuffix(".pdf") && long.utf8.count <= 240 && (try? String(contentsOf: take(evil, long, long).get(), encoding: .utf8)) == "long", "a name of 600 bytes is shortened: \(long.utf8.count)")
 check(failure(take(try open("damaged.zip").get(), "photos/2026/a.bin", "bad.bin")) == .corrupt, "one wrong bit is noticed")
 check(same(take(try open("damaged.zip").get(), "photos/2026/b.bin", "good.bin"), "a.bin"), "… and the other files still come out")
 check(failure(take(try open("bomb.zip").get(), "photos/2026/b.bin", "bomb.bin")) == .corrupt, "bigger than it says: stopped")

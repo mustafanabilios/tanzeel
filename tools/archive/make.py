@@ -16,7 +16,7 @@ with zipfile.ZipFile(at("zip64.zip"), "w", zipfile.ZIP_DEFLATED) as z:
     with z.open(zipfile.ZipInfo("big/text.txt"), "w", force_zip64=True) as f: f.write(text)
     for i in range(70_000): z.writestr(f"many/{i // 1000}/{i}.txt", str(i))
 with zipfile.ZipFile(at("evil.zip"), "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("../../outside.txt", b"no"); z.writestr("/abs/inside.txt", b"yes"); z.writestr("win\\dir\\file.txt", b"win")
+    z.writestr("../../outside.txt", b"no"); z.writestr("/abs/inside.txt", b"yes"); z.writestr("win\\dir\\file.txt", b"win"); z.writestr("م" * 300 + ".pdf", b"long")
 def patched(name, change):
     raw = bytearray(open(at("mixed.zip"), "rb").read()); change(raw); open(at(name), "wb").write(raw)
 def central(raw, wanted):

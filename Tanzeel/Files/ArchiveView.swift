@@ -9,6 +9,7 @@ struct ArchiveView: View {
     @State private var picked: Set<Int> = []
     @State private var preview: URL?
     @State private var password = ""
+    @State private var deleting = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -106,7 +107,24 @@ struct ArchiveView: View {
                         } label: { Text(tr("اعرضها بملفاتي", "Show in My Files")).frame(maxWidth: .infinity) }
                             .buttonStyle(.glassProminent)
                     }
-                    if !model.isAllOut {
+                    if model.isAllOut {
+                        // Both copies on the phone: the packed one isn't needed any more.
+                        Button { deleting = true } label: {
+                            Text(tr("احذف المضغوط · \(TanzeelFormat.bytes(model.packedSize))", "Delete archive · \(TanzeelFormat.bytes(model.packedSize))")).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(.red)
+                        .confirmationDialog(tr("حذف الملف المضغوط؟", "Delete the archive?"), isPresented: $deleting, titleVisibility: .visible) {
+                            Button(tr("احذف المضغوط", "Delete archive"), role: .destructive) {
+                                FileActions.delete(model.volumes)
+                                dismiss()
+                                AppRouter.shared.reveal(model.folder)
+                            }
+                            Button(tr("إلغاء", "Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(tr("الملفات اللي فكّيتها بتضل عندك.", "The files you unzipped stay."))
+                        }
+                    } else {
                         Button { model.unpack(model.allFiles.compactMap(\.entry)) } label: {
                             Text(model.outCount > 0 ? tr("فك الباقي · \(TanzeelFormat.bytes(model.totalSize - model.outSize))", "Unzip the rest · \(TanzeelFormat.bytes(model.totalSize - model.outSize))")
                                  : tr("فك الكل · \(TanzeelFormat.bytes(model.totalSize))", "Unzip all · \(TanzeelFormat.bytes(model.totalSize))"))
