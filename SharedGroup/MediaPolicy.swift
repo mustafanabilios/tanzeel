@@ -5,16 +5,16 @@ import Foundation
 enum MediaPolicy {
     static let blockedDomains: [String] = [
         // Restored for the App Store build (1.3.2) — guideline 5.2.3.
-        "youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com",
+        "youtube.com", "youtu.be",
         "vimeo.com", "vimeocdn.com",
         "soundcloud.com", "sndcdn.com",
-        "facebook.com", "fbcdn.net",
+        "facebook.com",
         "spotify.com", "scdn.co",
         "music.apple.com",
         "netflix.com", "nflxvideo.net",
         "primevideo.com", "disneyplus.com", "hulu.com",
-        "tiktok.com", "tiktokcdn.com",
-        "instagram.com", "cdninstagram.com",
+        "tiktok.com",
+        "instagram.com",
     ]
 
     static func isBlocked(_ url: URL?) -> Bool {
