@@ -256,6 +256,16 @@ struct FolderView: View {
     private final class Reader {
         var task: Task<Void, Never>?
         var wanted = 0
+        /// Counting the space goes on beside it: with thousands of files it takes seconds, and new files shouldn't wait for it.
+        var space: Task<Void, Never>?
+        var spaceAgain = false
+
+        func stop() {
+            task?.cancel()
+            task = nil
+            space?.cancel()
+            space = nil
+        }
     }
 
     private struct MoveRequest: Identifiable {
@@ -365,8 +375,7 @@ struct FolderView: View {
         }
         .onDisappear {
             watcher.stop()
-            reader.task?.cancel()
-            reader.task = nil
+            reader.stop()
         }
         .onChange(of: TransferBoard.shared.lastFinish) { _, _ in reload(after: 0.15) }
         .onChange(of: BarqHost.shared.filesVersion) { _, _ in reload() }
@@ -676,12 +685,24 @@ struct FolderView: View {
                 #if DEBUG
                 FolderReader.reads += 1
                 #endif
-                guard isRoot, done == reader.wanted else { continue }
+            }
+            reader.task = nil
+            if isRoot { countSpace() }
+        }
+    }
+
+    private func countSpace() {
+        let reader = reader
+        reader.spaceAgain = true
+        guard reader.space == nil else { return }
+        reader.space = Task {
+            while reader.spaceAgain {
+                reader.spaceAgain = false
                 let space = await Task.detached(priority: .utility) { FolderReader.storage() }.value
                 guard !Task.isCancelled else { return }
                 storage = space
             }
-            reader.task = nil
+            reader.space = nil
         }
     }
 

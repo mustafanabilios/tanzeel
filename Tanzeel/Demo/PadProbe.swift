@@ -366,6 +366,8 @@ enum PadProbe {
         item.pieces = DownloadManager.demoPieces(total: item.totalBytes, count: 16)
         manager.probePut(item)
         await pause(1.5)
+        let pill = frames["speed-pill"] ?? .zero
+        check("transfers: the page is as wide as the screen", pill.width > 60 && pill.minX >= 0 && pill.maxX <= window.width, "x\(Int(pill.minX)) \(Int(pill.width)) of \(Int(window.width))")
         let changes = board.changes, publishes = board.publishes, draws = TransferBoard.rowDraws, start = Date()
         var n = 0
         while Date().timeIntervalSince(start) < 6 {
@@ -435,7 +437,7 @@ enum PadProbe {
         let offer = ClipboardOffer.shared, link = URL(string: "https://example.com/files/film.mp4")!
         AppRouter.shared.tab = .downloads
         UIPasteboard.general.string = "see " + link.absoluteString
-        let came = await until(15) { offer.hasLink }
+        let came = await until(30) { offer.hasLink }
         check("paste: a copied link is noticed", came)
         let shown = await until(10) { frames["paste-offer"] != nil }
         await pause(1)

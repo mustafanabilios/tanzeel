@@ -512,13 +512,18 @@ struct AmbientBackground: View {
     private static let fade: [Double] = [0.715, 0.675, 0.568, 0.42, 0.268, 0.146, 0.067, 0.026, 0]
 
     var body: some View {
-        ZStack {
-            Color(.systemGroupedBackground)
-            glow(.teal, 0.35, reach: 454, x: 140, y: -260)
-            glow(.indigo, 0.30, reach: 434, x: -150, y: 120)
-            glow(.cyan, 0.22, reach: 392, x: 120, y: 380)
-        }
-        .ignoresSafeArea()
+        // An overlay: the glows are wider than the screen and must not make anything else as wide.
+        Color(.systemGroupedBackground)
+            .overlay {
+                ZStack {
+                    glow(.teal, 0.35, reach: 454, x: 140, y: -260)
+                    glow(.indigo, 0.30, reach: 434, x: -150, y: 120)
+                    glow(.cyan, 0.22, reach: 392, x: 120, y: 380)
+                }
+            }
+            .clipped()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 
     private func glow(_ color: Color, _ strength: Double, reach: CGFloat, x: CGFloat, y: CGFloat) -> some View {

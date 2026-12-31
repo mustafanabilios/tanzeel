@@ -24,10 +24,15 @@ final class ClipboardOffer {
         let board = UIPasteboard.general
         let count = board.changeCount
         guard count != handled else { return show(false) }
-        let found = (try? await board.detectedPatterns(for: [\.probableWebURL])) ?? []
+        var found = try? await board.detectedPatterns(for: [\.probableWebURL])
+        if found == nil {
+            // (Right after starting, iOS sometimes has no answer yet.)
+            try? await Task.sleep(for: .seconds(1))
+            found = try? await board.detectedPatterns(for: [\.probableWebURL])
+        }
         guard count == board.changeCount, count != handled else { return }
         // (Tanzeel and some other apps copy a link only as a link, and the question is about texts.)
-        show(found.contains(\.probableWebURL) || board.contains(pasteboardTypes: [UTType.url.identifier]))
+        show(found?.contains(\.probableWebURL) == true || board.contains(pasteboardTypes: [UTType.url.identifier]))
     }
 
     /// Used, closed, or copied from Tanzeel itself.
