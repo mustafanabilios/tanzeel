@@ -43,13 +43,15 @@ enum MerulaProbe {
         let runs = await until(60) { merula.report.phase == "playing" && merula.report.time > 0.5 }
         let from = merula.report.time
         await pause(seconds)
-        return runs && merula.report.time > from + seconds * 0.4
+        // A busy test machine may need longer, but the clock has to move.
+        return await until(20) { merula.report.time > from + seconds * 0.4 } && runs
     }
 
     private static func leave() async {
+        let version = host.version
         host.close()
-        _ = await until(10) { !host.isOpen }
-        await pause(1.5)
+        _ = await until(20) { host.version != version }
+        await pause(0.5)
     }
 
     private static func pro() async {
@@ -65,8 +67,9 @@ enum MerulaProbe {
         check("the card offers to go on", merula.unfinished().first?.url?.lastPathComponent == film, "\(merula.unfinished().first.map { "\($0.title) \($0.progress) \($0.remaining)" } ?? "nothing")")
         check("opens again", await plays(film), now)
         check("goes on where it stopped", merula.report.time > stopped - 15, "\(Int(stopped)) → \(now)")
-        await leave()
-        check("webm plays", await plays("wide.webm"), now)
+        // The next one is tapped while the last one is still closing.
+        host.close()
+        check("webm plays, tapped while the film was closing", await plays("wide.webm"), now)
         await leave()
         check("avi plays", await plays("old.avi"), now)
         await leave()
@@ -166,7 +169,7 @@ enum MerulaProbe {
         check("another file has minutes of its own", await plays("old.avi"), now)
         await leave()
         host.open(file("clip.mp4"))
-        check("an mp4 too, from the long-press menu", await until(40) { merula.report.phase == "playing" && merula.report.time > 0.5 }, now)
+        check("an mp4 too, from the long-press menu", await until(40) { merula.nowPlaying?.title.lowercased().contains("clip") == true && merula.report.phase == "playing" && merula.report.time > 0.5 }, now)
         await leave()
     }
 }

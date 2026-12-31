@@ -18,7 +18,7 @@ final class MerulaHost {
     private static let placesKey = "merula.places"
 
     /// The full-screen cover.
-    var isOpen = false
+    var isOpen = false { didSet { if oldValue, !isOpen { closingSince = Date() } } }
     private(set) var stage = Stage.player
     /// Goes up when Merula closes, so the card in My Files reads the last position again.
     private(set) var version = 0
@@ -27,6 +27,15 @@ final class MerulaHost {
     private var pending: (url: URL, among: [URL])?
     private var isStarting = false
     private var openWhenGone = false
+    /// The cover is still sliding away, and what it showed stops when it has gone. A tap in that moment waits for it.
+    private var closingSince: Date?
+    private var tapWhileClosing: (open: () -> Void, at: Date)?
+
+    private func waits(_ open: @escaping () -> Void) -> Bool {
+        guard let closingSince, Date().timeIntervalSince(closingSince) < 5 else { return false }
+        tapWhileClosing = (open, Date())
+        return true
+    }
     /// A transfer that is being watched while it arrives, and the address Merula reads it from.
     private(set) var stream: (id: UUID, url: URL?)?
     private var waiting: Task<Void, Never>?
@@ -77,7 +86,7 @@ final class MerulaHost {
     }
 
     func open(_ url: URL, among: [URL] = [], fromStart: Bool = false) {
-        guard !isOpen, !isStarting else { return }
+        guard !isOpen, !isStarting, !waits({ self.open(url, among: among, fromStart: fromStart) }) else { return }
         isStarting = true
         prepareLanguage()
         pending = (url, among)
@@ -96,7 +105,7 @@ final class MerulaHost {
 
     /// Merula with its own library. First time: one page about what it is.
     func openLibrary() {
-        guard !isOpen, !isStarting else { return }
+        guard !isOpen, !isStarting, !waits({ self.openLibrary() }) else { return }
         prepareLanguage()
         pending = nil
         if defaults.bool(forKey: Self.tourKey) { showLibrary() } else { stage = .tour }
@@ -124,7 +133,7 @@ final class MerulaHost {
 
     /// The bar above the tabs was tapped, or a film comes back from its own window.
     func showNowPlaying() {
-        guard !isOpen, merula.nowPlaying != nil else { return }
+        guard !isOpen, merula.nowPlaying != nil, !waits({ self.showNowPlaying() }) else { return }
         prepareLanguage()
         merula.showNowPlaying()
         stage = .player
@@ -135,7 +144,7 @@ final class MerulaHost {
 
     /// Formats Apple's player doesn't know, watched while the rest arrives.
     func watch(_ item: DownloadItem) {
-        guard !isOpen, !isStarting else { return }
+        guard !isOpen, !isStarting, !waits({ self.watch(item) }) else { return }
         prepareLanguage()
         pending = nil
         stage = .preparing
@@ -219,6 +228,11 @@ final class MerulaHost {
         merula.closed()
         pending = nil
         version += 1
+        closingSince = nil
+        if let tap = tapWhileClosing {
+            tapWhileClosing = nil
+            if Date().timeIntervalSince(tap.at) < 8 { tap.open() }
+        }
     }
 }
 
