@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var filter: Filter = .all
     @State private var paywall: PaywallReason?
     @State private var showQueue = false
+    @State private var showLimit = false
     @State private var showingPrivate = false
     /// The file whose details are open beside the list (wide iPad pane).
     @State private var selected: UUID?
@@ -78,6 +79,7 @@ struct ContentView: View {
             .sheet(isPresented: $showQueue) {
                 TransferQueueView()
             }
+            .sheet(isPresented: $showLimit) { SpeedLimitSheet() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowQueue)) { _ in showQueue = true }
             #endif
@@ -138,7 +140,7 @@ struct ContentView: View {
     private var downloadsList: some View {
         List {
             Section {
-                SummaryCard(snapshot: manager.snapshot)
+                SummaryCard(snapshot: manager.snapshot) { showLimit = true }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -320,6 +322,11 @@ struct ContentView: View {
                     showQueue = true
                 } label: {
                     Label(tr("ترتيب النقل", "Transfer order"), systemImage: "list.number")
+                }
+                Button {
+                    showLimit = true
+                } label: {
+                    Label(tr("حد السرعة", "Speed limit"), systemImage: "gauge.with.dots.needle.33percent")
                 }
                 Button {
                     manager.resumeAll()

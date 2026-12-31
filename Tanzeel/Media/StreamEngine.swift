@@ -521,6 +521,15 @@ final class StreamEngine: NSObject {
         return (jobs[id]?.bytes ?? 0) + live.values.reduce(0, +)
     }
 
+    /// Everything that is on its way, for the speed limit.
+    var liveTasks: [URLSessionTask] { running.values.flatMap(\.values) + fast.values.flatMap(\.values) }
+    /// Waiting for its turn under a speed limit isn't silence.
+    func heldBackByLimit() {
+        let now = Self.now
+        for id in running.keys { beat[id] = now }
+        meter.restartClocks()
+    }
+
     /// Takes back every request to this server that hasn't begun; they're queued again for when
     /// its wait is over. What is already arriving goes on.
     func holdRequests(to url: URL) {
@@ -589,6 +598,7 @@ final class StreamEngine: NSObject {
 
     private func makeRequest(_ segment: StreamSegment, job: StreamJob) -> URLRequest {
         var request = URLRequest(url: segment.url)
+        if SpeedLimiter.shared.isOn { request.networkServiceType = .background }
         request.setValue("Tanzeel/1.0 (iPhone; iOS)", forHTTPHeaderField: "User-Agent")
         for (field, value) in job.headers { request.setValue(value, forHTTPHeaderField: field) }
         if job.headers.keys.contains(where: { $0.caseInsensitiveCompare("Cookie") == .orderedSame }) {
@@ -731,6 +741,7 @@ final class StreamEngine: NSObject {
 
     private func attach(_ tasks: [URLSessionTask], lane: Int) {
         for task in tasks {
+            if task.state == .suspended { task.resume() } // paused by a speed limit when the app was closed
             guard let tag = SegmentTag(task.taskDescription), let job = jobs[tag.id],
                   job.lane == lane, !paused.contains(tag.id),
                   let download = task as? URLSessionDownloadTask else {

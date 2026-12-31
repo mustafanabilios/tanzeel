@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var activitiesAllowed = true
     @State private var redeemingCode = false
     @AppStorage(AppSettings.turboKey) private var turbo = false
+    @State private var showLimit = false
 
     var body: some View {
         NavigationStack {
@@ -79,7 +80,10 @@ struct SettingsView: View {
                     }
                     .animation(.smooth, value: maxConnections)
                     Toggle(isOn: Binding(get: { turbo && pro.isPro }, set: { on in
-                        if pro.isPro { turbo = on } else { paywall = .speed }
+                        if pro.isPro {
+                            if on { SpeedLimiter.shared.set(0) }
+                            turbo = on
+                        } else { paywall = .speed }
                     })) {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
@@ -96,6 +100,16 @@ struct SettingsView: View {
                             Image(systemName: "flame.fill").foregroundStyle(.orange)
                         }
                     }
+                    Button { showLimit = true } label: {
+                        LabeledContent {
+                            Text(SpeedLimiter.shared.isOn ? TanzeelFormat.speed(Double(SpeedLimiter.shared.limit)) : tr("بدون حد", "No limit"))
+                                .monospacedDigit()
+                        } label: {
+                            Label(tr("حد السرعة", "Speed limit"), systemImage: "gauge.with.dots.needle.33percent")
+                        }
+                    }
+                    .tint(.primary)
+                    .sheet(isPresented: $showLimit) { SpeedLimitSheet() }
                     FilesAtOnceControl(paywall: $paywall)
                 } header: {
                     Text(tr("الشبكة والتسريع", "Network & acceleration"))

@@ -105,6 +105,7 @@ final class ContinuedProcessingController {
         lastSubtitle = ""
         continued.progress.totalUnitCount = 1000
         DiagnosticsLog.add("continued task started")
+        SpeedLimiter.shared.appIsBack()
         continued.expirationHandler = {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -125,6 +126,8 @@ final class ContinuedProcessingController {
         guard let task else { return }
         DiagnosticsLog.add("continued task finished success=\(success)")
         self.task = nil
+        // Nothing keeps the app running any more.
+        if !TransferHealth.inFront { SpeedLimiter.shared.appIsLeaving() }
         lastSubtitle = ""
         task.progress.completedUnitCount = task.progress.totalUnitCount
         task.setTaskCompleted(success: success)

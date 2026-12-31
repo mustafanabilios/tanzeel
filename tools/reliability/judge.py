@@ -49,6 +49,14 @@ if scenario.startswith(("uneven", "strict", "narrow", "bucket")):
         shown = [got[x][1] for x in at if got[x][1] > 0]; flips = sum(1 for p, q in zip(shown, shown[1:]) if max(p, q) > 4 * max(1, min(p, q)))
         extra += f" average={mean/1000:.0f}KB/s median={rates[len(rates)//2]/1000:.0f}KB/s crawling={100*sum(r < mean/4 for r in rates)/len(rates):.0f}%_of_time jumps_shown={flips}"
     extra += f" requests={stats.get('requests')} refused={stats.get('refused')}"
+if mode.startswith("limit"):
+    # What left the server, second by second: at the limit while the app runs, never standing still.
+    limit = int(mode.split("=")[1]) * 1024; sent = {int(k): v for k, v in stats.get("second", {}).items()}
+    if sent:
+        a, b = min(sent), max(sent); flow = [sent.get(s, 0) for s in range(a, b + 1)]
+        tens = [sum(flow[i:i + 10]) / 10 for i in range(5, max(6, len(flow) - 10))]
+        extra += f" limit={limit//1024} average={sum(flow)/len(flow)/1024:.0f}KB/s fastest_ten_seconds={max(tens)/1024:.0f} slowest_ten={min(tens)/1024:.0f}"
+        if mode.startswith("limit=") and not 0.8 * limit < sum(flow[3:]) / max(1, len(flow) - 3) < 1.2 * limit: ok = False
 if extras: extra += f" extras_max={extras}"
 if scenario.startswith(("busy", "once")):
     extra += f" asked_too_early={stats.get('early')}"
@@ -66,7 +74,7 @@ if "AWAY" in marks and mode != "mergekill":
     before = rows[marks["AWAY"] - 1][2]; after = rows[min(marks["BACK"], len(rows) - 1)][2]
     settled = max(r[2] for r in rows[marks["BACK"]:marks["BACK"] + 6]) if rows[marks["BACK"]:] else after
     extra += f" left_at={before}% first_seen_back={after}% after_5s={settled}%"
-    if mode == "kill":
+    if "kill" in mode:
         extra += f" reopened={relaunched}"
         ok = ok and relaunched and marks["BACK"] < len(rows)
     if settled < before - 1: ok = False; extra += " LOST PROGRESS"

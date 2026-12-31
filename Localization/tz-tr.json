@@ -576,5 +576,14 @@
 "Tap the file you need to unzip just that one. This archive is packed in one piece, so files near its end take longer.": "Yalnızca ihtiyacın olan dosyayı çıkarmak için ona dokun. Bu arşiv tek parça hâlinde sıkıştırılmış, bu yüzden sondaki dosyalar daha uzun sürer.",
 "Look inside a ZIP or RAR": "ZIP veya RAR’ın içine bak",
 "Open any ZIP or RAR from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need.": "WhatsApp, Mail veya Dosyalar uygulamasındaki bir ZIP ya da RAR’ı Tanzeel ile aç, içine bak ve yalnızca ihtiyacın olanı çıkar.",
-"Software licenses": "Yazılım lisansları"
+"Software licenses": "Yazılım lisansları",
+"No limit": "Sınır yok",
+"Right now: %@": "Şu an: %@",
+"For all files together": "Tüm dosyalar için birlikte",
+"Speed limit": "Hız sınırı",
+"The rest of your internet stays free for browsing, videos and other apps.": "İnternetinin kalanı gezinme, videolar ve diğer uygulamalar için boş kalır.",
+"If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "iOS uygulamayı arka planda durdurursa dosyaların daha az bağlantı ve düşük öncelikle devam eder, hız sınırın üzerine çıkabilir.",
+"A limit switches Turbo off, and turning Turbo on removes the limit.": "Sınır koymak Turbo’yu kapatır, Turbo’yu açmak sınırı kaldırır.",
+"Max %@": "En çok %@",
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Hıza dokun ve Tanzeel’in internetinin ne kadarını kullanabileceğini seç. Kalanı senin."
 }

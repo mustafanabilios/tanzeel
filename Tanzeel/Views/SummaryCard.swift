@@ -3,6 +3,8 @@ import SwiftUI
 /// Header card: overall progress of the current batch, speed, time left and counts.
 struct SummaryCard: View {
     let snapshot: DownloadSnapshot
+    var onSpeed: () -> Void = {}
+    private var limiter: SpeedLimiter { SpeedLimiter.shared }
 
     private var headline: String {
         if snapshot.activeCount > 0 {
@@ -55,7 +57,14 @@ struct SummaryCard: View {
                 .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 28))
 
                 HStack(spacing: 12) {
-                    StatPill(symbol: "speedometer", title: tr("السرعة", "Speed"), value: TanzeelFormat.speed(snapshot.speed))
+                    Button(action: onSpeed) {
+                        StatPill(symbol: limiter.isOn ? "gauge.with.dots.needle.33percent" : "speedometer",
+                                 title: limiter.isOn ? tr("حد \(TanzeelFormat.speed(Double(limiter.limit)))", "Max \(TanzeelFormat.speed(Double(limiter.limit)))") : tr("السرعة", "Speed"),
+                                 value: TanzeelFormat.speed(snapshot.speed), tint: limiter.isOn ? .green : nil, opens: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("حد السرعة", "Speed limit"))
+                    .measured("speed-pill")
                     StatPill(symbol: "clock", title: tr("المتبقي", "Time left"), value: TanzeelFormat.duration(snapshot.eta))
                     StatPill(symbol: "checkmark.circle",
                              title: tr("المكتمل", "Done"),
@@ -70,12 +79,20 @@ private struct StatPill: View {
     let symbol: String
     let title: String
     let value: String
+    var tint: Color?
+    /// Has something behind it.
+    var opens = false
 
     var body: some View {
         VStack(spacing: 4) {
-            Label(title, systemImage: symbol)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 3) {
+                Label(title, systemImage: symbol)
+                if opens { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).accessibilityHidden(true) }
+            }
+            .font(.caption2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
@@ -84,6 +101,8 @@ private struct StatPill: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 4)
+        .glassEffect(tint.map { .regular.tint($0.opacity(0.14)) } ?? .regular, in: .rect(cornerRadius: 18))
+        .contentShape(.rect(cornerRadius: 18))
     }
 }

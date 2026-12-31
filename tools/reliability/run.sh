@@ -5,6 +5,7 @@
 #        pro    Pro, 8 connections       turbo  Pro with Turbo       play  watch while it arrives
 #        two    two files together, with Turbo
 #        mergekill  close the app while it joins the parts, open it again
+#        limit=<KB/s>, limitbg=<KB/s>, limitkill=<KB/s>  with a speed limit; leave / close the app
 #        full   the phone runs out of space while the parts are joined, then has room again
 #        refresh=<scenario>  at 40 %, continue from the same file on that scenario's link
 set -u
@@ -30,6 +31,7 @@ case "$MODE" in
   two) ARGS+=(-pro.unlocked YES -settings.turbo YES -ReliabilityTwo YES);;
   mergekill) ARGS+=(-ReliabilitySlowMerge 0.8);;
   full) ARGS+=(-ReliabilityDiskFull 5);;
+  limit=*|limitbg=*|limitkill=*) ARGS+=(-pro.unlocked YES -settings.speedLimit "$(( ${MODE#*=} * 1024 ))");;
   refresh=*) ARGS+=(-ReliabilityRefresh "http://127.0.0.1:8099/${MODE#refresh=}/file.bin");;
 esac
 xcrun simctl launch "$UDID" "$BID" "${ARGS[@]}" >/dev/null
@@ -40,10 +42,11 @@ except OSError: v=[]
 sys.exit(0 if v and v[-1] >= float(sys.argv[2]) else 1)
 PY
 }
-if [ "$MODE" = bg ] || [ "$MODE" = kill ]; then
+LEAVE="$MODE"; case "$MODE" in limitbg=*) LEAVE=bg;; limitkill=*) LEAVE=kill;; esac
+if [ "$LEAVE" = bg ] || [ "$LEAVE" = kill ]; then
   for i in $(seq 1 120); do reached 25 && break; sleep 1; done
   echo "AWAY" >> "$SUP/reliability.log"; echo "=== AWAY ($MODE)" >> server.log
-  if [ "$MODE" = bg ]; then xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 40; echo "=== BACK" >> server.log; echo "BACK" >> "$SUP/reliability.log"; xcrun simctl launch "$UDID" "$BID" >/dev/null
+  if [ "$LEAVE" = bg ]; then xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 40; echo "=== BACK" >> server.log; echo "BACK" >> "$SUP/reliability.log"; xcrun simctl launch "$UDID" "$BID" >/dev/null
   else
     pid() { pgrep -f "Tanzeel.app/Tanzeel" | tr '\n' ' '; }
     echo "pid before: $(pid)" | tee -a kill.log
@@ -72,7 +75,7 @@ curl -s http://127.0.0.1:8099/stats > stats.json
 echo "===== $FULL"; cp "$SUP/reliability.log" rel.log 2>/dev/null
 python3 "$HERE/judge.py" "$SUP/reliability.log" "$S" "$MEDIA" "$MODE"; CODE=$?
 [ "$MODE" = play ] && grep -E "PLAY|OPENED|CLOSED" "$SUP/reliability.log" | awk 'NR%4==1' | head -40
-if [ "$MODE" = kill ]; then cat kill.log; grep -n -A3 "AWAY\|BACK\|RELAUNCHED" "$SUP/reliability.log" | cut -c1-140 | head -20
+if [ "$LEAVE" = kill ]; then cat kill.log; grep -n -A3 "AWAY\|BACK\|RELAUNCHED" "$SUP/reliability.log" | cut -c1-140 | head -20
   for f in $(ls -t ~/Library/Logs/DiagnosticReports/Tanzeel*.ips 2>/dev/null | head -2); do echo "CRASH $f"; python3 "$HERE/crash.py" "$f"; done; fi
 echo "--- progress"; grep -E "percent=" "$SUP/reliability.log" | awk 'NR%4==1' | sed 's/ lane=.*note=/ note=/; s/ error=.*//' | cut -c1-110 | head -60
 echo "load: $(uptime)"

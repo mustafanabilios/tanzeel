@@ -576,5 +576,14 @@
 "Tap the file you need to unzip just that one. This archive is packed in one piece, so files near its end take longer.": "Ketuk file yang kamu perlukan untuk mengekstrak file itu saja. Arsip ini dikemas jadi satu kesatuan, jadi file di bagian akhir butuh waktu lebih lama.",
 "Look inside a ZIP or RAR": "Lihat isi file ZIP atau RAR",
 "Open any ZIP or RAR from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need.": "Buka ZIP atau RAR dari WhatsApp, Mail, atau app File dengan Tanzeel, lihat isinya, dan ekstrak yang kamu perlukan saja.",
-"Software licenses": "Lisensi perangkat lunak"
+"Software licenses": "Lisensi perangkat lunak",
+"No limit": "Tanpa batas",
+"Right now: %@": "Saat ini: %@",
+"For all files together": "Untuk semua file sekaligus",
+"Speed limit": "Batas kecepatan",
+"The rest of your internet stays free for browsing, videos and other apps.": "Sisa internetmu tetap bebas untuk menjelajah, menonton video, dan aplikasi lain.",
+"If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "Jika iOS menghentikan aplikasi di latar belakang, file kamu tetap lanjut dengan koneksi lebih sedikit dan prioritas rendah, dan kecepatannya bisa melebihi batas.",
+"A limit switches Turbo off, and turning Turbo on removes the limit.": "Batas mematikan Turbo, dan menyalakan Turbo menghapus batas.",
+"Max %@": "Maks. %@",
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Ketuk kecepatan dan pilih seberapa banyak internetmu yang boleh dipakai Tanzeel. Sisanya milikmu."
 }

@@ -24,6 +24,10 @@ final class WhatsNew {
 
     static var items: [Item] {
         [
+            Item(symbol: "gauge.with.dots.needle.33percent", tint: .green,
+                 title: tr("حد السرعة", "Speed limit"),
+                 text: tr("اضغط على السرعة واختار كم بياخد Tanzeel من النت، والباقي بيضل إلك.",
+                          "Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.")),
             Item(symbol: "ipad.landscape", tint: .teal,
                  title: tr("Tanzeel صار للآيباد", "Tanzeel is on the iPad"),
                  text: tr("المتصفح والنقل وملفاتك جنب بعض بنفس الشاشة، وتفاصيل كل ملف قدامك.",
@@ -32,7 +36,7 @@ final class WhatsNew {
                  title: tr("شوف جوّا الملف المضغوط ZIP وRAR", "Look inside a ZIP or RAR"),
                  text: tr("افتحه، وفك بس الملف اللي بدك إياه. الباقي بيضل مضغوط وبتوفر مساحة.",
                           "Open it and unzip just the file you need. The rest stays packed and saves space.")),
-            Item(symbol: "speedometer", tint: .green,
+            Item(symbol: "speedometer", tint: .mint,
                  title: tr("سرعة أثبت مع الروابط الصعبة", "Steadier on difficult links"),
                  text: tr("الاتصال البطيء بيتبدّل لحاله، والوقت المتبقي ما عاد ينط.",
                           "Slow connections are replaced by themselves, and the time left no longer jumps around.")),

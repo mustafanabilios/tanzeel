@@ -23,13 +23,14 @@ flaky      no ranges, and the first two requests get a 503 without a time
 uneven     every request gets its own speed: some fly, most crawl for as long as they last (a bad link)
 strict     the same, and for the first 25 s more than two connections at once get a 403; later six may
 narrow     never more than two connections at once, each at a decent speed
+quick      4 MB/s per connection (for the speed limit)
 bucket     a quick start, then a tiny line for everybody together: a new connection never helps
 Each fault happens once per segment/range, so a healthy client always finishes.
 /mark starts counting again, /stats says what was sent since the start and since the mark."""
 import email.utils, http.server, hashlib, json, os, re, sys, threading, time
 MEDIA, PORT = sys.argv[1], int(sys.argv[2])
 RATE = 350_000  # bytes/s per connection
-RATES = {"capped": 90_000}  # a site that limits each connection
+RATES = {"capped": 90_000, "quick": 4_000_000}  # a site that limits each connection
 SHARED = 700_000  # bytes/s for everybody together
 SIZE = 24 << 20
 def noise(seed, size): return b"".join(hashlib.sha256(f"{seed}{i}".encode()).digest() for i in range(size // 32))
@@ -42,6 +43,7 @@ note_hash("big", BIG); note_hash("file", BLOB); note_hash("changed", SECOND); no
 FILM = os.path.join(MEDIA, "film.mp4")
 if os.path.exists(FILM): note_hash("film", open(FILM, "rb").read())
 seen, lock, token = {}, threading.Lock(), {}
+second = {}  # bytes that left in each second, for the speed limit
 stats = {"refused": 0, "sent": 0, "requests": 0, "early": 0, "since_mark": 0, "requests_since_mark": 0}
 switched, busy, line = {}, {}, [0.0]
 T0 = time.time()
@@ -87,6 +89,7 @@ class H(http.server.BaseHTTPRequestHandler):
             time.sleep(max(0, wait))
         self.wfile.write(data); self.wfile.flush()
         with lock: stats["sent"] += len(data); stats["since_mark"] += len(data)
+        with lock: at = int(time.time() - T0); second[at] = second.get(at, 0) + len(data)
         if sc != "shared": time.sleep(len(data) / getattr(self, "speed", RATES.get(sc, RATE)))
     def version(self, sc, name, blob):
         """The file this scenario serves right now, and its ETag."""
@@ -101,10 +104,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if sc == "other": return SECOND, '"other"'
         return BLOB, f'"{name}-{len(BLOB)}"'
     def serve(self):
-        if self.path == "/stats": return self.say(stats)
+        if self.path == "/stats": return self.say({**stats, "second": second})
         if self.path == "/mark":
             with lock: stats["since_mark"] = stats["requests_since_mark"] = 0
-            print("=== MARK", flush=True); return self.say(stats)
+            print("=== MARK", flush=True); return self.say({**stats, "second": second})
         m = re.match(r"/(\w+)/(?:t(\d+)/)?([\w.\-]+)", self.path)
         if not m: return self.error(404)
         sc, tok, name = m.groups()

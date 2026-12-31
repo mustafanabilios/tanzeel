@@ -1,6 +1,6 @@
 // Fast checks of the engine parts that need no phone: joining (killed at random moments, full
 // disk), Retry-After, and Turbo's decisions against simulated lines.
-//   swiftc tools/engine-tests/main.swift Tanzeel/Core/{PartJoiner,ServerWait,TurboGovernor,Pace}.swift -o t && ./t
+//   swiftc tools/engine-tests/main.swift Tanzeel/Core/{PartJoiner,ServerWait,TurboGovernor,Pace,SpeedGate}.swift -o t && ./t
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -220,5 +220,43 @@ up = climb(seconds: 300) { $0 < 60 ? 2 : 8 }
 check(up.allowed.last! == 6, "climb: busy for a minute → back to all of them")
 var shut = GentleClimb(); _ = shut.tick(now: 1, delivering: 0, cap: 6); shut.close()
 check((2...500).allSatisfy { !shut.tick(now: Double($0), delivering: 0, cap: 6) } && shut.allowed == 0, "climb: a site that named a time is never tried again")
+
+// MARK: Speed limit
+/// A line of `line` bytes/s; whatever is open reads at full speed, and `late` bytes per opening
+/// arrive after it was closed. Returns the average and the most in any ten seconds.
+func limited(_ limit: Double, line: Double, late: Double = 0, gulp: Double = 0, seconds: Int = 300) -> (average: Double, worst: Double, opens: Int, longest: Double) {
+    var gate = SpeedGate(limit: limit), open = true, waiting = 0.0, held = 0.0, got: [Double] = [], opens = 0, closed = 0.0, longest = 0.0
+    for i in 0..<(seconds * 5) {
+        var arrived = 0.0
+        if open { arrived = line * 0.2 + waiting; waiting = 0 }
+        if gulp > 0 { held += arrived; arrived = 0; if held >= gulp { arrived = held; held = 0 } } // counted only in big pieces
+        got.append(arrived)
+        let next = gate.tick(now: Double(i) * 0.2, arrived: Int64(arrived))
+        if open, !next { waiting += late }
+        if next, !open { opens += 1 }
+        closed = next ? 0 : closed + 0.2; longest = max(longest, closed); open = next
+    }
+    var worst = 0.0
+    for i in stride(from: 50, to: got.count, by: 1) { worst = max(worst, got[(i - 50)..<i].reduce(0, +) / 10) }
+    return (got.dropFirst(50).reduce(0, +) / Double(seconds - 10), worst, opens, longest)
+}
+let mb = 1_048_576.0
+for (limit, line) in [(0.1, 6.0), (0.25, 6), (0.5, 6), (1, 6), (1, 40), (5, 40)] {
+    let r = limited(limit * mb, line: line * mb)
+    check(abs(r.average / (limit * mb) - 1) < 0.05 && r.worst < limit * mb * 1.6 + line * mb * 0.02, String(format: "limit: %.2f MB/s on a %.0f MB/s line → %.2f on average, %.2f in the fastest ten seconds, closed for %.1f s at most", limit, line, r.average / mb, r.worst / mb, r.longest))
+}
+var r = limited(1 * mb, line: 6 * mb, late: 2 * mb)
+check(abs(r.average / mb - 1) < 0.06, String(format: "limit: two late megabytes after every closing are counted too: %.2f", r.average / mb))
+r = limited(1 * mb, line: 6 * mb, gulp: 6 * mb)
+check(abs(r.average / mb - 1) < 0.12, String(format: "limit: seen only in pieces of 6 MB: %.2f", r.average / mb))
+r = limited(1 * mb, line: 0.4 * mb)
+check(abs(r.average / mb - 0.4) < 0.01 && r.opens == 0, "limit: a line slower than the limit is never held back")
+var rest = SpeedGate(limit: mb); _ = rest.tick(now: 0, arrived: 0); _ = rest.tick(now: 500, arrived: 0)
+check(!rest.tick(now: 500.2, arrived: Int64(1.3 * mb)), "limit: a long pause saves up no more than a second")
+_ = rest.tick(now: 501, arrived: 400 << 20); check((1...30).contains { rest.tick(now: 501 + Double($0), arrived: 0) }, "limit: an odd count can't stop everything for long")
+var wide = LimitWidth(limit: mb); check(wide.lane == 1 && LimitWidth(limit: 2 * mb).lane == 2 && LimitWidth(limit: 10 * mb).lane == 0, "limit: one, two or all connections")
+var widened: [Int] = []; for s in 0..<60 where wide.tick(now: Double(s), speed: 0.1 * mb, limit: mb, wasClosed: false) { widened.append(s) }
+check(widened.count == 2 && wide.lane == 0, "limit: a site that is slow per connection gets more of them, after \(widened) s")
+check(LimitWidth.fewer(0, 1) == 1 && LimitWidth.fewer(2, 0) == 2 && LimitWidth.fewer(1, 2) == 1 && LimitWidth.fewer(0, 0) == 0, "limit: the smaller number of connections counts")
 
 print(failures == 0 ? "ALL GOOD" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)

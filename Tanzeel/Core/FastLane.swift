@@ -59,7 +59,7 @@ extension AppSettings {
     static let turboKey = "settings.turbo"
     /// Turbo: extra connections while the app is open, as long as they bring more (Pro);
     /// `TurboGovernor` decides how many, up to `turboConnections`.
-    static var turboEnabled: Bool { ProAccess.isPro && UserDefaults.standard.bool(forKey: turboKey) }
+    static var turboEnabled: Bool { ProAccess.isPro && UserDefaults.standard.bool(forKey: turboKey) && UserDefaults.standard.integer(forKey: SpeedLimiter.key) == 0 }
     static let turboConnections = 16
     /// Extra connections for the part someone is about to watch, for everyone.
     static let playbackConnections = 3

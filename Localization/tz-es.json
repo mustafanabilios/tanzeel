@@ -575,5 +575,14 @@
 "Tap the file you need to unzip just that one. This archive is packed in one piece, so files near its end take longer.": "Toca el archivo que necesitas para descomprimir solo ese. Este archivo está comprimido en una sola pieza, así que los últimos tardan más.",
 "Look inside a ZIP or RAR": "Mira dentro de un ZIP o RAR",
 "Open any ZIP or RAR from WhatsApp, Mail or the Files app with Tanzeel, look inside, and unzip only what you need.": "Abre con Tanzeel cualquier ZIP o RAR de WhatsApp, Mail o la app Archivos, mira dentro y descomprime solo lo que necesitas.",
-"Software licenses": "Licencias de software"
+"Software licenses": "Licencias de software",
+"No limit": "Sin límite",
+"Right now: %@": "Ahora mismo: %@",
+"For all files together": "Para todos los archivos juntos",
+"Speed limit": "Límite de velocidad",
+"The rest of your internet stays free for browsing, videos and other apps.": "El resto de tu internet queda libre para navegar, ver vídeos y usar otras apps.",
+"If iOS stops the app in the background, your files continue on fewer connections with low priority, and the speed can go above the limit.": "Si iOS detiene la app en segundo plano, tus archivos siguen con menos conexiones y prioridad baja, y la velocidad puede superar el límite.",
+"A limit switches Turbo off, and turning Turbo on removes the limit.": "Un límite apaga Turbo, y al activar Turbo se quita el límite.",
+"Max %@": "Máx. %@",
+"Tap the speed and choose how much of your internet Tanzeel may use. The rest stays yours.": "Toca la velocidad y elige cuánto de tu internet puede usar Tanzeel. El resto es para ti."
 }
