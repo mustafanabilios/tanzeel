@@ -54,7 +54,7 @@ final class SpeedLimiter {
 
     private func prepare() {
         gate = limit > 0 ? SpeedGate(limit: Double(limit)) : nil
-        width = limit > 0 ? LimitWidth(limit: Double(limit)) : nil
+        width = limit > 0 ? LimitWidth(limit: Double(limit), usual: AppSettings.connectionsPerServer) : nil
     }
 
     /// Something is moving: start looking at it.
@@ -74,12 +74,13 @@ final class SpeedLimiter {
         guard isOn, manager.hasActive else { release(); return }
         let now = ProcessInfo.processInfo.systemUptime
         let open = gate?.tick(now: now, arrived: manager.arrivedSinceLastLook()) ?? true
+        width?.saw(isOpen: open)
         if open { manager.letGo() } else { closedAt = now; manager.holdBack() }
         ticks += 1
         if ticks % 5 == 0 {
             let before = lane
             if width?.tick(now: now, speed: manager.snapshot.speed, limit: Double(limit), wasClosed: now - closedAt < 5) == true {
-                DiagnosticsLog.add("limit: below it at \(Int(manager.snapshot.speed / 1024)) KB/s, connections \(before) → \(lane == 0 ? "as usual" : "\(lane)")")
+                DiagnosticsLog.add("limit: at \(Int(manager.snapshot.speed / 1024)) KB/s, connections \(before) → \(lane == 0 ? "as usual" : "\(lane)")")
                 manager.limitChanged(from: before)
             }
         }

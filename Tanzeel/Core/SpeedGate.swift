@@ -27,21 +27,45 @@ struct SpeedGate {
 }
 
 /// How many connections a limit needs. Few connections make it smooth, and they are what is left
-/// of the limit if iOS stops the app. A site that is slow per connection gets more of them.
+/// of the limit if iOS stops the app. A site that is slow per connection gets more of them, and
+/// gives them back when it turns out that fewer would do.
 struct LimitWidth {
     /// 1 or 2 connections, 0 = as many as usual.
     private(set) var lane: Int
+    private let usual: Int
     private var slowSince: TimeInterval?
+    private var looks = 0, open = 0
+    /// Longer after every step back, so it settles.
+    private var patience: TimeInterval = 15
 
-    init(limit: Double) { lane = limit <= 1.1 * 1_048_576 ? 1 : (limit <= 3.1 * 1_048_576 ? 2 : 0) }
+    init(limit: Double, usual: Int) {
+        self.usual = max(1, usual)
+        lane = limit <= 1.1 * 1_048_576 ? 1 : (limit <= 3.1 * 1_048_576 ? 2 : 0)
+    }
 
-    /// Once a second. True when it needs more connections than so far.
+    private func count(_ lane: Int) -> Int { lane == 0 ? usual : min(lane, usual) }
+
+    /// Every look at the gate, open or closed.
+    mutating func saw(isOpen: Bool) { looks += 1; if isOpen { open += 1 } }
+
+    /// Once a second. True when another number of connections fits better than the one so far.
     mutating func tick(now: TimeInterval, speed: Double, limit: Double, wasClosed: Bool) -> Bool {
-        guard lane != 0, !wasClosed, speed > 0, speed < limit * 0.7 else { slowSince = nil; return false }
+        if looks >= 75 {
+            // Open for a tenth of the time means that a tenth of these connections would do.
+            let share = Double(open) / Double(looks)
+            looks = 0; open = 0
+            if let fewer = [1, 2].first(where: { Double(count($0)) >= 1.5 * share * Double(count(lane)) }), count(fewer) < count(lane) {
+                lane = fewer
+                slowSince = nil
+                patience = min(120, patience * 2)
+                return true
+            }
+        }
+        guard lane != 0, count(lane) < usual, !wasClosed, speed > 0, speed < limit * 0.7 else { slowSince = nil; return false }
         guard let since = slowSince else { slowSince = now; return false }
-        guard now - since >= 10 else { return false }
+        guard now - since >= patience else { return false }
         lane = lane == 1 ? 2 : 0
-        slowSince = nil
+        slowSince = nil; looks = 0; open = 0
         return true
     }
 

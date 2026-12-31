@@ -55,8 +55,10 @@ if mode.startswith("limit"):
     if sent:
         a, b = min(sent), max(sent); flow = [sent.get(s, 0) for s in range(a, b + 1)]
         tens = [sum(flow[i:i + 10]) / 10 for i in range(5, max(6, len(flow) - 10))]
-        extra += f" limit={limit//1024} average={sum(flow)/len(flow)/1024:.0f}KB/s fastest_ten_seconds={max(tens)/1024:.0f} slowest_ten={min(tens)/1024:.0f}"
-        if mode.startswith("limit=") and not 0.8 * limit < sum(flow[3:]) / max(1, len(flow) - 3) < 1.2 * limit: ok = False
+        # (The first seconds are the simulator getting going, not the limit; the last one is cut short.)
+        kept = flow[12:-1] or flow; steady = sum(kept) / len(kept)
+        extra += f" limit={limit//1024} steady={steady/1024:.0f} average={sum(flow)/len(flow)/1024:.0f}KB/s fastest_ten_seconds={max(tens)/1024:.0f} slowest_ten={min(tens)/1024:.0f}"
+        if mode.startswith("limit=") and not 0.8 * limit < steady < 1.2 * limit: ok = False
 if extras: extra += f" extras_max={extras}"
 if scenario.startswith(("busy", "once")):
     extra += f" asked_too_early={stats.get('early')}"

@@ -254,9 +254,24 @@ check(abs(flow.average / mb - 0.4) < 0.01 && flow.opens == 0, "limit: a line slo
 var rest = SpeedGate(limit: mb); _ = rest.tick(now: 0, arrived: 0); _ = rest.tick(now: 500, arrived: 0)
 check(!rest.tick(now: 500.2, arrived: Int64(1.3 * mb)), "limit: a long pause saves up no more than a second")
 _ = rest.tick(now: 501, arrived: 400 << 20); check((1...30).contains { rest.tick(now: 501 + Double($0), arrived: 0) }, "limit: an odd count can't stop everything for long")
-var wide = LimitWidth(limit: mb); check(wide.lane == 1 && LimitWidth(limit: 2 * mb).lane == 2 && LimitWidth(limit: 10 * mb).lane == 0, "limit: one, two or all connections")
+var wide = LimitWidth(limit: mb, usual: 8); check(wide.lane == 1 && LimitWidth(limit: 2 * mb, usual: 8).lane == 2 && LimitWidth(limit: 10 * mb, usual: 8).lane == 0, "limit: one, two or all connections")
 var widened: [Int] = []; for s in 0..<60 where wide.tick(now: Double(s), speed: 0.1 * mb, limit: mb, wasClosed: false) { widened.append(s) }
 check(widened.count == 2 && wide.lane == 0, "limit: a site that is slow per connection gets more of them, after \(widened) s")
+// A slow start took it to all eight; each brings 4 MB/s, so for 2 MB/s the gate is open a sixteenth of the time.
+var back = LimitWidth(limit: 2 * mb, usual: 8); var steps: [Int] = []
+for s in 0..<20 where back.tick(now: Double(s), speed: 0.5 * mb, limit: 2 * mb, wasClosed: false) { steps.append(back.lane) }
+for s in 20..<200 {
+    let share = 2.0 / (4.0 * Double(back.lane == 0 ? 8 : back.lane))
+    for k in 0..<5 { back.saw(isOpen: Double((s * 5 + k) % 100) < share * 100) }
+    if back.tick(now: Double(s), speed: 2 * mb, limit: 2 * mb, wasClosed: true) { steps.append(back.lane) }
+}
+check(steps.first == 0 && steps.count <= 3 && back.lane != 0, "limit: more connections than it needs are given back, and it settles: \(steps)")
+var full = LimitWidth(limit: 10 * mb, usual: 8), moved = 0
+for s in 0..<200 { for _ in 0..<5 { full.saw(isOpen: true) }; if full.tick(now: Double(s), speed: 6 * mb, limit: 10 * mb, wasClosed: false) { moved += 1 } }
+check(moved == 0, "limit: a line slower than the limit keeps its connections")
+var single = LimitWidth(limit: 2 * mb, usual: 1), told = 0
+for s in 0..<100 { single.saw(isOpen: true); if single.tick(now: Double(s), speed: 0.2 * mb, limit: 2 * mb, wasClosed: false) { told += 1 } }
+check(told == 0, "limit: never more than the person's own number")
 check(LimitWidth.fewer(0, 1) == 1 && LimitWidth.fewer(2, 0) == 2 && LimitWidth.fewer(1, 2) == 1 && LimitWidth.fewer(0, 0) == 0, "limit: the smaller number of connections counts")
 
 print(failures == 0 ? "ALL GOOD" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)
