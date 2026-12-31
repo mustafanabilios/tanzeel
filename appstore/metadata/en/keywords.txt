@@ -1,1 +1,1 @@
-zip,opener,extractor,transfer,folder,documents,pdf,iso,browser,organizer,background,storage,vault
+zip,opener,extractor,transfer,folder,documents,pdf,iso,browser,organizer,background,storage,rar

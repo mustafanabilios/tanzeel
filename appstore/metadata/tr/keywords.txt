@@ -1,1 +1,1 @@
-düzenleyici,tarayıcı,aktarım,hızlı,zip,pdf,belge,klasör,arşiv,ayıkla,özel,planla,gönder
+düzenleyici,tarayıcı,aktarım,hızlı,zip,pdf,belge,klasör,arşiv,ayıkla,özel,planla,gönder,rar

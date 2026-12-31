@@ -1,8 +1,8 @@
-Barq is here: move files straight from phone to phone.
+Look inside archives, set your own speed, and Tanzeel comes to the iPad.
 
-• Barq (Pro): send photos, videos and files to the phone next to you, with no cable and no internet. iPhone to iPhone, or with an Android phone
-• Send from My Files: press and hold a file or folder, then choose Send with Barq
-• If a file changes on its site halfway, Tanzeel notices and starts it again instead of mixing two versions
-• Close the app while a big file is being joined: it carries on from the same point
-• When a busy site asks for a break, Tanzeel waits, then continues by itself
-• Turbo (Pro) adds connections only while they make the file faster
+• ZIP and RAR: see what's inside and unzip just the file you need. Passwords and archives in several parts work too
+• Speed limit: tap the speed and choose how much of your internet Tanzeel may use while it runs
+• iPad: browser, transfers and files side by side, with details for every file
+• Difficult links: slow connections are replaced by themselves, and the time left no longer jumps around
+• Some sites that allow only a few connections made a working link look expired. Fixed
+• My Files: select several files to move, share or send with Barq (Pro)

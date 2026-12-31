@@ -1,9 +1,8 @@
-Barq hadir: pindahkan file langsung dari ponsel ke ponsel.
+Lihat isi arsip, atur kecepatan sendiri, dan Tanzeel hadir di iPad.
 
-• Barq (Pro): kirim foto, video, dan file ke ponsel di sebelah Anda, tanpa kabel dan tanpa internet. Dari iPhone ke iPhone, atau dengan ponsel Android
-• Kirim dari File Saya: tekan lama file atau folder, lalu pilih “Kirim dengan Barq”
-• Jika file berubah di situsnya di tengah jalan, Tanzeel mengetahuinya dan memulai lagi, bukan mencampur dua versi
-• App ditutup saat file besar sedang digabung? Prosesnya lanjut dari titik yang sama
-• Saat situs yang sibuk meminta menunggu, Tanzeel menunggu, lalu melanjutkan sendiri
-• Turbo (Pro) menambah koneksi hanya selagi membuat file lebih cepat
-• Teks bahasa Indonesia dilengkapi
+• ZIP dan RAR: lihat isinya dan ekstrak yang Anda perlukan saja. Arsip berkata sandi dan yang terbagi beberapa bagian juga bisa
+• Batas kecepatan: ketuk kecepatan dan pilih seberapa banyak internet yang boleh dipakai Tanzeel selama berjalan
+• iPad: browser, transfer, dan file berdampingan, dengan detail setiap file
+• Tautan sulit: koneksi lambat diganti otomatis, dan sisa waktu tidak lagi melompat-lompat
+• Di beberapa situs yang membatasi koneksi, tautan yang masih berfungsi tampak kedaluwarsa. Sudah diperbaiki
+• File Saya: pilih beberapa file untuk dipindahkan, dibagikan, atau dikirim dengan Barq (Pro)

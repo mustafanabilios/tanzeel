@@ -1,1 +1,1 @@
-gestionnaire,organiseur,navigateur,transfert,rapide,reprise,zip,pdf,documents,dossier,decompresser
+gestionnaire,organiseur,navigateur,transfert,rapide,reprise,zip,pdf,documents,dossier,rar

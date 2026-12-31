@@ -1,7 +1,7 @@
-Tanzeel, iPhone için bir dosya düzenleyici ve tarayıcıdır. Saklama hakkına sahip olduğunuz belgeleri, arşivleri ve medyayı cihazınızdaki tek bir klasörde tutun; büyük dosyalar siz uygulamadan çıksanız bile kendiliğinden tamamlansın.
+Tanzeel, iPhone ve iPad için bir dosya düzenleyici ve tarayıcıdır. Saklama hakkına sahip olduğunuz belgeleri, arşivleri ve medyayı cihazınızdaki tek bir klasörde tutun; büyük dosyalar siz uygulamadan çıksanız bile kendiliğinden tamamlansın.
 
-TEK DOKUNUŞLA ZIP AÇ
-ZIP arşivini doğrudan yanındaki bir klasöre açın, başka uygulamaya gerek yok. WhatsApp, Mail veya Dosyalar'da bir ZIP mi geldi? Paylaş menüsünden Tanzeel'i seçin, hemen açılsın.
+ZIP VE RAR'IN İÇİNE BAKIN
+Arşivi açmadan önce içindekileri görün ve yalnızca ihtiyacınız olan dosyayı çıkarın. Kalanı sıkıştırılmış kalır, ek yer kaplamaz. Parolalı ve çok parçalı arşivler de açılır. WhatsApp, Mail veya Dosyalar'da bir arşiv mi geldi? Paylaş menüsünden Tanzeel'i seçin.
 
 BARQ: TELEFONDAN TELEFONA (PRO)
 Fotoğrafları, videoları ve dosyaları doğrudan yanınızdaki telefona gönderin: kablo yok, internet yok, hesap yok. İki iPhone doğrudan bağlanır: birinde Gönder'e, diğerinde Al'a dokunun. Android telefonda Barq uygulamasındaki kodu tarayın veya aynı Wi-Fi ağında yalnızca tarayıcısını kullanın. Bilgisayarın tarayıcısı da çalışır. Bağlantı koparsa Barq kaldığı yerden devam eder.
@@ -14,6 +14,12 @@ Tanzeel klasöründeki her şeye göz atın: arayın, sıralayın, yeniden adlan
 
 DAHA HIZLI AKTARIMLAR
 Sunucu desteklediğinde Tanzeel büyük bir dosyayı parçalara böler, aynı anda birden fazla bağlantıyla aktarır, sonra birleştirip doğrular.
+
+HIZ SINIRI
+Hıza dokunun ve Tanzeel çalışırken internetinizin ne kadarını kullanabileceğini seçin. Kalanı gezinme ve videolar için boş kalır.
+
+IPAD'DE
+Tarayıcı, aktarımlar ve dosyalar yan yana.
 
 ARKA PLANDA DEVAM EDER
 Telefonu kilitleyin veya başka uygulamaya geçin: iOS aktarımı sürdürür. İlerleme, hız ve kalan süre Kilitli Ekran'da ve Dynamic Island'da; bitince bildirim gelir.

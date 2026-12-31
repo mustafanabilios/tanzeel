@@ -1,7 +1,7 @@
-Tanzeel es un organizador de archivos y navegador para iPhone. Guarda en una carpeta de tu dispositivo los documentos, archivos comprimidos y medios que tienes derecho a conservar, y deja que los archivos grandes terminen solos, incluso cuando sales de la app.
+Tanzeel es un organizador de archivos y navegador para iPhone y iPad. Guarda en una carpeta de tu dispositivo los documentos, archivos comprimidos y medios que tienes derecho a conservar, y deja que los archivos grandes terminen solos, incluso cuando sales de la app.
 
-DESCOMPRIME CON UN TOQUE
-Abre un archivo ZIP directamente en una carpeta a su lado, sin otra app. ¿Te llegó un ZIP por WhatsApp, Mail o Archivos? Elige Tanzeel en el menú Compartir y se descomprime al instante.
+MIRA DENTRO DE UN ZIP O RAR
+Mira qué hay en un archivo comprimido antes de descomprimirlo y saca solo lo que necesitas. El resto sigue comprimido y no ocupa más espacio. También con contraseña y en varias partes. ¿Te llegó uno por WhatsApp, Mail o Archivos? Elige Tanzeel en el menú Compartir.
 
 BARQ: DE TELÉFONO A TELÉFONO (PRO)
 Envía fotos, vídeos y archivos directamente al teléfono de al lado: sin cable, sin internet y sin cuenta. Dos iPhone se conectan directamente: toca Enviar en uno y Recibir en el otro. Con un teléfono Android, escanea el código en su app Barq o usa solo su navegador en la misma red Wi-Fi. También funciona el navegador de un ordenador. Si se corta la conexión, Barq continúa donde se quedó.
@@ -14,6 +14,12 @@ Explora todo lo que hay en la carpeta de Tanzeel: busca, ordena, renombra, crea 
 
 TRANSFERENCIAS MÁS RÁPIDAS
 Si el servidor lo permite, Tanzeel divide un archivo grande en partes, las transfiere por varias conexiones a la vez y luego las une y verifica.
+
+LÍMITE DE VELOCIDAD
+Toca la velocidad y elige cuánto de tu internet puede usar Tanzeel mientras está en marcha. El resto queda libre para navegar y ver vídeos.
+
+EN EL IPAD
+Navegador, transferencias y archivos, uno al lado del otro.
 
 SIGUE EN SEGUNDO PLANO
 Bloquea el teléfono o cambia de app: iOS continúa la transferencia. Progreso, velocidad y tiempo restante en la pantalla de bloqueo y en la Dynamic Island, con aviso al terminar.

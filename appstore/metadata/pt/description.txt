@@ -1,7 +1,7 @@
-Tanzeel é um organizador de arquivos e navegador para iPhone. Guarde numa pasta do seu aparelho os documentos, arquivos compactados e mídias que você tem direito de manter — e deixe os arquivos grandes terminarem sozinhos, mesmo quando você sai do app.
+Tanzeel é um organizador de arquivos e navegador para iPhone e iPad. Guarde numa pasta do seu aparelho os documentos, arquivos compactados e mídias que você tem direito de manter — e deixe os arquivos grandes terminarem sozinhos, mesmo quando você sai do app.
 
-DESCOMPACTE COM UM TOQUE
-Abra um arquivo ZIP direto numa pasta ao lado dele, sem outro app. Recebeu um ZIP no WhatsApp, Mail ou Arquivos? Escolha o Tanzeel no menu Compartilhar e ele descompacta na hora.
+VEJA DENTRO DE UM ZIP OU RAR
+Veja o que há num arquivo compactado antes de abrir e tire só o que precisa. O resto continua compactado e não ocupa mais espaço. Funciona com senha e em várias partes. Recebeu um no WhatsApp, Mail ou Arquivos? Escolha o Tanzeel no menu Compartilhar.
 
 BARQ: DE CELULAR PARA CELULAR (PRO)
 Envie fotos, vídeos e arquivos direto para o celular ao lado: sem cabo, sem internet e sem conta. Dois iPhones se conectam diretamente: toque em Enviar em um e em Receber no outro. Com um celular Android, escaneie o código no app Barq dele ou use só o navegador dele na mesma rede Wi-Fi. O navegador de um computador também funciona. Se a conexão cair, o Barq continua de onde parou.
@@ -14,6 +14,12 @@ Navegue por tudo na pasta do Tanzeel: busque, ordene, renomeie, crie pastas, vis
 
 TRANSFERÊNCIAS MAIS RÁPIDAS
 Quando o servidor permite, o Tanzeel divide um arquivo grande em partes, transfere por várias conexões ao mesmo tempo e depois junta e verifica.
+
+LIMITE DE VELOCIDADE
+Toque na velocidade e escolha quanto da sua internet o Tanzeel pode usar enquanto funciona. O resto fica livre para navegar e ver vídeos.
+
+NO IPAD
+Navegador, transferências e arquivos lado a lado.
 
 CONTINUA EM SEGUNDO PLANO
 Bloqueie o iPhone ou mude de app: o iOS continua a transferência. Progresso, velocidade e tempo restante na Tela Bloqueada e na Dynamic Island, com aviso ao terminar.

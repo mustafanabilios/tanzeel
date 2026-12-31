@@ -1,7 +1,7 @@
-Tanzeel ist ein Datei-Organizer und Browser fürs iPhone. Bewahre Dokumente, Archive und Medien, die du behalten darfst, in einem Ordner auf deinem Gerät auf – und lass große Dateien von selbst fertig werden, auch wenn du die App verlässt.
+Tanzeel ist ein Datei-Organizer und Browser für iPhone und iPad. Bewahre Dokumente, Archive und Medien, die du behalten darfst, in einem Ordner auf deinem Gerät auf – und lass große Dateien von selbst fertig werden, auch wenn du die App verlässt.
 
-ENTPACKEN MIT EINEM TIPP
-Öffne ein ZIP-Archiv direkt in einen Ordner daneben – ohne extra App. Ein ZIP in WhatsApp, Mail oder Dateien bekommen? Wähle Tanzeel im Teilen-Menü und es wird sofort entpackt.
+IN ZIP UND RAR HINEINSCHAUEN
+Sieh nach, was in einem Archiv steckt, und nimm nur die Datei heraus, die du brauchst. Der Rest bleibt gepackt und braucht keinen Platz. Auch mit Passwort und in mehreren Teilen. Eins in WhatsApp, Mail oder Dateien bekommen? Wähle Tanzeel im Teilen-Menü.
 
 BARQ: VON TELEFON ZU TELEFON (PRO)
 Sende Fotos, Videos und Dateien direkt an das Telefon neben dir – ohne Kabel, ohne Internet, ohne Konto. Zwei iPhones verbinden sich direkt: auf dem einen Senden, auf dem anderen Empfangen tippen. Bei einem Android-Telefon scannst du den Code in seiner Barq-App oder nutzt einfach seinen Browser im selben WLAN. Auch der Browser eines Computers funktioniert. Bricht die Verbindung ab, macht Barq dort weiter, wo es aufhörte.
@@ -14,6 +14,12 @@ Alles im Tanzeel-Ordner durchsuchen: suchen, sortieren, umbenennen, Ordner anleg
 
 SCHNELLERE ÜBERTRAGUNGEN
 Wenn der Server es unterstützt, teilt Tanzeel eine große Datei in Teile, überträgt sie über mehrere Verbindungen gleichzeitig und fügt sie danach geprüft zusammen.
+
+TEMPOLIMIT
+Tippe auf das Tempo und wähle, wie viel deiner Leitung Tanzeel nutzen darf, während es läuft. Der Rest bleibt frei zum Surfen.
+
+AUF DEM IPAD
+Browser, Übertragungen und Dateien nebeneinander.
 
 LÄUFT IM HINTERGRUND WEITER
 Sperre dein iPhone oder wechsle die App: iOS setzt die Übertragung fort. Fortschritt, Tempo und Restzeit auf dem Sperrbildschirm und in der Dynamic Island, mit Hinweis bei Abschluss.

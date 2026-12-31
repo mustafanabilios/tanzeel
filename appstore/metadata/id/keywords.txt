@@ -1,1 +1,1 @@
-organizer,browser,transfer,cepat,zip,pdf,dokumen,folder,ekstrak,arsip,pribadi,jadwal,kirim,foto
+organizer,browser,transfer,cepat,zip,pdf,dokumen,folder,ekstrak,arsip,pribadi,jadwal,kirim,foto,rar

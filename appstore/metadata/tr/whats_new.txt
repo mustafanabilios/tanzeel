@@ -1,9 +1,8 @@
-Barq geldi: dosyalar doğrudan telefondan telefona.
+Arşivlerin içine bakın, hızınızı seçin; Tanzeel artık iPad'de.
 
-• Barq (Pro): Fotoğrafları, videoları ve dosyaları kablosuz ve internetsiz yanınızdaki telefona gönderin. iPhone'dan iPhone'a veya bir Android telefonla
-• Dosyalarım'dan gönderin: Bir dosyaya veya klasöre basılı tutun ve “Barq ile gönder”i seçin
-• Dosya yarı yolda sitesinde değişirse Tanzeel bunu fark eder ve iki sürümü karıştırmak yerine yeniden başlatır
-• Büyük bir dosya birleştirilirken uygulamayı mı kapattınız? Aynı noktadan devam eder
-• Yoğun bir site beklemeyi isterse Tanzeel bekler, sonra kendiliğinden devam eder
-• Turbo (Pro) yalnızca dosyayı hızlandırdıkları sürece bağlantı ekler
-• Türkçe metinler tamamlandı
+• ZIP ve RAR: içindekileri görün, yalnızca ihtiyacınız olanı çıkarın. Parolalı ve çok parçalı arşivler de açılır
+• Hız sınırı: hıza dokunun ve Tanzeel çalışırken internetinizin ne kadarını kullanabileceğini seçin
+• iPad: tarayıcı, aktarımlar ve dosyalar yan yana, her dosyanın ayrıntılarıyla
+• Zor bağlantılar: yavaş bağlantılar kendiliğinden değiştirilir, kalan süre artık sıçramaz
+• Az bağlantıya izin veren bazı sitelerde çalışan bir bağlantı süresi dolmuş görünüyordu. Düzeltildi
+• Dosyalarım: taşımak, paylaşmak veya Barq ile göndermek için birden çok dosya seçin (Pro)
