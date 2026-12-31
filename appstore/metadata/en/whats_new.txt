@@ -1,8 +1,5 @@
-Look inside archives, set your own speed, and Tanzeel comes to the iPad.
+Merula is inside: a player for every file you keep.
 
-• ZIP and RAR: see what's inside and unzip just the file you need. Passwords and archives in several parts work too
-• Speed limit: tap the speed and choose how much of your internet Tanzeel may use while it runs
-• iPad: browser, transfers and files side by side, with details for every file
-• Difficult links: slow connections are replaced by themselves, and the time left no longer jumps around
-• Some sites that allow only a few connections made a working link look expired. Fixed
-• My Files: select several files to move, share or send with Barq (Pro)
+• Merula (Pro): plays MKV, AVI, WebM, MP3, FLAC and more, with subtitles from the file or from subtitle sites. You go on where you stopped, and sound continues with the screen locked. Everyone can try it for 3 minutes with any file
+• Watch an MKV while the rest of it is still arriving
+• Help and privacy have a new home, in Settings
