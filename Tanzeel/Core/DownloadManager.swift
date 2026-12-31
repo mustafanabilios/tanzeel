@@ -2536,12 +2536,12 @@ final class DownloadManager {
         didChange(forceActivity: false)
     }
 
-    /// 0 = full speed; 2 / 1 = the reduced lanes.
     /// The connections in use for this file: what the site takes, or what a speed limit needs.
     private func lane(at index: Int) -> Int {
         LimitWidth.fewer(Self.lane(for: items[index].connectionLimit), SpeedLimiter.shared.lane)
     }
 
+    /// 0 = full speed; 2 / 1 = the reduced lanes.
     static func lane(for limit: Int?) -> Int {
         guard let limit else { return 0 }
         return limit <= 1 ? 1 : (limit <= 2 ? 2 : 0)
