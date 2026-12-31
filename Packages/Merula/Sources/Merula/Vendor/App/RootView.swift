@@ -14,7 +14,7 @@ struct RootView: View {
         @Bindable var library = library
         @Bindable var player = player
         ZStack {
-            if Merula.shared.isLibraryShown { MainTabs() } else { Color.black.ignoresSafeArea() }
+            Group { if Merula.shared.isLibraryShown { MainTabs() } else { Color.black.ignoresSafeArea() } }
                 .accessibilityHidden(player.isPlayerPresented || model.showsWelcome || model.showsSplash)
                 .allowsHitTesting(!player.isPlayerPresented && !model.showsWelcome)
             if player.isPlayerPresented {

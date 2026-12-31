@@ -97,7 +97,7 @@ def adapt(root):
     if cut[1] != 1:
         problems.append("App/RootView.swift: the introduction to remove")
     (root / "App/RootView.swift").write_text(cut[0], encoding="utf-8")
-    swap(root, "App/RootView.swift", "            MainTabs()\n", "            if Merula.shared.isLibraryShown { MainTabs() } else { Color.black.ignoresSafeArea() }\n", "the tabs")
+    swap(root, "App/RootView.swift", "            MainTabs()\n", "            Group { if Merula.shared.isLibraryShown { MainTabs() } else { Color.black.ignoresSafeArea() } }\n", "the tabs")
     swap(root, "App/RootView.swift", '            Button { model.sheet = .addLink } label: { SwiftUI.Label("Open a Link", systemImage: "link") }\n', "",
          "opening links (Tanzeel's browser does that)")
     swap(root, "Screens/Home/HomeScreen.swift", """                Button("Watch a Short Film") { Task { await model.playSample() } }
