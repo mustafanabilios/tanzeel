@@ -23,15 +23,13 @@ struct TransferQueueView: View {
                         Text(tr("ما في ملفات بالانتظار", "Nothing waiting"))
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(board.queue.enumerated()), id: \.element) { index, id in
-                        if let row = board.row(id) {
-                            QueueRow(row: row, place: index + 1, isFirst: board.firstID == id) {
-                                if !pro.isPro { paywall = .queue; return }
-                                if board.firstID == id && row.item.state.isActive {
-                                    manager.endTransferFirst()
-                                } else {
-                                    manager.transferFirst(id)
-                                }
+                    ForEach(Array(board.queue.compactMap { board.row($0) }.enumerated()), id: \.element.id) { index, row in
+                        QueueRow(row: row, place: index + 1, isFirst: board.firstID == row.id) {
+                            if !pro.isPro { paywall = .queue; return }
+                            if board.firstID == row.id && row.item.state.isActive {
+                                manager.endTransferFirst()
+                            } else {
+                                manager.transferFirst(row.id)
                             }
                         }
                     }

@@ -15,6 +15,10 @@ final class TransferBoard {
         let id: UUID
         let state: DownloadState
         let isPrivate: Bool
+        /// Its numbers. Always the same object for the same file, so it says nothing about the list.
+        let row: Row
+
+        static func == (a: Entry, b: Entry) -> Bool { a.id == b.id && a.state == b.state && a.isPrivate == b.isPrivate }
     }
 
     /// One transfer. A row on the screen watches its own and nothing else.
@@ -143,7 +147,7 @@ final class TransferBoard {
             let row = rows[item.id] ?? Row(item)
             row.update(item, manager, place: places[item.id])
             kept[item.id] = row
-            list.append(Entry(id: item.id, state: item.state, isPrivate: item.isPrivate == true))
+            list.append(Entry(id: item.id, state: item.state, isPrivate: item.isPrivate == true, row: row))
         }
         rows = kept
         if entries != list { entries = list }

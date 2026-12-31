@@ -74,6 +74,7 @@ struct ContentView: View {
                     }
                     if pane == nil { addButton }
                 }
+                .padding(.bottom, pane == nil ? 0 : 14)
             }
             .navigationTitle(pane == nil ? tr("Tanzeel للملفات", "Tanzeel Files") : tr("النقل", "Transfers"))
             .toolbarTitleDisplayMode(pane == nil ? .automatic : .inlineLarge)
@@ -204,9 +205,7 @@ struct ContentView: View {
             }
 
             Section {
-                ForEach(visible) { entry in
-                    if let row = board.row(entry.id) { transfer(row) }
-                }
+                ForEach(visible) { entry in transfer(entry.row) }
 
                 if visible.isEmpty {
                     Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد عمليات جارية", "No transfers in progress"))
@@ -220,7 +219,7 @@ struct ContentView: View {
             }
 
             Color.clear
-                .frame(height: 80)
+                .frame(height: ClipboardOffer.shared.hasLink ? 145 : 80)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
@@ -254,8 +253,8 @@ struct ContentView: View {
             withAnimation(.smooth(duration: 0.25)) { selected = row.id }
         } else if row.item.state != .completed {
             details = row
-        } else if let url = row.item.localURL {
-            previewURL = url
+        } else {
+            act(on: row.item)
         }
     }
 
