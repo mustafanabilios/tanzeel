@@ -2,4 +2,11 @@ Merula ist dabei: ein Player für jede deiner Dateien.
 
 • Merula (Pro): spielt MKV, AVI, WebM, MP3, FLAC und mehr, mit Untertiteln aus der Datei oder von Untertitelseiten. Du machst weiter, wo du warst, und der Ton läuft bei gesperrtem Bildschirm weiter. Alle können es mit jeder Datei 3 Minuten ausprobieren
 • Sieh ein MKV an, während der Rest noch ankommt
-• Hilfe und Datenschutz haben eine neue Seite, in den Einstellungen
+• iPad: Browser, Übertragungen und Dateien nebeneinander, mit Details zu jeder Datei
+• ZIP und RAR: sieh, was drin ist, und entpacke nur, was du brauchst. Auch mit Passwort und in mehreren Teilen
+• Tempolimit: tippe auf das Tempo und wähle, wie viel deiner Leitung Tanzeel nutzen darf, während es läuft
+• Kopierten Link mit einem Tipp einsetzen und versehentliches Löschen widerrufen
+• Meine Dateien: mehrere auswählen, um sie zu bewegen, zu teilen oder mit Barq zu senden (Pro)
+• Schwierige Links: langsame Verbindungen werden von selbst ersetzt, die Restzeit springt nicht mehr
+• Bei manchen Seiten, die nur wenige Verbindungen zulassen, galt ein gültiger Link als abgelaufen. Behoben
+• Das Leeren der Liste verbirgt keine Dateien des privaten Ordners mehr, und er sperrt sich beim Verlassen der App

@@ -2,4 +2,11 @@ Merula est dans l'app : un lecteur pour tous vos fichiers.
 
 • Merula (Pro) : lit MKV, AVI, WebM, MP3, FLAC et plus, avec les sous-titres du fichier ou des sites de sous-titres. Vous reprenez où vous étiez, et le son continue écran verrouillé. Tout le monde peut l'essayer 3 minutes avec n'importe quel fichier
 • Regardez un MKV pendant que le reste arrive
-• Aide et confidentialité ont une nouvelle page, dans les réglages
+• iPad : navigateur, transferts et fichiers côte à côte, avec les détails de chaque fichier
+• ZIP et RAR : voyez le contenu et décompressez seulement le fichier voulu. Mots de passe et archives en plusieurs parties compris
+• Limite de vitesse : touchez la vitesse et choisissez la part de votre connexion que Tanzeel peut utiliser
+• Collez un lien copié d'un seul geste, et annulez une suppression faite par erreur
+• Mes fichiers : sélectionnez-en plusieurs pour les déplacer, les partager ou les envoyer avec Barq (Pro)
+• Liens difficiles : les connexions lentes sont remplacées toutes seules et le temps restant ne fait plus de bonds
+• Certains sites limitant les connexions faisaient passer un lien valable pour expiré. Corrigé
+• Vider la liste ne masque plus les fichiers du dossier privé, qui se verrouille quand vous quittez l'app

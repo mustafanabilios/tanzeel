@@ -2,4 +2,11 @@ Merula artık içinde: tüm dosyalarınız için bir oynatıcı.
 
 • Merula (Pro): MKV, AVI, WebM, MP3, FLAC ve daha fazlasını oynatır; altyazılar dosyadan veya altyazı sitelerinden gelir. Kaldığınız yerden devam edersiniz, ekran kilitliyken ses sürer. Herkes herhangi bir dosyayla 3 dakika deneyebilir
 • Bir MKV'yi gerisi gelirken izleyin
-• Yardım ve gizlilik sayfaları yenilendi, Ayarlar'da
+• iPad: tarayıcı, aktarımlar ve dosyalar yan yana, her dosyanın ayrıntılarıyla
+• ZIP ve RAR: içindekileri görün, yalnızca ihtiyacınız olanı çıkarın. Parolalı ve çok parçalı arşivler de açılır
+• Hız sınırı: hıza dokunun ve Tanzeel çalışırken internetinizin ne kadarını kullanabileceğini seçin
+• Kopyaladığınız bağlantıyı tek dokunuşla yapıştırın, yanlışlıkla sildiğinizi geri alın
+• Dosyalarım: taşımak, paylaşmak veya Barq ile göndermek için birden çok dosya seçin (Pro)
+• Zor bağlantılar: yavaş bağlantılar kendiliğinden değiştirilir, kalan süre artık sıçramaz
+• Az bağlantıya izin veren bazı sitelerde çalışan bir bağlantı süresi dolmuş görünüyordu. Düzeltildi
+• Listeyi temizlemek artık özel klasördeki dosyaları gizlemiyor; klasör, uygulamadan çıkınca kilitleniyor

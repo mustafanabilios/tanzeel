@@ -8,6 +8,9 @@ Merula plays video and sound files the user already has in Tanzeel (MKV, MP4, AV
 - FFmpeg is included as separate dynamic frameworks (LGPL). Licenses: Merula > Settings > About.
 Test: save any video, open My Files, press and hold it > "Try it with Merula".
 
+ALSO NEW SINCE 2.0
+iPad layout (one window); looking inside ZIP and RAR files; a speed limit for the app's own transfers; an offer to paste when the clipboard holds a link (the system Paste button: nothing is read before the tap); undo after deleting.
+
 BARQ (Pro, since 2.0)
 Barq moves files straight between two phones: iPhone to iPhone, or iPhone and Android. No account, no server. Nothing of it runs while its screen is closed.
 - Local Network: finds nearby phones (_barq._tcp). Camera: reads the code on the other phone's screen.

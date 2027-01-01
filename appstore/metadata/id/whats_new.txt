@@ -2,4 +2,11 @@ Merula ada di dalam: pemutar untuk semua file Anda.
 
 • Merula (Pro): memutar MKV, AVI, WebM, MP3, FLAC, dan lainnya, dengan subtitle dari file atau dari situs subtitle. Anda lanjut dari tempat berhenti, dan suara tetap berjalan saat layar terkunci. Semua orang bisa mencobanya 3 menit dengan file apa pun
 • Tonton MKV selagi sisanya masih masuk
-• Bantuan dan privasi punya halaman baru, di Pengaturan
+• iPad: browser, transfer, dan file berdampingan, dengan detail setiap file
+• ZIP dan RAR: lihat isinya dan ekstrak yang Anda perlukan saja. Arsip berkata sandi dan yang terbagi beberapa bagian juga bisa
+• Batas kecepatan: ketuk kecepatan dan pilih seberapa banyak internet yang boleh dipakai Tanzeel selama berjalan
+• Tempel tautan yang disalin dengan sekali ketuk, dan urungkan bila tidak sengaja menghapus
+• File Saya: pilih beberapa file untuk dipindahkan, dibagikan, atau dikirim dengan Barq (Pro)
+• Tautan sulit: koneksi lambat diganti otomatis, dan sisa waktu tidak lagi melompat-lompat
+• Di beberapa situs yang membatasi koneksi, tautan yang masih berfungsi tampak kedaluwarsa. Sudah diperbaiki
+• Membersihkan daftar tidak lagi menyembunyikan file di folder privat, dan folder itu terkunci saat Anda keluar dari app

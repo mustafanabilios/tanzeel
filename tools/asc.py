@@ -127,6 +127,7 @@ def page(locale, name=""):
 
 
 SHOT_TYPE = "APP_IPHONE_67"
+PAD_TYPE = "APP_IPAD_PRO_3GEN_129"  # 13-inch, 2064x2752 or 2752x2064: appstore/screenshots-ipad/<locale>
 PREVIEW_TYPE = "IPHONE_67"
 # Only versions nobody is reviewing may be renamed to the new version number.
 EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
@@ -174,12 +175,13 @@ def upload_asset(kind, parent_rel, parent_type, parent_id, path, extra=None):
     return res["id"]
 
 
-def replace_screenshots(loc_id, files):
+def replace_screenshots(loc_id, files, kind=None):
+    kind = kind or SHOT_TYPE
     sets = get_all("/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % loc_id)
-    target = next((x for x in sets if x["attributes"]["screenshotDisplayType"] == SHOT_TYPE), None)
+    target = next((x for x in sets if x["attributes"]["screenshotDisplayType"] == kind), None)
     if not target:
         target = call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets",
-            "attributes": {"screenshotDisplayType": SHOT_TYPE},
+            "attributes": {"screenshotDisplayType": kind},
             "relationships": {"appStoreVersionLocalization": {"data": {
                 "type": "appStoreVersionLocalizations", "id": loc_id}}}}})["data"]
     for old in get_all("/v1/appScreenshotSets/%s/appScreenshots" % target["id"]):
@@ -309,6 +311,9 @@ def apply(version, build):
         shots = sorted((ROOT / "screenshots" / short).glob("*.png"))
         if shots:
             replace_screenshots(lid, shots)
+        pads = sorted((ROOT / "screenshots-ipad" / short).glob("*.png"))
+        if pads:
+            replace_screenshots(lid, pads, PAD_TYPE)
         previews = sorted((ROOT / "previews" / short).glob("*.mp4"))
         if previews:
             replace_previews(lid, previews)
@@ -347,6 +352,12 @@ def precheck(version):
         d = loc["attributes"].get("description") or ""
         if "stdeula" not in d and loc["attributes"]["locale"] in ("en-US", "ar-SA"):
             bad.append("no Terms of Use link in description " + loc["attributes"]["locale"])
+        if loc["attributes"]["locale"] in ("en-US", "ar-SA"):
+            # Since 2.1 the app runs on the iPad, and Apple wants pictures of it there.
+            kinds = [x["attributes"]["screenshotDisplayType"] for x in get_all("/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % loc["id"])
+                     if get_all("/v1/appScreenshotSets/%s/appScreenshots" % x["id"])]
+            print("pictures", loc["attributes"]["locale"], kinds)
+            if PAD_TYPE not in kinds: bad.append("no iPad pictures " + loc["attributes"]["locale"])
     for url in (page("en", "privacy"), page("ar", "privacy"), page("en", "support"), page("ar", "support"), "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"):
         try:
             code = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).status
