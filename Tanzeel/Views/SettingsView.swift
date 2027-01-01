@@ -188,7 +188,7 @@ struct SettingsView: View {
                         }
                     }
                     LabeledContent(tr("المساحة المستخدمة", "Storage used"), value: TanzeelFormat.bytes(usedSpace))
-                    LabeledContent(tr("عدد الملفات", "Files"), value: "\(manager.items.filter { $0.state == .completed }.count)")
+                    LabeledContent(tr("عدد الملفات", "Files"), value: "\(TransferBoard.shared.entries.filter { $0.state == .completed }.count)")
                     Button {
                         FilesAppOpener.openDownloadsFolder()
                     } label: {

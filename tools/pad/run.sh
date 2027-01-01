@@ -19,7 +19,9 @@ for NAME in "${NAMES[@]}"; do
     if [ -z "${SCENES:-}" ]; then
     rm -f "$DATA/Library/Application Support/"*/pad.log
     xcrun simctl launch "$D" $ID -PadProbe YES -barqHasPro YES -onboarding.completed YES -AppleLanguages "($LANG_)" >/dev/null
-    L=""; for i in $(seq 50); do sleep 4; L=$(find "$DATA" -name pad.log | head -1); [ -n "$L" ] && grep -q FINISHED "$L" && break; done
+    L=""; LEFT=""; for i in $(seq 75); do sleep 4; L=$(find "$DATA" -name pad.log | head -1); [ -n "$L" ] && grep -q FINISHED "$L" && break
+      # The self-test sends the app to the background once: bring it back.
+      [ -n "$L" ] && [ -z "$LEFT" ] && grep -q LEAVING "$L" && { LEFT=1; sleep 4; xcrun simctl launch "$D" $ID >/dev/null; }; done
     [ -n "$L" ] && cat "$L" || echo "FAILED no log"
     [ -n "$L" ] && { grep -q FINISHED "$L" || { echo "FAILED did not finish"; FAILS=1; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; }; grep -q FAILED "$L" && FAILS=1; rm -f "$L"; } || FAILS=1
     xcrun simctl terminate "$D" $ID

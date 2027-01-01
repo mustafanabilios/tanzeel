@@ -1,0 +1,25 @@
+Quality session 1, inside 3.0
+
+This build has everything: Merula, the speed limit, iPad and today's improvements.
+The list of media sites is complete again, as in the App Store version.
+
+New:
+• Undo: delete a file in My Files or in the transfers list and an Undo button stays for 7 seconds.
+• One-tap paste: copy a file's link and open Tanzeel. Tap Paste at the bottom and it starts.
+• Details: tap any running file to see its parts and its speed over the last minute.
+• Real pictures for photos, videos and PDFs instead of icons.
+
+Faster and smoother:
+• The list redraws only the file that changed, four times a second.
+• My Files opens before the space is counted, and unpacking a big archive no longer keeps the list busy.
+
+Fixes:
+• "Clear completed from list" also took private files off the list for good. Files lost this way come back by themselves.
+• The private folder locks as soon as you leave the app.
+
+Please try:
+1. Three big files at once while scrolling the list.
+2. Delete a file, then Undo.
+3. Copy a link in Safari and come back.
+4. Open the private folder, leave the app and return.
+5. Open an MKV with Merula from the transfers list and from My Files.

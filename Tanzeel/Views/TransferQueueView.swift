@@ -6,6 +6,7 @@ struct TransferQueueView: View {
     @Environment(DownloadManager.self) private var manager
     @State private var paywall: PaywallReason?
     private var pro: ProStore { ProStore.shared }
+    private var board: TransferBoard { TransferBoard.shared }
 
     var body: some View {
         NavigationStack {
@@ -18,25 +19,24 @@ struct TransferQueueView: View {
                 }
 
                 Section {
-                    if manager.queueList.isEmpty {
+                    if board.queue.isEmpty {
                         Text(tr("ما في ملفات بالانتظار", "Nothing waiting"))
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(manager.queueList.enumerated()), id: \.element.id) { index, item in
-                        QueueRow(item: item, place: index + 1,
-                                 isFirst: manager.transferFirstID == item.id,
-                                 position: item.isQueued ? manager.queuePosition(of: item.id) : nil) {
+                    ForEach(Array(board.queue.compactMap { board.row($0) }.enumerated()), id: \.element.id) { index, row in
+                        QueueRow(row: row, place: index + 1, isFirst: board.firstID == row.id) {
                             if !pro.isPro { paywall = .queue; return }
-                            if manager.transferFirstID == item.id && item.state.isActive {
+                            if board.firstID == row.id && row.item.state.isActive {
                                 manager.endTransferFirst()
                             } else {
-                                manager.transferFirst(item.id)
+                                manager.transferFirst(row.id)
                             }
                         }
                     }
                     .onMove { source, destination in
                         if pro.isPro {
                             manager.moveInQueue(from: source, to: destination)
+                            board.publish()
                         } else {
                             paywall = .queue
                         }
@@ -64,11 +64,11 @@ struct TransferQueueView: View {
 }
 
 private struct QueueRow: View {
-    let item: DownloadItem
+    let row: TransferBoard.Row
     let place: Int
     let isFirst: Bool
-    let position: Int?
     let onFirst: () -> Void
+    private var item: DownloadItem { row.item }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -104,7 +104,7 @@ private struct QueueRow: View {
             return [tr("ينتقل الآن", "Transferring"), percent].filter { !$0.isEmpty }.joined(separator: " · ")
         case .waiting:
             if item.isQueued {
-                return [tr("في الدور", "In line") + (position.map { tr(" · رقم \($0)", " · #\($0)") } ?? ""), percent]
+                return [tr("في الدور", "In line") + (row.place.map { tr(" · رقم \($0)", " · #\($0)") } ?? ""), percent]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }
             return tr("يبدأ الآن…", "Starting…")

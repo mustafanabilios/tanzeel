@@ -17,10 +17,17 @@ struct ContentView: View {
     @State private var showingPrivate = false
     /// The file whose details are open beside the list (wide iPad pane).
     @State private var selected: UUID?
+    /// The transfer whose details are open on the phone, and what to do once they are closed.
+    @State private var details: TransferBoard.Row?
+    @State private var afterDetails: (() -> Void)?
+    @State private var addText = ""
+    @State private var taps = 0
     @Environment(\.pane) private var pane
     private var showsDetail: Bool { (pane?.width ?? 0) >= 860 }
     private var pro: ProStore { ProStore.shared }
     private var vault: PrivateVault { PrivateVault.shared }
+    /// The list and its rows come from here, not from the engine: see `TransferBoard`.
+    private var board: TransferBoard { TransferBoard.shared }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, active, done
@@ -34,9 +41,9 @@ struct ContentView: View {
         }
     }
 
-    private var visibleItems: [DownloadItem] {
-        if showingPrivate && vault.isUnlocked { return manager.items.filter { $0.isPrivate == true } }
-        let shown = manager.items.filter { $0.isPrivate != true }
+    private var visible: [TransferBoard.Entry] {
+        if showingPrivate && vault.isUnlocked { return board.entries.filter(\.isPrivate) }
+        let shown = board.entries.filter { !$0.isPrivate }
         switch filter {
         case .all: return shown
         case .active: return shown.filter { $0.state != .completed }
@@ -49,7 +56,7 @@ struct ContentView: View {
             ZStack(alignment: .bottom) {
                 AmbientBackground()
 
-                if manager.items.isEmpty {
+                if board.entries.isEmpty {
                     EmptyStateView { showAdd = true }
                 } else if showsDetail {
                     HStack(spacing: 0) {
@@ -60,13 +67,35 @@ struct ContentView: View {
                     downloadsList
                 }
 
-                if pane == nil { addButton }
+                VStack(spacing: 12) {
+                    PasteOffer { text in
+                        addText = text
+                        showAdd = true
+                    }
+                    if pane == nil { addButton }
+                }
+                .padding(.bottom, pane == nil ? 0 : 14)
             }
             .navigationTitle(pane == nil ? tr("Tanzeel للملفات", "Tanzeel Files") : tr("النقل", "Transfers"))
             .toolbarTitleDisplayMode(pane == nil ? .automatic : .inlineLarge)
             .toolbar { toolbarContent }
-            .sheet(isPresented: $showAdd) {
-                AddLinksSheet()
+            .sheet(isPresented: $showAdd, onDismiss: { addText = "" }) {
+                AddLinksSheet(text: addText)
+            }
+            .sheet(item: $details, onDismiss: {
+                afterDetails?()
+                afterDetails = nil
+            }) { row in
+                TransferDetailHost(row: row, inSheet: true, actions: detailActions(for: row))
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sensoryFeedback(.selection, trigger: taps)
+            // The private folder closes with the app, and so does what was open from it.
+            .onChange(of: vault.isUnlocked) { _, open in
+                guard !open else { return }
+                showingPrivate = false
+                if let url = previewURL, url.standardizedFileURL.path.hasPrefix(DownloadPaths.privateFolder.standardizedFileURL.path) { previewURL = nil }
             }
             .sheet(isPresented: $showSettings, onDismiss: { BarqHost.shared.openIfAsked(); MerulaHost.shared.openIfAsked() }) {
                 SettingsView()
@@ -82,6 +111,7 @@ struct ContentView: View {
             .sheet(isPresented: $showLimit) { SpeedLimitSheet() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowQueue)) { _ in showQueue = true }
+            .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowDetails)) { details = ($0.object as? UUID).flatMap { board.row($0) } }
             .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoShowLimit)) { showLimit = $0.object as? Bool ?? true }
             #endif
             .fullScreenCover(item: $paywall) { reason in
@@ -118,10 +148,11 @@ struct ContentView: View {
             ) { item in
                 if item.state == .completed {
                     Button(tr("حذف الملف من الجهاز", "Delete file from device"), role: .destructive) {
-                        manager.remove(item.id, deleteFile: true)
+                        FileTrash.delete(item, withFile: true)
                     }
-                    Button(tr("إزالة من القائمة فقط", "Remove from list only")) {
-                        manager.remove(item.id, deleteFile: false)
+                    // (The list is the only way to a private file.)
+                    if item.isPrivate != true {
+                        Button(tr("إزالة من القائمة فقط", "Remove from list only")) { FileTrash.delete(item, withFile: false) }
                     }
                 } else {
                     Button(tr("إلغاء النقل وحذف الملف", "Cancel and delete file"), role: .destructive) {
@@ -141,7 +172,7 @@ struct ContentView: View {
     private var downloadsList: some View {
         List {
             Section {
-                SummaryCard(snapshot: manager.snapshot) { showLimit = true }
+                LiveSummary { showLimit = true }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -174,51 +205,9 @@ struct ContentView: View {
             }
 
             Section {
-                ForEach(visibleItems) { item in
-                    DownloadRow(
-                        item: item,
-                        speed: manager.speeds[item.id] ?? 0,
-                        pace: manager.steadySpeeds[item.id],
-                        pieceFractions: item.state == .completed ? [] : manager.pieceFractions(for: item),
-                        connections: manager.activeConnections(for: item.id),
-                        onUpgrade: { paywall = .speed },
-                        queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,
-                        isFirst: manager.transferFirstID == item.id,
-                        onPlay: PlaybackCenter.shared.canPlay(item) ? { PlaybackCenter.shared.open(item) } : nil,
-                        onPrimaryAction: { primaryAction(for: item) }
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if showsDetail {
-                            withAnimation(.smooth(duration: 0.25)) { selected = item.id }
-                        } else if item.state == .completed, let url = item.localURL {
-                            show(url)
-                        }
-                    }
-                    .overlay {
-                        if showsDetail, item.id == detailItem?.id {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .strokeBorder(.teal.opacity(0.75), lineWidth: 2)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .contextMenu { contextMenu(for: item) }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            pendingDelete = item
-                        } label: {
-                            Label(tr("حذف", "Delete"), systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        leadingSwipe(for: item)
-                    }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
+                ForEach(visible) { entry in transfer(entry.row) }
 
-                if visibleItems.isEmpty {
+                if visible.isEmpty {
                     Text(filter == .done ? tr("لا توجد ملفات مكتملة بعد", "No completed files yet") : tr("لا توجد عمليات جارية", "No transfers in progress"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -230,39 +219,84 @@ struct ContentView: View {
             }
 
             Color.clear
-                .frame(height: 80)
+                .frame(height: ClipboardOffer.shared.hasLink ? 145 : 80)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .animation(.smooth, value: manager.items.map(\.state))
+        .animation(.smooth, value: board.entries)
     }
 
-    private var detailItem: DownloadItem? {
-        let shown = visibleItems
-        return shown.first { $0.id == selected } ?? shown.first { $0.state == .downloading } ?? shown.first
+    private func transfer(_ row: TransferBoard.Row) -> some View {
+        TransferRowHost(
+            row: row,
+            isFirst: board.firstID == row.id,
+            isOpen: showsDetail && row.id == detailID,
+            onUpgrade: { paywall = .speed },
+            onPrimary: { act(on: row.item) },
+            onTap: { tap(row) }
+        ) { item in
+            contextMenu(for: item)
+        } leading: { item in
+            leadingSwipe(for: item)
+        } onDelete: { item in
+            pendingDelete = item
+        }
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func tap(_ row: TransferBoard.Row) {
+        if showsDetail {
+            withAnimation(.smooth(duration: 0.25)) { selected = row.id }
+        } else if row.item.state != .completed {
+            details = row
+        } else {
+            act(on: row.item)
+        }
+    }
+
+    private var detailID: UUID? {
+        let shown = visible
+        return (shown.first { $0.id == selected } ?? shown.first { $0.state == .downloading } ?? shown.first)?.id
     }
 
     @ViewBuilder
     private var detail: some View {
-        if let item = detailItem {
-            TransferDetail(
-                item: item,
-                isFirst: manager.transferFirstID == item.id,
-                onPrimary: { primaryAction(for: item) },
-                onFirst: {
-                    if manager.transferFirstID == item.id { manager.endTransferFirst() }
-                    else if pro.isPro { manager.transferFirst(item.id) } else { paywall = .queue }
-                },
-                onNewLink: item.canRefreshLink ? { startRefresh(item) } : nil,
-                onPlay: PlaybackCenter.shared.canPlay(item) ? { PlaybackCenter.shared.open(item) } : nil
-            )
-            .contextMenu { contextMenu(for: item) }
-            .measured("detail")
+        if let id = detailID, let row = board.row(id) {
+            TransferDetailHost(row: row, inSheet: false, actions: detailActions(for: row))
+                .contextMenu { contextMenu(for: row.item) }
+                .measured("detail")
         } else {
             Color.clear
         }
+    }
+
+    /// The same buttons beside the list and in the phone's sheet. What opens another screen closes the sheet first.
+    private func detailActions(for row: TransferBoard.Row) -> TransferDetailHost.Actions {
+        func leave(_ next: @escaping () -> Void) {
+            if details == nil { next() } else {
+                afterDetails = next
+                details = nil
+            }
+        }
+        return .init(
+            primary: {
+                let item = row.item
+                if item.state == .completed || item.needsNewLink { leave { act(on: item) } } else { act(on: item) }
+            },
+            first: {
+                if board.firstID == row.id { manager.endTransferFirst() }
+                else if pro.isPro { manager.transferFirst(row.id) } else { leave { paywall = .queue } }
+            },
+            newLink: { leave { startRefresh(row.item) } },
+            play: { leave { PlaybackCenter.shared.open(row.item) } },
+            reveal: { url in leave { AppRouter.shared.reveal(url.deletingLastPathComponent()) } },
+            barq: { url in leave { BarqHost.shared.open(sending: url) } },
+            merula: { url in leave { MerulaHost.shared.open(url) } }
+        )
     }
 
     private var addButton: some View {
@@ -278,7 +312,7 @@ struct ContentView: View {
         .controlSize(.large)
         .tint(.teal)
         .padding(.bottom, 14)
-        .opacity(manager.items.isEmpty ? 0 : 1)
+        .opacity(board.entries.isEmpty ? 0 : 1)
     }
 
     @ToolbarContentBuilder
@@ -334,16 +368,16 @@ struct ContentView: View {
                 } label: {
                     Label(tr("استئناف الكل", "Resume all"), systemImage: "play.fill")
                 }
-                .disabled(!manager.hasPausedOrFailed)
+                .disabled(!board.hasPausedOrFailed)
                 Button {
                     manager.pauseAll()
                 } label: {
                     Label(tr("إيقاف الكل مؤقتاً", "Pause all"), systemImage: "pause.fill")
                 }
-                .disabled(!manager.hasActive)
+                .disabled(!board.hasActive)
                 Divider()
-                Button(role: .destructive) {
-                    manager.clearCompleted()
+                Button {
+                    FileTrash.clearList()
                 } label: {
                     Label(tr("مسح المكتملة من القائمة", "Clear completed from list"), systemImage: "checkmark.circle.badge.xmark")
                 }
@@ -355,7 +389,8 @@ struct ContentView: View {
 
     // MARK: - Actions
 
-    private func primaryAction(for item: DownloadItem) {
+    private func act(on item: DownloadItem) {
+        taps += 1
         switch item.state {
         case .waiting, .downloading: manager.pause(item.id)
         case .failed where item.needsNewLink: startRefresh(item)
@@ -420,7 +455,7 @@ struct ContentView: View {
             Button { manager.resume(item.id) } label: { Label(tr("استئناف", "Resume"), systemImage: "play.fill") }
         }
         if item.state != .completed {
-            if manager.transferFirstID == item.id && item.state.isActive {
+            if board.firstID == item.id && item.state.isActive {
                 Button { manager.endTransferFirst() } label: {
                     Label(tr("رجّعه للترتيب العادي", "Back to normal order"), systemImage: "arrow.uturn.down")
                 }
@@ -453,10 +488,13 @@ struct ContentView: View {
                 Label(tr("تحديث الرابط", "Refresh link"), systemImage: "link.badge.plus")
             }
         }
-        Button {
-            UIPasteboard.general.url = item.url
-        } label: {
-            Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
+        if !item.url.isFileURL {
+            Button {
+                UIPasteboard.general.url = item.url
+                ClipboardOffer.shared.dismiss()
+            } label: {
+                Label(tr("نسخ الرابط", "Copy link"), systemImage: "link")
+            }
         }
         Divider()
         Button(role: .destructive) { pendingDelete = item } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
@@ -474,28 +512,35 @@ enum FilesAppOpener {
     }
 }
 
-/// Soft colored backdrop so the Liquid Glass surfaces have something to refract.
+/// Soft colored backdrop so the Liquid Glass surfaces have something to refract. Drawn as gradients: blurring real
+/// circles this wide is worked out again for every frame that moves over them.
 struct AmbientBackground: View {
+    /// How a disc looks after a blur, from its middle to where it has faded out.
+    private static let fade: [Double] = [0.715, 0.675, 0.568, 0.42, 0.268, 0.146, 0.067, 0.026, 0]
+
     var body: some View {
-        ZStack {
-            Color(.systemGroupedBackground)
-            Circle()
-                .fill(Color.teal.opacity(0.35))
-                .frame(width: 380)
-                .blur(radius: 120)
-                .offset(x: 140, y: -260)
-            Circle()
-                .fill(Color.indigo.opacity(0.30))
-                .frame(width: 340)
-                .blur(radius: 120)
-                .offset(x: -150, y: 120)
-            Circle()
-                .fill(Color.cyan.opacity(0.22))
-                .frame(width: 300)
-                .blur(radius: 110)
-                .offset(x: 120, y: 380)
+        // An overlay: the glows are wider than the screen and must not make anything else as wide.
+        Color(.systemGroupedBackground)
+            .overlay {
+                ZStack {
+                    glow(.teal, 0.35, reach: 454, x: 140, y: -260)
+                    glow(.indigo, 0.30, reach: 434, x: -150, y: 120)
+                    glow(.cyan, 0.22, reach: 392, x: 120, y: 380)
+                }
+            }
+            .clipped()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+
+    private func glow(_ color: Color, _ strength: Double, reach: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        let stops = Self.fade.enumerated().map { step, amount in
+            Gradient.Stop(color: color.opacity(strength * amount), location: Double(step) / Double(Self.fade.count - 1))
         }
-        .ignoresSafeArea()
+        return Circle()
+            .fill(RadialGradient(stops: stops, center: .center, startRadius: 0, endRadius: reach))
+            .frame(width: reach * 2, height: reach * 2)
+            .offset(x: x, y: y)
     }
 }
 

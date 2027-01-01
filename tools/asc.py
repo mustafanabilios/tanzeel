@@ -762,6 +762,42 @@ def builds():
         print("VERSION %s state=%s" % (v["attributes"]["versionString"], v["attributes"].get("appStoreState")))
 
 
+def notes(build):
+    """TestFlight's "What to Test" for a build, from appstore/testflight/<locale>.txt. Waits until Apple has processed it."""
+    aid = app()["id"]
+    texts = {p.stem: p.read_text(encoding="utf-8").strip() for p in sorted((ROOT / "testflight").glob("*.txt"))}
+    texts = {k: v for k, v in texts.items() if v}
+    if not texts:
+        raise SystemExit("no texts in appstore/testflight")
+    long = [k for k, v in texts.items() if len(v) > 4000]
+    if long:
+        raise SystemExit("over 4000 characters: %s" % long)
+    for _ in range(60):
+        found = call("GET", "/v1/builds?filter[app]=%s&filter[version]=%s&limit=5" % (aid, build))["data"]
+        state = found[0]["attributes"].get("processingState") if found else "not there yet"
+        print("build %s: %s" % (build, state))
+        if state == "VALID":
+            break
+        if state in ("FAILED", "INVALID"):
+            raise SystemExit("Apple refused the build")
+        time.sleep(30)
+    else:
+        raise SystemExit("the build is not ready")
+    bid = found[0]["id"]
+    have = {x["attributes"]["locale"]: x["id"] for x in get_all("/v1/builds/%s/betaBuildLocalizations" % bid)}
+    for locale, words in texts.items():
+        if locale in have:
+            call("PATCH", "/v1/betaBuildLocalizations/%s" % have[locale],
+                 {"data": {"type": "betaBuildLocalizations", "id": have[locale], "attributes": {"whatsNew": words}}})
+        else:
+            call("POST", "/v1/betaBuildLocalizations",
+                 {"data": {"type": "betaBuildLocalizations", "attributes": {"locale": locale, "whatsNew": words},
+                           "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
+        print("What to Test, %s: %d characters" % (locale, len(words)))
+    for x in get_all("/v1/builds/%s/betaBuildLocalizations" % bid):
+        print("NOW %s: %s" % (x["attributes"]["locale"], (x["attributes"].get("whatsNew") or "").replace("\n", " / ")[:160]))
+
+
 def promo():
     """Promotional text can change on the live version without review."""
     aid = app()["id"]
@@ -818,4 +854,4 @@ def storefacts():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "dump"
-    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds, "storefacts": storefacts, "promo": promo, "unsubmit": unsubmit}[cmd](*sys.argv[2:])
+    {"dump": dump, "apply": apply, "submit": submit, "iap": iap, "event": event, "builds": builds, "notes": notes, "storefacts": storefacts, "promo": promo, "unsubmit": unsubmit}[cmd](*sys.argv[2:])

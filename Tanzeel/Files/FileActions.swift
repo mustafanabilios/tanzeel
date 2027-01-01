@@ -34,17 +34,7 @@ enum FileActions {
         return moved
     }
 
-    static func delete(_ urls: [URL]) {
-        let manager = DownloadManager.shared
-        for url in urls {
-            do {
-                try FileManager.default.removeItem(at: url)
-                manager.fileDeleted(url)
-            } catch {
-                manager.post(tr("تعذّر الحذف", "Couldn't delete"), error.localizedDescription, isError: true)
-            }
-        }
-    }
+    static func delete(_ urls: [URL]) { FileTrash.delete(urls) }
 }
 
 // MARK: - Drag and drop
@@ -166,12 +156,7 @@ struct FileTile: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: entry.symbol)
-                .font(.system(size: 34, weight: .medium))
-                .foregroundStyle(entry.tint)
-                .frame(width: 76, height: 76)
-                .background(entry.tint.opacity(0.17), in: .rect(cornerRadius: 22))
-                .accessibilityHidden(true)
+            FilePicture(entry: entry, side: 76, radius: 22, symbolSize: 34)
             VStack(spacing: 4) {
                 Text(entry.name)
                     .font(.subheadline.weight(.semibold))

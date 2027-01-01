@@ -178,7 +178,6 @@ private struct PadTabItem: Identifiable {
 private struct PadColumn: View {
     let room: CGFloat
     let openSettings: () -> Void
-    @Environment(DownloadManager.self) private var manager
     private var layout: PadLayout { PadLayout.shared }
 
     var body: some View {
@@ -187,7 +186,7 @@ private struct PadColumn: View {
             ForEach(PadTabItem.all) { item in
                 let isOn = shown.contains(item.tab)
                 Button { AppRouter.shared.tab = item.tab } label: {
-                    label(item.title, item.symbol, isOn: isOn, badge: item.tab == .downloads ? manager.snapshot.activeCount : 0)
+                    label(item.title, item.symbol, isOn: isOn, badge: item.tab == .downloads ? TransferBoard.shared.activeCount : 0)
                 }
                 .keyboardShortcut(item.key, modifiers: .command)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -246,7 +245,6 @@ private struct PadColumn: View {
 private struct PadBar: View {
     let room: CGFloat
     let openSettings: () -> Void
-    @Environment(DownloadManager.self) private var manager
     private var layout: PadLayout { PadLayout.shared }
 
     var body: some View {
@@ -255,15 +253,16 @@ private struct PadBar: View {
             ForEach(PadTabItem.all) { item in
                 let isOn = shown.contains(item.tab)
                 Button { AppRouter.shared.tab = item.tab } label: {
-                    label(item.title, item.symbol, isOn: isOn, badge: item.tab == .downloads ? manager.snapshot.activeCount : 0)
+                    label(item.title, item.symbol, isOn: isOn, badge: item.tab == .downloads ? TransferBoard.shared.activeCount : 0)
                 }
                 .keyboardShortcut(item.key, modifiers: .command)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
             Button { BarqHost.shared.open() } label: { label(tr("برق", "Barq"), "bolt.fill", isOn: false, badge: 0) }
-            Button { MerulaHost.shared.openLibrary() } label: { label("Merula", "play.rectangle", isOn: false, badge: 0) }
                 .keyboardShortcut("4", modifiers: .command)
                 .modifier(BarqDrop())
+            Button { MerulaHost.shared.openLibrary() } label: { label("Merula", "play.rectangle", isOn: false, badge: 0) }
+                .keyboardShortcut("5", modifiers: .command)
             if PadLayout.capacity(room) > 1 { PadSplitMenu(room: room) }
             Button(action: openSettings) {
                 Image(systemName: "gearshape")

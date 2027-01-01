@@ -30,7 +30,12 @@ struct DownloadRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            FileIconView(fileName: item.fileName, tint: tint)
+            if item.state == .completed, let url = item.localURL, FilePicture.hasPicture(url) {
+                FilePicture(url: url, stamp: "\(item.completedAt?.timeIntervalSince1970 ?? 0)", symbol: FileIconView.symbol(for: item.fileName),
+                            tint: tint, side: 48, radius: 14, symbolSize: 20)
+            } else {
+                FileIconView(fileName: item.fileName, tint: tint)
+            }
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
@@ -64,10 +69,10 @@ struct DownloadRow: View {
                         Label(tr("الخادم بطيء؟ Pro يفتح ×16 اتصال", "Slow server? Pro opens ×16 connections"),
                               systemImage: "bolt.fill")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(Color.bolt)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .glassEffect(.regular.tint(.yellow.opacity(0.15)), in: .capsule)
+                            .background(.yellow.opacity(0.18), in: .capsule)
                     }
                     .buttonStyle(.plain)
                 }
@@ -106,17 +111,17 @@ struct DownloadRow: View {
                 .foregroundStyle(.cyan)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .glassEffect(.regular.tint(.cyan.opacity(0.2)), in: .capsule)
+                .background(.cyan.opacity(0.18), in: .capsule)
                 .accessibilityLabel(tr("أولاً", "First"))
         }
         if item.state == .downloading, connections > 1 {
             Label("×\(connections)", systemImage: "bolt.fill")
                 .labelStyle(.titleAndIcon)
                 .font(.caption2.weight(.heavy))
-                .foregroundStyle(.yellow)
+                .foregroundStyle(Color.bolt)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .glassEffect(.regular.tint(.yellow.opacity(0.18)), in: .capsule)
+                .background(.yellow.opacity(0.2), in: .capsule)
                 .contentTransition(.numericText(value: Double(connections)))
                 .animation(.smooth, value: connections)
                 .fixedSize()
@@ -127,7 +132,7 @@ struct DownloadRow: View {
                 .foregroundStyle(.purple)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .glassEffect(.regular.tint(.purple.opacity(0.18)), in: .capsule)
+                .background(.purple.opacity(0.16), in: .capsule)
                 .fixedSize()
         }
     }
@@ -205,6 +210,16 @@ struct DownloadRow: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .tint(tint)
+        .accessibilityLabel(actionTitle)
+    }
+
+    private var actionTitle: String {
+        switch item.state {
+        case .waiting, .downloading: return tr("إيقاف مؤقت", "Pause")
+        case .paused: return tr("استئناف", "Resume")
+        case .failed: return item.needsNewLink ? tr("تحديث الرابط", "Refresh link") : tr("استئناف", "Resume")
+        case .completed: return tr("معاينة", "Preview")
+        }
     }
 }
 
@@ -238,12 +253,12 @@ struct PieceBar: View {
     }
 }
 
-/// File-type icon inside a tinted glass circle.
+/// File-type icon in a tinted circle. (No glass: it sits on a glass card, and glass on glass costs the scrolling.)
 struct FileIconView: View {
     let fileName: String
     var tint: Color
 
-    private var symbol: String {
+    static func symbol(for fileName: String) -> String {
         let ext = (fileName as NSString).pathExtension.lowercased()
         switch ext {
         case "mp4", "mkv", "mov", "avi", "webm", "m4v", "wmv", "flv", "ts":
@@ -274,10 +289,15 @@ struct FileIconView: View {
     }
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(systemName: Self.symbol(for: fileName))
             .font(.system(size: 20, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: 48, height: 48)
-            .glassEffect(.regular.tint(tint.opacity(0.18)), in: .circle)
+            .background(tint.opacity(0.17), in: .circle)
     }
+}
+
+extension Color {
+    /// The lightning yellow, dark enough to read on a light screen.
+    static let bolt = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .systemYellow : UIColor(red: 0.62, green: 0.38, blue: 0, alpha: 1) })
 }

@@ -138,6 +138,10 @@ enum FileSort: String, CaseIterable, Identifiable {
 }
 
 enum FolderReader {
+    #if DEBUG
+    @MainActor static var reads = 0
+    #endif
+
     static func entries(in folder: URL, sort: FileSort) -> [FileEntry] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let isRoot = folder.standardizedFileURL.path == DownloadPaths.documents.standardizedFileURL.path
@@ -238,6 +242,7 @@ struct FolderView: View {
     @State private var importing = false
     @State private var storage: (used: Int64, free: Int64)?
     @State private var watcher = FolderWatcher()
+    @State private var reader = Reader()
     // Several files at once
     @State private var selecting = false
     @State private var picked: Set<String> = []
@@ -246,6 +251,22 @@ struct FolderView: View {
     // iPad: a grid with a preview beside it
     @State private var previewed: String?
     @Environment(\.pane) private var pane
+
+    /// The reading of the folder that is under way, and how many times it was asked for.
+    private final class Reader {
+        var task: Task<Void, Never>?
+        var wanted = 0
+        /// Counting the space goes on beside it: with thousands of files it takes seconds, and new files shouldn't wait for it.
+        var space: Task<Void, Never>?
+        var spaceAgain = false
+
+        func stop() {
+            task?.cancel()
+            task = nil
+            space?.cancel()
+            space = nil
+        }
+    }
 
     private struct MoveRequest: Identifiable {
         let id = UUID()
@@ -315,7 +336,7 @@ struct FolderView: View {
             Button(tr("إلغاء", "Cancel"), role: .cancel) {}
         }
         .confirmationDialog(
-            deleting?.isFolder == true ? tr("حذف المجلد وكل ما فيه؟", "Delete the folder and everything in it?") : tr("حذف الملف؟", "Delete the file?"),
+            tr("حذف المجلد وكل ما فيه؟", "Delete the folder and everything in it?"),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible,
             presenting: deleting
@@ -345,17 +366,23 @@ struct FolderView: View {
         .onChange(of: entries.map(\.id)) { _, ids in picked.formIntersection(ids) }
         .onAppear {
             reload()
-            watcher.start(folder) { reload() }
+            watcher.start(folder) { reload(after: 0.15) }
             #if DEBUG
             if DemoDirector.isActive, DemoDirector.scene == "pad-files", isRoot {
                 previewed = folder.appendingPathComponent(DemoDirector.contractName).path
             }
             #endif
         }
-        .onDisappear { watcher.stop() }
-        .onChange(of: manager.snapshot.lastFinishedName) { _, _ in reload() }
+        .onDisappear {
+            watcher.stop()
+            reader.stop()
+        }
+        .onChange(of: TransferBoard.shared.lastFinish) { _, _ in reload(after: 0.15) }
         .onChange(of: BarqHost.shared.filesVersion) { _, _ in reload() }
-        .refreshable { reload() }
+        .refreshable {
+            reload()
+            await reader.task?.value
+        }
     }
 
     // MARK: List
@@ -427,7 +454,7 @@ struct FolderView: View {
         .modifier(FolderDrop(folder: entry.url, radius: 20, isOn: pane != nil && entry.isFolder))
         .contextMenu { menu(for: entry) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
+            Button(role: .destructive) { askToDelete(entry) } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             ShareLink(item: entry.url) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
@@ -564,7 +591,7 @@ struct FolderView: View {
             Label(tr("تحديد", "Select"), systemImage: "checkmark.circle")
         }
         Divider()
-        Button(role: .destructive) { deleting = entry } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
+        Button(role: .destructive) { askToDelete(entry) } label: { Label(tr("حذف", "Delete"), systemImage: "trash") }
     }
 
     @ToolbarContentBuilder
@@ -643,16 +670,44 @@ struct FolderView: View {
 
     // MARK: Actions
 
-    private func reload() {
-        let folder = folder, sort = sort, isRoot = isRoot
-        Task.detached(priority: .userInitiated) {
-            let list = FolderReader.entries(in: folder, sort: sort)
-            let space = isRoot ? FolderReader.storage() : nil
-            await MainActor.run {
-                entries = list
-                if let space { storage = space }
+    /// The list first; counting the space, which looks at every file, comes after it. Changes that come while the
+    /// folder is being read are read together, once it's done.
+    private func reload(after delay: Double = 0) {
+        let reader = reader, folder = folder, isRoot = isRoot
+        reader.wanted += 1
+        guard reader.task == nil else { return }
+        reader.task = Task {
+            var done = 0
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            while done != reader.wanted {
+                guard !Task.isCancelled else { return }
+                done = reader.wanted
+                let sort = FileSort(rawValue: UserDefaults.standard.string(forKey: "files.sort") ?? "") ?? .name
+                let list = await Task.detached(priority: .userInitiated) { FolderReader.entries(in: folder, sort: sort) }.value
+                guard !Task.isCancelled else { return }
+                if entries != list { entries = list }
                 loaded = true
+                #if DEBUG
+                FolderReader.reads += 1
+                #endif
             }
+            reader.task = nil
+            if isRoot { countSpace() }
+        }
+    }
+
+    private func countSpace() {
+        let reader = reader
+        reader.spaceAgain = true
+        guard reader.space == nil else { return }
+        reader.space = Task {
+            while reader.spaceAgain {
+                reader.spaceAgain = false
+                let space = await Task.detached(priority: .utility) { FolderReader.storage() }.value
+                guard !Task.isCancelled else { return }
+                storage = space
+            }
+            reader.space = nil
         }
     }
 
@@ -693,13 +748,13 @@ struct FolderView: View {
     }
 
     private func delete(_ entry: FileEntry) {
-        do {
-            try FileManager.default.removeItem(at: entry.url)
-            manager.fileDeleted(entry.url)
-            reload()
-        } catch {
-            manager.post(tr("تعذّر الحذف", "Couldn't delete"), error.localizedDescription, isError: true)
-        }
+        FileTrash.delete([entry.url])
+        reload()
+    }
+
+    /// One file goes at once, and the banner brings it back. A folder asks first.
+    private func askToDelete(_ entry: FileEntry) {
+        if entry.isFolder, entry.childCount > 0 { deleting = entry } else { delete(entry) }
     }
 }
 
@@ -720,12 +775,7 @@ struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: entry.symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(entry.tint)
-                .frame(width: 46, height: 46)
-                .glassEffect(.regular.tint(entry.tint.opacity(0.18)), in: .rect(cornerRadius: 13))
-                .accessibilityHidden(true)
+            FilePicture(entry: entry, side: 46, radius: 13, symbolSize: 20)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
                     .font(.body.weight(.medium))
@@ -747,7 +797,7 @@ struct FileRow: View {
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .capsule)
+                    .background(.orange.opacity(0.18), in: .capsule)
                     .foregroundStyle(.orange)
             }
         }

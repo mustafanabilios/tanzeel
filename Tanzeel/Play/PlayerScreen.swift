@@ -114,7 +114,6 @@ final class LivePlayer {
 
 struct PlayerScreen: View {
     let session: PlaybackCenter.Session
-    @Environment(DownloadManager.self) private var manager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var vertical
     @State private var live: LivePlayer
@@ -124,7 +123,7 @@ struct PlayerScreen: View {
         _live = State(initialValue: LivePlayer(id: session.id))
     }
 
-    private var item: DownloadItem? { manager.items.first { $0.id == session.id } }
+    private var item: DownloadItem? { TransferBoard.shared.row(session.id)?.item }
 
     var body: some View {
         GeometryReader { geo in
@@ -206,13 +205,13 @@ struct PlayerScreen: View {
         if let note = item.note { return note }
         if item.state == .paused { return tr("النقل متوقف مؤقتاً", "The transfer is paused") }
         if item.state == .failed { return item.errorMessage ?? tr("توقف النقل", "The transfer stopped") }
-        let speed = manager.speeds[item.id] ?? 0
+        let speed = TransferBoard.shared.row(item.id)?.speed ?? 0
         return tr("الباقي بيوصل وانت بتحضر", "The rest arrives while you watch") + " • " + TanzeelFormat.percent(item.fraction)
             + (speed > 0 ? " • " + TanzeelFormat.speed(speed) : "")
     }
 
     private func arrived(_ item: DownloadItem) -> [Double] {
-        item.isStream ? StreamEngine.shared.arrivalMap(item.id) : manager.pieceFractions(for: item)
+        item.isStream ? StreamEngine.shared.arrivalMap(item.id) : (TransferBoard.shared.row(item.id)?.pieces ?? [])
     }
 
     @ViewBuilder
@@ -245,9 +244,10 @@ private struct PlayerTransfers: View {
     let watching: UUID
     @Environment(DownloadManager.self) private var manager
 
-    private var items: [DownloadItem] {
-        let open = manager.items.filter { $0.isPrivate != true && $0.state != .completed }
-        return open.filter { $0.id == watching } + open.filter { $0.id != watching }
+    private var rows: [TransferBoard.Row] {
+        let board = TransferBoard.shared
+        let open = board.entries.filter { !$0.isPrivate && $0.state != .completed }.map(\.id)
+        return (open.filter { $0 == watching } + open.filter { $0 != watching }).compactMap { board.row($0) }
     }
 
     var body: some View {
@@ -258,15 +258,16 @@ private struct PlayerTransfers: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 4)
                     .padding(.top, 12)
-                ForEach(items) { item in
+                ForEach(rows) { row in
+                    let item = row.item
                     DownloadRow(
                         item: item,
-                        speed: manager.speeds[item.id] ?? 0,
-                        pace: manager.steadySpeeds[item.id],
-                        pieceFractions: manager.pieceFractions(for: item),
-                        connections: manager.activeConnections(for: item.id),
-                        queuePosition: item.isQueued ? manager.queuePosition(of: item.id) : nil,
-                        isFirst: manager.transferFirstID == item.id,
+                        speed: row.speed,
+                        pace: row.pace,
+                        pieceFractions: row.pieces,
+                        connections: row.connections,
+                        queuePosition: row.place,
+                        isFirst: TransferBoard.shared.firstID == item.id,
                         onPrimaryAction: {
                             if item.state.isActive { manager.pause(item.id) } else if !item.needsNewLink { manager.resume(item.id) }
                         }

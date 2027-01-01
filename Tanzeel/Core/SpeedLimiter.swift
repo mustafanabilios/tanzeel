@@ -114,7 +114,6 @@ final class SpeedLimiter {
 // MARK: - The sheet
 
 struct SpeedLimitSheet: View {
-    @Environment(DownloadManager.self) private var manager
     @Environment(\.dismiss) private var dismiss
     private var limiter: SpeedLimiter { SpeedLimiter.shared }
 
@@ -134,8 +133,8 @@ struct SpeedLimitSheet: View {
                             .monospacedDigit()
                             .contentTransition(.numericText(value: Double(limiter.limit)))
                             .foregroundStyle(limiter.isOn ? AnyShapeStyle(.green) : AnyShapeStyle(.primary))
-                        Text(manager.snapshot.speed > 0
-                             ? tr("السرعة هلأ: \(TanzeelFormat.speed(manager.snapshot.speed))", "Right now: \(TanzeelFormat.speed(manager.snapshot.speed))")
+                        Text(TransferBoard.shared.snapshot.speed > 0
+                             ? tr("السرعة هلأ: \(TanzeelFormat.speed(TransferBoard.shared.snapshot.speed))", "Right now: \(TanzeelFormat.speed(TransferBoard.shared.snapshot.speed))")
                              : tr("لكل الملفات مع بعض", "For all files together"))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)

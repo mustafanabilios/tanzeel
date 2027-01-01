@@ -72,7 +72,11 @@ enum PadProbe {
         await rars()
         await limit()
         await drops()
+        await undo()
+        await redraws()
+        await paste()
         await barq()
+        await vault()
         write("FINISHED")
     }
 
@@ -280,6 +284,194 @@ enum PadProbe {
         _ = LinkDrop.receive([NSItemProvider(object: bad as NSURL)])
         await pause(1)
         check("an install link is not taken", !DownloadManager.shared.items.contains { $0.url.scheme?.hasPrefix("itms") == true })
+    }
+
+    // MARK: Undo, private files, redraws, pasting (daily session 1)
+
+    private static func finished(_ name: String, isPrivate: Bool = false) -> DownloadItem {
+        var item = DownloadItem(id: UUID(), url: URL(string: "http://127.0.0.1:9/\(name)")!, fileName: (name as NSString).lastPathComponent,
+                                hasCustomName: false, state: .completed)
+        item.localFileName = name
+        item.completedAt = Date()
+        item.totalBytes = 4
+        if isPrivate { item.isPrivate = true }
+        return item
+    }
+
+    private static func undo() async {
+        let manager = DownloadManager.shared
+        func has(_ item: DownloadItem) -> Bool { manager.items.contains { $0.id == item.id } }
+        for item in manager.items { manager.remove(item.id, deleteFile: false) }
+
+        let file = make("undo-1.txt", "one")
+        let below = finished("undo-below.txt"), row = finished("undo-1.txt"), above = finished("undo-above.txt")
+        for item in [below, row, above] { manager.probePut(item) }
+        FileActions.delete([file])
+        check("undo: deleted, with its row", !there("undo-1.txt") && !has(row) && manager.notice?.undo != nil)
+        manager.notice?.undo?()
+        check("undo: back with its row in its place", (try? String(contentsOf: file, encoding: .utf8)) == "one"
+              && manager.items.map(\.id) == [above.id, row.id, below.id])
+
+        FileActions.delete([file])
+        let back = manager.notice?.undo
+        _ = make("undo-1.txt", "new")
+        back?()
+        let place = manager.items.first { $0.id == row.id }?.localURL
+        check("undo: a new file with that name stays", (try? String(contentsOf: file, encoding: .utf8)) == "new"
+              && place.flatMap { try? String(contentsOf: $0, encoding: .utf8) } == "one", place?.lastPathComponent ?? "-")
+
+        _ = make("Undo folder/inside.txt", "in")
+        let inside = finished("Undo folder/inside.txt")
+        manager.probePut(inside)
+        FileActions.delete([root.appendingPathComponent("Undo folder"), file])
+        let first = manager.notice?.undo
+        check("undo: a folder and a file together", !there("Undo folder") && !there("undo-1.txt") && !has(inside))
+        FileTrash.delete(above, withFile: false)
+        check("undo: only off the list", !has(above) && manager.notice?.undo != nil)
+        first?()
+        check("undo: the one before still works", there("Undo folder/inside.txt") && there("undo-1.txt") && has(inside) && !has(above))
+
+        let kept = DownloadPaths.support.appendingPathComponent("Deleted")
+        FileActions.delete([file])
+        let late = manager.notice?.undo
+        await pause(FileTrash.seconds + 2)
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: kept.path)) ?? []
+        late?()
+        check("undo: gone for good after a while", left.isEmpty && !there("undo-1.txt"), "\(left.count) left")
+
+        // Private files: only the list leads to them.
+        let secret = finished("probe-private.txt", isPrivate: true)
+        try? Data("shh".utf8).write(to: DownloadPaths.privateFolder.appendingPathComponent("probe-private.txt"))
+        manager.probePut(secret)
+        manager.probePut(finished("undo-below.txt"))
+        FileTrash.clearList()
+        check("private: clearing the list leaves them", has(secret) && !manager.items.contains { $0.state == .completed && $0.isPrivate != true })
+        manager.notice?.undo?()
+        check("private: the cleared list comes back", manager.items.contains { $0.fileName == "undo-below.txt" })
+        manager.remove(secret.id, deleteFile: false) // what 2.1 did
+        manager.recoverPrivateFiles()
+        manager.recoverPrivateFiles()
+        let found = manager.items.filter { $0.isPrivate == true && $0.fileName == "probe-private.txt" }
+        check("private: a lost one is found again, once", found.count == 1 && found.first?.localURL.map { FileManager.default.fileExists(atPath: $0.path) } == true)
+        for item in manager.items { manager.remove(item.id, deleteFile: true) }
+    }
+
+    /// 64 reports a second, like one file on 16 connections, with a full list on the screen.
+    private static func redraws() async {
+        let manager = DownloadManager.shared, board = TransferBoard.shared
+        AppRouter.shared.tab = .downloads
+        for n in 1...24 { manager.probePut(finished("row-\(n).zip")) }
+        var item = DownloadItem(id: UUID(), url: URL(string: "http://127.0.0.1:9/storm.mp4")!, fileName: "storm.mp4", hasCustomName: false, state: .downloading)
+        item.totalBytes = 16_000_000_000
+        item.pieces = DownloadManager.demoPieces(total: item.totalBytes, count: 16)
+        manager.probePut(item)
+        await pause(1.5)
+        let pill = frames["speed-pill"] ?? .zero
+        check("transfers: the page is as wide as the screen", pill.width > 60 && pill.minX >= 0 && pill.maxX <= window.width, "x\(Int(pill.minX)) \(Int(pill.width)) of \(Int(window.width))")
+        let changes = board.changes, publishes = board.publishes, draws = TransferBoard.rowDraws, start = Date()
+        var n = 0
+        while Date().timeIntervalSince(start) < 6 {
+            n += 1
+            manager.probeArrive(item.id, piece: n % 16, bytes: Int64(n) * 100_000)
+            try? await Task.sleep(for: .milliseconds(13))
+        }
+        let seconds = Date().timeIntervalSince(start)
+        let was = Double(board.changes - changes) / seconds, now = Double(board.publishes - publishes) / seconds
+        let rows = Double(TransferBoard.rowDraws - draws) / seconds
+        check("redraws: at most four a second", now <= 4.6 && was > now * 2, String(format: "%d reports, %.0f changes a second → %.1f, rows drawn %.1f a second", n, was, now, rows))
+        check("redraws: the numbers arrive", board.row(item.id)?.item.bytesWritten == manager.items.first { $0.id == item.id }?.bytesWritten
+              || board.row(item.id)?.item.bytesWritten ?? 0 > 0)
+        manager.probeState(item.id, .paused)
+        let asked = Date()
+        let quick = await until(2) { board.entries.first { $0.id == item.id }?.state == .paused }
+        check("redraws: a pause shows at once", quick && Date().timeIntervalSince(asked) < 1)
+        manager.probeState(item.id, .downloading)
+        await pause(0.5)
+
+        if !Device.isPad {
+            NotificationCenter.default.post(name: .tanzeelDemoShowDetails, object: item.id)
+            let open = await until(15) { frames["sheet-detail"] != nil }
+            await pause(1.5)
+            let at = frames["sheet-detail"] ?? .zero
+            check("details: open in a sheet, inside the screen", open && at.minX >= 0 && at.maxX <= window.width + 0.5 && at.height > 250,
+                  "x\(Int(at.minX)) y\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))")
+            NotificationCenter.default.post(name: .tanzeelDemoShowDetails, object: nil)
+            check("details: closed", await until(10) { frames["sheet-detail"] == nil })
+        }
+        for item in manager.items { manager.remove(item.id, deleteFile: false) }
+
+        // A folder that changes 150 times in a moment.
+        AppRouter.shared.tab = .files
+        await pause(1.5)
+        let reads = FolderReader.reads
+        for n in 1...150 {
+            _ = make("burst-\(n).txt")
+            if n % 10 == 0 { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        await pause(3)
+        check("my files: a burst is read a few times", (1...30).contains(FolderReader.reads - reads), "\(FolderReader.reads - reads) readings of 150 changes")
+        for n in 1...150 { try? FileManager.default.removeItem(at: root.appendingPathComponent("burst-\(n).txt")) }
+
+        // A picture of a picture.
+        let photo = root.appendingPathComponent("probe-photo.png")
+        let drawn = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image { $0.cgContext.setFillColor(UIColor.systemTeal.cgColor); $0.fill(CGRect(x: 0, y: 0, width: 400, height: 300)) }
+        try? drawn.pngData()?.write(to: photo)
+        let small = await Thumbnails.shared.make(photo, key: "probe", side: 46, scale: 3)
+        check("pictures: a photo has one, a text doesn't need one", small != nil && FilePicture.hasPicture(photo) && !FilePicture.hasPicture(root.appendingPathComponent("a.txt")),
+              small.map { "\(Int($0.size.width * $0.scale))x\(Int($0.size.height * $0.scale))" } ?? "none")
+
+        // Looking up a text.
+        func time(_ work: () -> Void) -> Double {
+            let start = Date()
+            for _ in 1...2_000 { work() }
+            return Date().timeIntervalSince(start) * 1_000 / 2
+        }
+        let before = time { _ = L10n.resolve(L10n.choice.rawValue) }, after = time { _ = L10n.current }
+        let german = time { _ = L10n.text("", "Paused • 12 MB of 40 MB", lang: "de") }
+        write(String(format: "texts: the language %.1f → %.2f µs each, a German one with numbers %.1f µs", before, after, german))
+        check("texts: German with numbers", L10n.text("", "3 files", lang: "de") == "3 Dateien", L10n.text("", "3 files", lang: "de"))
+        check("texts: counting in Arabic", ArabicCount.files(2) == "ملفين" && ArabicCount.files(5) == "5 ملفات" && ArabicCount.files(12) == "12 ملف" && ArabicCount.files(103) == "103 ملفات")
+    }
+
+    private static func paste() async {
+        let offer = ClipboardOffer.shared, link = URL(string: "https://example.com/files/film.mp4")!
+        AppRouter.shared.tab = .downloads
+        UIPasteboard.general.string = "see " + link.absoluteString
+        let came = await until(30) { offer.hasLink }
+        check("paste: a copied link is noticed", came)
+        let shown = await until(10) { frames["paste-offer"] != nil }
+        await pause(1)
+        let at = frames["paste-offer"] ?? .zero
+        check("paste: the offer is on the screen", shown && at.minX >= 0 && at.maxX <= window.width + 0.5 && at.maxY < window.height,
+              "x\(Int(at.minX)) y\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))")
+        offer.dismiss()
+        await offer.look()
+        check("paste: closed means closed", !offer.hasLink)
+        UIPasteboard.general.string = "hello"
+        await pause(1.5)
+        check("paste: a word is no link", !offer.hasLink)
+        UIPasteboard.general.url = link
+        check("paste: a link copied as a link", await until(15) { offer.hasLink })
+        offer.dismiss()
+        let one = await PastedLinks.text([NSItemProvider(object: link as NSURL)]), two = await PastedLinks.text([NSItemProvider(object: "a \(link) b" as NSString)])
+        check("paste: read from a link and from a text", LinkExtractor.extract(from: one) == [link] && LinkExtractor.extract(from: two) == [link], one + " | " + two)
+        func file(_ text: String) -> Bool { PastedLinks.looksLikeFile(URL(string: text)!) }
+        check("paste: files and pages", file("https://a.com/x.zip") && file("https://a.com/x.mp4?t=1") && file("https://a.com/x.pdf")
+              && !file("https://a.com/news") && !file("https://a.com/index.html") && !file("https://a.com/watch.php?v=1") && !file("https://a.com"))
+        UIPasteboard.general.items = []
+    }
+
+    /// Leaving the app closes the private folder. (`run.sh` brings the app back.)
+    private static func vault() async {
+        PrivateVault.shared.probeUnlock()
+        await pause(0.5)
+        check("private folder: open", PrivateVault.shared.isUnlocked)
+        write("LEAVING")
+        UIApplication.shared.perform(#selector(URLSessionTask.suspend))
+        let left = await until(40) { !PrivateVault.shared.isUnlocked }
+        check("private folder: closed after leaving the app", left)
+        _ = await until(40) { UIApplication.shared.applicationState == .active }
+        await pause(1)
     }
 
     private static func barq() async {

@@ -4,7 +4,9 @@ struct AddLinksSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DownloadManager.self) private var manager
 
-    @State private var text = ""
+    @State private var text: String
+    /// Worked out once for each change of the text: long texts made typing heavy when every line of the form asked again.
+    @State private var detected: [URL]
     @State private var customName = ""
     @State private var scheduleLater = false
     @State private var startAt = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
@@ -13,7 +15,10 @@ struct AddLinksSheet: View {
     private var isPro: Bool { ProStore.shared.isPro }
     @FocusState private var editorFocused: Bool
 
-    private var detected: [URL] { LinkExtractor.extract(from: text) }
+    init(text: String = "") {
+        _text = State(initialValue: text)
+        _detected = State(initialValue: text.isEmpty ? [] : LinkExtractor.extract(from: text))
+    }
 
     var body: some View {
         NavigationStack {
@@ -40,9 +45,15 @@ struct AddLinksSheet: View {
                         }
 
                     HStack {
-                        PasteButton(payloadType: String.self) { strings in
-                            let pasted = strings.joined(separator: "\n")
-                            text = text.isEmpty ? pasted : text + "\n" + pasted
+                        PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
+                            Task {
+                                let pasted = await PastedLinks.text(providers)
+                                guard !pasted.isEmpty else { return }
+                                text = text.isEmpty ? pasted : text + "\n" + pasted
+                                // Nothing left to type: the link and the Save button in full view.
+                                if !detected.isEmpty { editorFocused = false }
+                                ClipboardOffer.shared.dismiss()
+                            }
                         }
                         .labelStyle(.titleAndIcon)
                         .buttonBorderShape(.capsule)
@@ -143,7 +154,8 @@ struct AddLinksSheet: View {
                     .disabled(detected.isEmpty)
                 }
             }
-            .onAppear { editorFocused = true }
+            .onAppear { editorFocused = text.isEmpty }
+            .onChange(of: text) { _, new in detected = LinkExtractor.extract(from: new) }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
