@@ -25,7 +25,7 @@ enum PadProbe {
         while Date() < end { if ready() { return true }; await pause(0.2) }
         return ready()
     }
-    private static var window: CGSize {
+    static var window: CGSize {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.size ?? .zero
     }
 

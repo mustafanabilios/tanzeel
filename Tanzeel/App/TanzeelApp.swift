@@ -179,6 +179,7 @@ struct AppShell: View {
         .task { await ReliabilityProbe.runIfAsked() }
         .task { await BarqProbe.runIfAsked() }
         .task { await LinkProbe.runIfAsked() }
+        .task { await BrowserProbe.runIfAsked() }
         .task { await PadProbe.runIfAsked() }
         .task { await MerulaProbe.runIfAsked() }
         #endif

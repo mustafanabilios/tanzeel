@@ -31,6 +31,22 @@ struct BrowserView: View {
                     browser.load(url)
                 }
                 .transition(.opacity)
+            } else if let problem = browser.problem {
+                PageProblemView(problem: problem).transition(.opacity)
+            }
+
+            if addressFocused {
+                AddressPanel(text: addressText, isBelowField: pane != nil,
+                             onOpen: { url in
+                                 addressFocused = false
+                                 browser.load(url)
+                             },
+                             onSubmit: { words in
+                                 addressFocused = false
+                                 browser.submit(words)
+                             },
+                             onClose: { addressFocused = false })
+                    .transition(.opacity)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -50,8 +66,8 @@ struct BrowserView: View {
             VStack(spacing: 0) {
                 if pane != nil { bottomBar }
                 if let target = manager.refreshTargetID,
-                   let item = manager.items.first(where: { $0.id == target }) {
-                    RefreshModeBanner(fileName: item.fileName) {
+                   let row = TransferBoard.shared.row(target) {
+                    RefreshModeBanner(fileName: row.item.fileName) {
                         withAnimation(.smooth) { manager.refreshTargetID = nil }
                     }
                     .padding(.bottom, 8)
@@ -75,13 +91,16 @@ struct BrowserView: View {
                     .frame(maxWidth: 560)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: toast.id) {
-                        try? await Task.sleep(for: .seconds(3))
+                        // (Longer when it has something to answer.)
+                        try? await Task.sleep(for: .seconds(toast.action == nil ? 3 : 7))
                         if browser.toast?.id == toast.id { browser.toast = nil }
                     }
             }
         }
         .animation(.spring(duration: 0.35), value: browser.toast)
         .animation(.easeInOut(duration: 0.2), value: browser.isShowingStartPage)
+        .animation(.easeInOut(duration: 0.2), value: browser.problem)
+        .animation(.easeOut(duration: 0.18), value: addressFocused)
         .sheet(isPresented: $showMedia) {
             CaughtMediaSheet()
         }
@@ -94,11 +113,28 @@ struct BrowserView: View {
         .onChange(of: addressFocused) { _, focused in
             if focused {
                 addressText = browser.isShowingStartPage ? "" : (browser.currentURL?.absoluteString ?? "")
+                // Like Safari: typing replaces the old address.
+                if !addressText.isEmpty {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(80))
+                        UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                    }
+                }
             } else {
                 addressText = displayText
             }
         }
         .onAppear { addressText = displayText }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .tanzeelDemoFocusAddress)) { note in
+            addressFocused = note.object != nil
+            guard let text = note.object as? String else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                addressText = text
+            }
+        }
+        #endif
     }
 
     private var displayText: String {
@@ -122,7 +158,8 @@ struct BrowserView: View {
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .disabled(!browser.canGoBack && !(browser.isShowingStartPage && browser.currentURL != nil))
+                    .disabled(!browser.canGoBack && browser.problem == nil && !(browser.isShowingStartPage && browser.currentURL != nil))
+                    .accessibilityLabel(tr("رجوع", "Back"))
                     .transition(.scale.combined(with: .opacity))
                     .keyboardShortcut("[", modifiers: .command)
 
@@ -202,6 +239,7 @@ struct BrowserView: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tr("مسح", "Clear"))
                 }
             } else if !browser.isShowingStartPage {
                 Button {
@@ -209,8 +247,11 @@ struct BrowserView: View {
                 } label: {
                     Image(systemName: browser.isLoading ? "xmark" : "arrow.clockwise")
                         .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 30, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(browser.isLoading ? tr("إيقاف", "Stop") : tr("إعادة فتح الصفحة", "Reload"))
             }
         }
         .padding(.horizontal, 14)
@@ -218,10 +259,7 @@ struct BrowserView: View {
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
             if browser.isLoading && !browser.isShowingStartPage {
-                CapsuleBar(fraction: browser.progress, tint: .teal, height: 3)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 3)
-                    .animation(.linear(duration: 0.2), value: browser.progress)
+                LoadingBar()
             }
         }
         .glassEffect(.regular.interactive(), in: .capsule)
@@ -244,6 +282,18 @@ struct BrowserView: View {
             }
 
             if let url = browser.currentURL, !browser.isShowingStartPage {
+                Button {
+                    browser.toggleSite()
+                } label: {
+                    Label(browser.isSaved ? tr("شيله من الصفحة الرئيسية", "Remove from start page") : tr("أضفه للصفحة الرئيسية", "Add to start page"),
+                          systemImage: browser.isSaved ? "star.slash" : "star")
+                }
+                Button {
+                    browser.findInPage()
+                } label: {
+                    Label(tr("ابحث في الصفحة", "Find on page"), systemImage: "text.magnifyingglass")
+                }
+                Divider()
                 Button {
                     browser.catchLink(url)
                 } label: {
@@ -272,6 +322,9 @@ struct BrowserView: View {
             }
 
             Divider()
+            Toggle(isOn: Binding(get: { browser.wantsDesktop }, set: { browser.setDesktop($0) })) {
+                Label(tr("نسخة الكمبيوتر من المواقع", "Desktop sites"), systemImage: "desktopcomputer")
+            }
             Button {
                 browser.goForward()
             } label: {
@@ -301,6 +354,18 @@ struct BrowserView: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
+        .accessibilityLabel(tr("المزيد", "More"))
+    }
+}
+
+/// On its own: the progress changes many times while a page opens, and only this line should be drawn for it.
+private struct LoadingBar: View {
+    var body: some View {
+        let progress = BrowserModel.shared.progress
+        CapsuleBar(fraction: progress, tint: .teal, height: 3)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 3)
+            .animation(.linear(duration: 0.2), value: progress)
     }
 }
 
@@ -336,7 +401,15 @@ private struct ToastView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if !toast.isError {
+            if let action = toast.action {
+                Button(action.title) {
+                    BrowserModel.shared.toast = nil
+                    action.run()
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.glassProminent)
+                .tint(.teal)
+            } else if !toast.isError {
                 Button(tr("عرض", "View"), action: onShow)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.glassProminent)
@@ -371,6 +444,8 @@ private struct StartPageView: View {
         QuickSite(title: "GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: "https://github.com")
     ]
 
+    private var recent: [HistoryEntry] { Array(browser.history.prefix(8)) }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
@@ -403,6 +478,25 @@ private struct StartPageView: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 20))
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 14)], spacing: 14) {
+                    ForEach(browser.sites) { site in
+                        Button { onOpen(site.url) } label: {
+                            VStack(spacing: 8) {
+                                SiteLetter(site: site, side: 58)
+                                Text(site.title)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: 84)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                withAnimation(.smooth) { browser.removeSite(site.url) }
+                            } label: {
+                                Label(tr("شيله من الصفحة الرئيسية", "Remove from start page"), systemImage: "star.slash")
+                            }
+                        }
+                    }
                     ForEach(quickSites) { site in
                         Button {
                             if let url = URL(string: site.url) { onOpen(url) }
@@ -426,7 +520,7 @@ private struct StartPageView: View {
                         Text(tr("زرتها مؤخراً", "Recently visited"))
                             .font(.headline)
                         VStack(spacing: 0) {
-                            ForEach(browser.history) { entry in
+                            ForEach(recent) { entry in
                                 Button {
                                     onOpen(entry.url)
                                 } label: {
@@ -449,7 +543,14 @@ private struct StartPageView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                if entry.id != browser.history.last?.id {
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        withAnimation(.smooth) { browser.removeFromHistory(entry.url) }
+                                    } label: {
+                                        Label(tr("شيله من السجل", "Remove from history"), systemImage: "trash")
+                                    }
+                                }
+                                if entry.id != recent.last?.id {
                                     Divider().padding(.leading, 44)
                                 }
                             }
@@ -464,6 +565,30 @@ private struct StartPageView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// A site of the person's own: its first letter on a color that is always the same for it.
+struct SiteLetter: View {
+    let site: HistoryEntry
+    let side: CGFloat
+
+    private var name: String {
+        let host = site.url.host?.lowercased() ?? ""
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+    private var tint: Color {
+        let colors: [Color] = [.teal, .indigo, .orange, .pink, .blue, .green, .purple, .red]
+        return colors[name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % colors.count]
+    }
+
+    var body: some View {
+        Text(name.prefix(1).uppercased())
+            .font(.system(size: side * 0.42, weight: .bold, design: .rounded))
+            .foregroundStyle(tint)
+            .frame(width: side, height: side)
+            .background(tint.opacity(0.17), in: .rect(cornerRadius: side * 0.31))
+            .accessibilityHidden(true)
     }
 }
 

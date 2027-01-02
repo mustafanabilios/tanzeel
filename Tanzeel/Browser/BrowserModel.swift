@@ -27,6 +27,20 @@ struct BrowserToast: Identifiable, Equatable {
     let title: String
     let message: String
     let isError: Bool
+    /// Its own button, in place of "View".
+    var action: (title: String, run: @MainActor () -> Void)?
+
+    static func == (a: BrowserToast, b: BrowserToast) -> Bool { a.id == b.id }
+}
+
+/// Shown in place of a page that didn't open.
+struct PageProblem: Equatable {
+    let url: URL
+    let symbol: String
+    let title: String
+    let message: String
+    /// The site may not exist: offer to search for what was typed.
+    var search: String?
 }
 
 struct HistoryEntry: Codable, Hashable, Identifiable {
@@ -54,6 +68,10 @@ final class BrowserModel {
     /// A stream the user tapped "Download video" on — shows the quality sheet.
     var pendingStream: PendingStream?
     private(set) var history: [HistoryEntry] = []
+    /// The person's own sites on the start page.
+    private(set) var sites: [HistoryEntry] = []
+    private(set) var problem: PageProblem?
+    private(set) var wantsDesktop = false
     var toast: BrowserToast?
 
     let webView: WKWebView
@@ -62,7 +80,19 @@ final class BrowserModel {
     @ObservationIgnored private var userAgent: String?
     @ObservationIgnored private(set) var lastCommittedURL: URL?
 
+    @ObservationIgnored private var arriving: [CaughtMedia] = []
+    @ObservationIgnored private var knownMedia: Set<URL> = []
+    /// An address typed without http or https, while it is being tried.
+    @ObservationIgnored private var guess: (url: URL, text: String)?
+    @ObservationIgnored private var crashes: [Date] = []
+    @ObservationIgnored private var reloadWhenSeen = false
+    /// Names and passwords given to sites in this run, so the files behind them open too. Never written down.
+    @ObservationIgnored private var logins: [String: String] = [:]
+
     private static let historyKey = "browser.history"
+    private static let sitesKey = "browser.sites"
+    /// Kept for the suggestions; the start page shows the newest few.
+    private static let historyLimit = 60
 
     private init() {
         let coordinator = BrowserCoordinator()
@@ -90,17 +120,27 @@ final class BrowserModel {
 
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.allowsBackForwardNavigationGestures = true
+        #if DEBUG
         web.isInspectable = true
+        #endif
+        web.isFindInteractionEnabled = true
         web.backgroundColor = .systemBackground
+        let pull = UIRefreshControl()
+        web.scrollView.refreshControl = pull
 
         self.coordinator = coordinator
         self.webView = web
-        self.history = Self.loadHistory()
+        self.history = Self.load(Self.historyKey)
+        self.sites = Self.load(Self.sitesKey)
 
         coordinator.model = self
         web.navigationDelegate = coordinator
         web.uiDelegate = coordinator
+        pull.addTarget(coordinator, action: #selector(BrowserCoordinator.pulled), for: .valueChanged)
         observeWebView()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadIfEmptied() }
+        }
     }
 
     // MARK: - Navigation
@@ -108,20 +148,38 @@ final class BrowserModel {
     func submit(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if let url = Self.url(fromInput: trimmed) {
+        if let (url, isGuess) = AddressInput.url(trimmed) {
             load(url)
-        } else if var components = URLComponents(string: "https://www.google.com/search") {
-            components.queryItems = [URLQueryItem(name: "q", value: trimmed)]
-            if let url = components.url { load(url) }
+            if isGuess { guess = (url, trimmed) }
+        } else {
+            search(trimmed)
         }
+    }
+
+    func search(_ text: String) {
+        if let url = AddressInput.search(text) { load(url) }
     }
 
     func load(_ url: URL) {
         isShowingStartPage = false
+        problem = nil
+        guess = nil
         webView.load(URLRequest(url: url))
     }
 
+    /// The page that didn't open, once more.
+    func retry() {
+        if let problem { load(problem.url) }
+    }
+
+    /// Back to what was there before the page that didn't open.
+    func closeProblem() {
+        problem = nil
+        if webView.url == nil || lastCommittedURL == nil { isShowingStartPage = true }
+    }
+
     func goBack() {
+        if problem != nil { return closeProblem() }
         if isShowingStartPage, webView.url != nil {
             isShowingStartPage = false
         } else {
@@ -132,34 +190,60 @@ final class BrowserModel {
     func goForward() { webView.goForward() }
 
     func reloadOrStop() {
-        if webView.isLoading { webView.stopLoading() } else { webView.reload() }
+        if webView.isLoading { webView.stopLoading() } else if problem != nil { retry() } else { webView.reload() }
+    }
+
+    /// The computer version of the site: some show their files only there.
+    func setDesktop(_ on: Bool) {
+        guard wantsDesktop != on else { return }
+        wantsDesktop = on
+        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "26"
+        webView.customUserAgent = on
+            ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Safari/605.1.15" : nil
+        userAgent = nil
+        if !isShowingStartPage { webView.reload() }
+    }
+
+    func findInPage() {
+        webView.findInteraction?.presentFindNavigator(showingReplace: false)
+    }
+
+    // MARK: - Sites on the start page
+
+    var isSaved: Bool { currentURL.map { url in sites.contains { $0.url == url } } ?? false }
+
+    func toggleSite() {
+        guard let url = currentURL, LinkCatcher.isWebURL(url) else { return }
+        if isSaved { return removeSite(url) }
+        sites.insert(HistoryEntry(url: url, title: title.isEmpty ? url.host ?? url.absoluteString : title), at: 0)
+        Self.store(sites, Self.sitesKey)
+        showToast(tr("صار بالصفحة الرئيسية", "On the start page"), message: title.isEmpty ? url.host ?? "" : title, isError: false, action: (tr("تراجع", "Undo"), { self.removeSite(url) }))
+    }
+
+    func removeSite(_ url: URL) {
+        sites.removeAll { $0.url == url }
+        Self.store(sites, Self.sitesKey)
+    }
+
+    func removeFromHistory(_ url: URL) {
+        history.removeAll { $0.url == url }
+        Self.store(history, Self.historyKey)
     }
 
     func goHome() {
         webView.stopLoading()
+        problem = nil
         isShowingStartPage = true
     }
 
     func clearWebsiteData() {
+        logins = [:]
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                                  modifiedSince: .distantPast,
                                                  completionHandler: {})
         history = []
         UserDefaults.standard.removeObject(forKey: Self.historyKey)
         showToast(tr("تم مسح بيانات التصفح", "Browsing data cleared"), message: tr("الكوكيز والسجل وذاكرة المواقع", "Cookies, history and site data"), isError: false)
-    }
-
-    static func url(fromInput text: String) -> URL? {
-        guard !text.contains(" ") else { return nil }
-        let lower = text.lowercased()
-        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
-            return URL(string: text)
-        }
-        if text.contains("."), let url = URL(string: "https://" + text),
-           let host = url.host, host.contains("."), !host.hasSuffix(".") {
-            return url
-        }
-        return nil
     }
 
     // MARK: - Catching links
@@ -242,11 +326,36 @@ final class BrowserModel {
         for media in foundMedia { catchLink(media.url) }
     }
 
-    func showToast(_ title: String, message: String, isError: Bool) {
-        toast = BrowserToast(title: title, message: message, isError: isError)
+    func showToast(_ title: String, message: String, isError: Bool, action: (title: String, run: @MainActor () -> Void)? = nil) {
+        toast = BrowserToast(title: title, message: message, isError: isError, action: action)
     }
 
-    private func sessionHeaders(for url: URL, referer: URL?) async -> [String: String] {
+    // MARK: - Sites that ask for a name and password
+
+    /// Basic is the kind a file request can repeat by itself.
+    func signedIn(_ space: URLProtectionSpace, name: String, password: String) {
+        guard space.authenticationMethod == NSURLAuthenticationMethodHTTPBasic else { return }
+        logins[Self.place(space.protocol ?? "", space.host, space.port)] = "Basic " + Data("\(name):\(password)".utf8).base64EncodedString()
+    }
+
+    private static func place(_ scheme: String, _ host: String, _ port: Int) -> String { "\(scheme.lowercased())://\(host.lowercased()):\(port)" }
+
+    /// Only for the very server it was given to.
+    private func login(for url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host else { return nil }
+        return logins[Self.place(scheme, host, url.port ?? (scheme == "https" ? 443 : 80))]
+    }
+
+    // MARK: - Windows a page wants to open
+
+    /// A script asked for a window on another site. It used to take the place of the page, which is what
+    /// advertising does to the site someone was reading.
+    func offerWindow(_ url: URL) {
+        showToast(tr("الموقع بدو يفتح صفحة ثانية", "This site wants to open another page"), message: url.host ?? url.absoluteString, isError: true,
+                  action: (tr("افتح", "Open"), { self.load(url) }))
+    }
+
+    fileprivate func sessionHeaders(for url: URL, referer: URL?) async -> [String: String] {
         var headers: [String: String] = [:]
 
         if userAgent == nil {
@@ -254,6 +363,7 @@ final class BrowserModel {
         }
         if let userAgent { headers["User-Agent"] = userAgent }
         if let referer, LinkCatcher.isWebURL(referer) { headers["Referer"] = referer.absoluteString }
+        if let login = login(for: url) { headers["Authorization"] = login }
 
         let cookies = await allCookies().filter { LinkCatcher.cookie($0, matches: url) }
         if !cookies.isEmpty, let cookieHeader = HTTPCookie.requestHeaderFields(with: cookies)["Cookie"] {
@@ -275,8 +385,13 @@ final class BrowserModel {
 
     func didCommitNavigation() {
         lastCommittedURL = webView.url
-        foundMedia = []
-        foundStreams = []
+        knownMedia = []
+        arriving = []
+        if !foundMedia.isEmpty { foundMedia = [] }
+        if !foundStreams.isEmpty { foundStreams = [] }
+        if problem != nil { problem = nil }
+        guess = nil
+        PageDialogs.newPage()
         refreshState()
     }
 
@@ -286,19 +401,75 @@ final class BrowserModel {
         let entry = HistoryEntry(url: url, title: webView.title ?? url.host ?? url.absoluteString)
         history.removeAll { $0.url == url }
         history.insert(entry, at: 0)
-        if history.count > 12 { history = Array(history.prefix(12)) }
-        if let data = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(data, forKey: Self.historyKey)
-        }
+        if history.count > Self.historyLimit { history = Array(history.prefix(Self.historyLimit)) }
+        Self.store(history, Self.historyKey)
     }
 
-    func didFailNavigation(_ error: Error) {
+    /// `opened`: part of the page is there already, so only a message.
+    func didFailNavigation(_ error: Error, opened: Bool) {
         refreshState()
         let nsError = error as NSError
         // Cancelled, or interrupted because we caught the file — not real errors.
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
         if nsError.domain == "WebKitErrorDomain" && (nsError.code == 102 || nsError.code == 204) { return }
-        showToast(tr("تعذّر فتح الصفحة", "Couldn't open the page"), message: nsError.localizedDescription, isError: true)
+        let typed = guess
+        guess = nil
+        let code = nsError.domain == NSURLErrorDomain ? nsError.code : 0
+        guard !opened, let url = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? typed?.url ?? webView.url else {
+            showToast(tr("تعذّر فتح الصفحة", "Couldn't open the page"), message: nsError.localizedDescription, isError: true)
+            return
+        }
+        // https was our own guess and nobody speaks it there: once more with http. Never when the site's
+        // certificate is the problem — that is a warning, not a missing door.
+        if let typed, url.host == typed.url.host, url.scheme == "https", var parts = URLComponents(url: typed.url, resolvingAgainstBaseURL: false),
+           [NSURLErrorCannotConnectToHost, NSURLErrorSecureConnectionFailed, NSURLErrorNetworkConnectionLost].contains(code) {
+            parts.scheme = "http"
+            if let plain = parts.url { return load(plain) }
+        }
+        problem = Self.problem(url, code: code, text: nsError.localizedDescription, typed: typed?.text)
+    }
+
+    private static func problem(_ url: URL, code: Int, text: String, typed: String?) -> PageProblem {
+        let host = url.host ?? url.absoluteString
+        switch code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff:
+            return PageProblem(url: url, symbol: "wifi.slash", title: tr("ما في إنترنت", "No internet connection"),
+                               message: tr("تأكد من الواي فاي أو بيانات الجوال وجرّب كمان مرة.", "Check Wi-Fi or mobile data and try again."))
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
+            return PageProblem(url: url, symbol: "questionmark.circle", title: tr("ما لقينا هالموقع", "This site wasn't found"),
+                               message: tr("تأكد من العنوان: \(host)", "Check the address: \(host)"), search: typed ?? host)
+        case NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost:
+            return PageProblem(url: url, symbol: "clock.badge.exclamationmark", title: tr("الموقع ما ردّ", "The site doesn't answer"),
+                               message: tr("ممكن يكون \(host) مشغول أو مسكّر هلأ.", "\(host) may be busy or down right now."))
+        case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateNotYetValid,
+             NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorSecureConnectionFailed:
+            return PageProblem(url: url, symbol: "lock.slash", title: tr("الاتصال مش آمن", "The connection isn't safe"),
+                               message: tr("ما قدرنا نتأكد إنه هاد فعلاً \(host)، فما فتحناه.", "We couldn't make sure this is really \(host), so it wasn't opened."))
+        default:
+            return PageProblem(url: url, symbol: "exclamationmark.triangle", title: tr("تعذّر فتح الصفحة", "Couldn't open the page"), message: text)
+        }
+    }
+
+    /// iOS took the page's memory, or the page was too much for it. Loading it again and again would never end.
+    func pageEmptied() {
+        guard UIApplication.shared.applicationState == .active else {
+            reloadWhenSeen = true
+            return
+        }
+        crashes = crashes.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+        if crashes.count <= 2 {
+            webView.reload()
+        } else if let url = webView.url ?? lastCommittedURL {
+            crashes = []
+            problem = PageProblem(url: url, symbol: "bolt.slash", title: tr("هالصفحة تقيلة على الجهاز", "This page is too heavy"),
+                                  message: tr("وقفت أكثر من مرة، فما رجعنا فتحناها لحالها.", "It stopped several times, so it isn't opened again by itself."))
+        }
+    }
+
+    private func reloadIfEmptied() {
+        guard reloadWhenSeen else { return }
+        reloadWhenSeen = false
+        webView.reload()
     }
 
     func receiveMedia(_ body: Any) {
@@ -319,13 +490,19 @@ final class BrowserModel {
             if isMain { foundStreams.insert(media, at: 0) } else { foundStreams.append(media) }
             return
         }
-        guard LinkCatcher.isDownloadable(url),
-              !foundMedia.contains(where: { $0.url == url }),
-              foundMedia.count < 150 else { return }
+        guard LinkCatcher.isDownloadable(url), knownMedia.count < 150, knownMedia.insert(url).inserted else { return }
         let media = CaughtMedia(url: url,
                                 kind: dict["kind"] as? String ?? "link",
                                 label: dict["label"] as? String ?? "")
-        foundMedia.append(media)
+        // A page reports its links one by one, all in the same moment: show them together.
+        arriving.append(media)
+        guard arriving.count == 1 else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !arriving.isEmpty else { return }
+            foundMedia += arriving
+            arriving = []
+        }
     }
 
     // MARK: - Private
@@ -344,19 +521,26 @@ final class BrowserModel {
         ]
     }
 
+    /// Only what changed: every one of these redraws something.
     private func refreshState() {
-        progress = webView.estimatedProgress
-        title = webView.title ?? ""
-        currentURL = webView.url
-        canGoBack = webView.canGoBack
-        canGoForward = webView.canGoForward
-        isLoading = webView.isLoading
+        func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<BrowserModel, Value>, _ value: Value) {
+            if self[keyPath: path] != value { self[keyPath: path] = value }
+        }
+        set(\.progress, webView.estimatedProgress)
+        set(\.title, webView.title ?? "")
+        set(\.currentURL, webView.url)
+        set(\.canGoBack, webView.canGoBack)
+        set(\.canGoForward, webView.canGoForward)
+        set(\.isLoading, webView.isLoading)
+        if !isLoading, let pull = webView.scrollView.refreshControl, pull.isRefreshing { pull.endRefreshing() }
     }
 
-    private static func loadHistory() -> [HistoryEntry] {
-        guard let data = UserDefaults.standard.data(forKey: historyKey),
-              let list = try? JSONDecoder().decode([HistoryEntry].self, from: data) else { return [] }
-        return list
+    private static func load(_ key: String) -> [HistoryEntry] {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([HistoryEntry].self, from: $0) } ?? []
+    }
+
+    private static func store(_ list: [HistoryEntry], _ key: String) {
+        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
     }
 }
 
@@ -367,7 +551,13 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     weak var model: BrowserModel?
 
     // Before loading: magnet links, other apps' links, <a download>, and file-looking links.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        preferences.preferredContentMode = model?.wantsDesktop == true ? .desktop : .mobile
+        return (verdict(webView, navigationAction), preferences)
+    }
+
+    private func verdict(_ webView: WKWebView, _ navigationAction: WKNavigationAction) -> WKNavigationActionPolicy {
         guard let model, let url = navigationAction.request.url else { return .allow }
         switch LinkPolicy.verdict(url) {
         case .web:
@@ -438,15 +628,57 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        model?.didFailNavigation(error)
+        model?.didFailNavigation(error, opened: true)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        model?.didFailNavigation(error)
+        model?.didFailNavigation(error, opened: false)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.reload()
+        model?.pageEmptied()
+    }
+
+    @objc func pulled() {
+        guard let web = model?.webView else { return }
+        if web.url == nil { web.scrollView.refreshControl?.endRefreshing() } else { web.reload() }
+    }
+
+    // MARK: What a site asks the person
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        await PageDialogs.tell(message, in: webView, host: Self.host(frame))
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await PageDialogs.confirm(message, in: webView, host: Self.host(frame))
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
+        await PageDialogs.prompt(prompt, text: defaultText, in: webView, host: Self.host(frame))
+    }
+
+    private static func host(_ frame: WKFrameInfo) -> String {
+        let host = frame.securityOrigin.host
+        return host.isEmpty ? tr("هالصفحة", "this page") : host
+    }
+
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod), !space.isProxy() else {
+            return (.performDefaultHandling, nil)
+        }
+        if challenge.previousFailureCount == 0, let known = challenge.proposedCredential, known.hasPassword {
+            model?.signedIn(space, name: known.user ?? "", password: known.password ?? "")
+            return (.useCredential, known)
+        }
+        guard let answer = await PageDialogs.signIn(host: space.host, isEncrypted: space.receivesCredentialSecurely,
+                                                    again: challenge.previousFailureCount > 0, in: webView) else {
+            return (.performDefaultHandling, nil)
+        }
+        model?.signedIn(space, name: answer.name, password: answer.password)
+        return (.useCredential, URLCredential(user: answer.name, password: answer.password, persistence: .forSession))
     }
 
     // Tanzeel's camera permission is only for reading Barq's code, never for websites.
@@ -458,10 +690,27 @@ final class BrowserCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil {
+        guard navigationAction.targetFrame == nil else { return nil }
+        let url = navigationAction.request.url
+        // A tapped link, the site's own pages and files open here. A script that wants a window on another site has to ask.
+        if navigationAction.navigationType != .linkActivated, let url, LinkCatcher.isWebURL(url), !LinkCatcher.looksLikeFile(url),
+           let here = webView.url?.host, let there = url.host, !Self.sameSite(here, there) {
+            model?.offerWindow(url)
+        } else {
             webView.load(navigationAction.request)
         }
         return nil
+    }
+
+    /// files.example.com and www.example.com belong together. (Close enough for a question; nothing is decided by it alone.)
+    static func sameSite(_ a: String, _ b: String) -> Bool {
+        func end(_ host: String) -> String {
+            let parts = host.lowercased().split(separator: ".")
+            // example.co.uk: a short ending needs one more part.
+            let count = parts.count > 2 && parts[parts.count - 2].count <= 3 && parts[parts.count - 1].count == 2 ? 3 : 2
+            return parts.suffix(count).joined(separator: ".")
+        }
+        return end(a) == end(b)
     }
 
     // Long-press a link → "Download with Tanzeel".
@@ -510,6 +759,8 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
 
 #if DEBUG
 extension BrowserModel {
+    func probeHeaders(for url: URL) async -> [String: String] { await sessionHeaders(for: url, referer: nil) }
+
     /// Store-capture page: a fictional product download page (no real brand).
     func loadDemoPage() {
         isShowingStartPage = false

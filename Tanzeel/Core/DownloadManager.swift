@@ -3041,10 +3041,15 @@ final class DownloadManager {
         }
     }
 
+    /// Soon, and at the latest 0.8 s from now: waiting for a quiet moment meant that a fast file was never written down.
     private func scheduleSave() {
-        saveWork?.cancel()
+        guard saveWork == nil else { return }
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.saveNow() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.saveWork = nil
+                DownloadStore.saveSoon(self.items)
+            }
         }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)

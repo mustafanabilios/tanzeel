@@ -1,14 +1,15 @@
-name: App links
+name: Browser
 on:
   workflow_dispatch:
     inputs:
-      runner: { description: "macOS runner image", default: "macos-26" }
+      runner: { description: "macOS runner image", default: "macos-26-intel" }
+      device: { description: "Regex of the device for the browser test", default: "iPhone 17 Pro$" }
   push:
-    paths: ["tools/links/**", "Tanzeel/Browser/**", "Tanzeel/Demo/LinkProbe.swift", ".github/workflows/links.yml"]
+    paths: ["tools/links/**", "tools/browser/**", "Tanzeel/Browser/**", "Tanzeel/Demo/LinkProbe.swift", "Tanzeel/Demo/BrowserProbe.swift", ".github/workflows/links.yml"]
 jobs:
   test:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 45
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Build for simulator (Debug)
@@ -21,3 +22,7 @@ jobs:
             || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
       - name: Every way to ask for an install
         run: bash tools/links/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app"
+      - name: Using the browser like a person
+        if: always()
+        env: { DEVICE: "${{ inputs.device || 'iPhone 17 Pro$' }}" }
+        run: bash tools/browser/run.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Tanzeel.app"

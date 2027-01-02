@@ -36,6 +36,10 @@ final class WhatsNew {
                  title: tr("لصق بلمسة، وتراجع عن الحذف", "One-tap paste, and undo"),
                  text: tr("انسخ رابط، افتح Tanzeel واضغط لصق: ببلّش. حذفت إشي بالغلط؟ «تراجع» بيرجّعه.",
                           "Copy a link, open Tanzeel and tap Paste: it starts. Deleted something by mistake? Undo brings it back.")),
+            Item(symbol: "safari", tint: .blue,
+                 title: tr("متصفح أسهل", "An easier browser"),
+                 text: tr("اقتراحات وانت بتكتب، ومواقعك على الصفحة الرئيسية، وبحث داخل الصفحة. والنوافذ المزعجة صارت تستأذنك.",
+                          "Suggestions while you type, your own sites on the start page, and finding words on a page. Windows that pop up now ask first.")),
             Item(symbol: "ipad.landscape", tint: .teal,
                  title: tr("Tanzeel صار للآيباد", "Tanzeel is on the iPad"),
                  text: tr("المتصفح والنقل وملفاتك جنب بعض بنفس الشاشة، وتفاصيل كل ملف قدامك.",
@@ -67,7 +71,7 @@ final class WhatsNew {
     var isDue: Bool {
         #if DEBUG
         if DemoDirector.isActive { return DemoDirector.scene == "whatsnew" }
-        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive || PadProbe.isRunning || MerulaProbe.isRunning { return false }
+        if UserDefaults.standard.string(forKey: "ReliabilityURL") != nil || BarqProbe.isActive || PadProbe.isRunning || MerulaProbe.isRunning || BrowserProbe.isRunning { return false }
         #endif
         return UserDefaults.standard.string(forKey: Self.key) != Self.version
     }
