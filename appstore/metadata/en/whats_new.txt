@@ -6,6 +6,7 @@ Merula is inside: a player for every file you keep.
 • ZIP and RAR: see what's inside and unzip just the file you need. Passwords and archives in several parts work too
 • Speed limit: tap the speed and choose how much of your internet Tanzeel may use while it runs
 • Paste a copied link with one tap, and undo when you delete something by mistake
+• Browser: suggestions while you type, your own sites on the start page, and finding words on a page. Sites that ask for a name and password open now, and pop-up windows ask first
 • My Files: select several files to move, share or send with Barq (Pro)
 • Difficult links: slow connections are replaced by themselves, and the time left no longer jumps around
 • Some sites that allow only a few connections made a working link look expired. Fixed

@@ -6,6 +6,7 @@ Merula ada di dalam: pemutar untuk semua file Anda.
 • ZIP dan RAR: lihat isinya dan ekstrak yang Anda perlukan saja. Arsip berkata sandi dan yang terbagi beberapa bagian juga bisa
 • Batas kecepatan: ketuk kecepatan dan pilih seberapa banyak internet yang boleh dipakai Tanzeel selama berjalan
 • Tempel tautan yang disalin dengan sekali ketuk, dan urungkan bila tidak sengaja menghapus
+• Browser: saran saat mengetik, situs Anda di halaman awal, dan pencarian kata di halaman. Situs yang meminta nama dan kata sandi kini terbuka, dan jendela pop-up meminta izin dulu
 • File Saya: pilih beberapa file untuk dipindahkan, dibagikan, atau dikirim dengan Barq (Pro)
 • Tautan sulit: koneksi lambat diganti otomatis, dan sisa waktu tidak lagi melompat-lompat
 • Di beberapa situs yang membatasi koneksi, tautan yang masih berfungsi tampak kedaluwarsa. Sudah diperbaiki

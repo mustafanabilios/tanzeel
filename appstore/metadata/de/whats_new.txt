@@ -6,6 +6,7 @@ Merula ist dabei: ein Player für jede deiner Dateien.
 • ZIP und RAR: sieh, was drin ist, und entpacke nur, was du brauchst. Auch mit Passwort und in mehreren Teilen
 • Tempolimit: tippe auf das Tempo und wähle, wie viel deiner Leitung Tanzeel nutzen darf, während es läuft
 • Kopierten Link mit einem Tipp einsetzen und versehentliches Löschen widerrufen
+• Browser: Vorschläge beim Tippen, deine Websites auf der Startseite und Wörter auf der Seite finden. Seiten, die nach Name und Passwort fragen, öffnen sich jetzt, und aufspringende Fenster fragen zuerst
 • Meine Dateien: mehrere auswählen, um sie zu bewegen, zu teilen oder mit Barq zu senden (Pro)
 • Schwierige Links: langsame Verbindungen werden von selbst ersetzt, die Restzeit springt nicht mehr
 • Bei manchen Seiten, die nur wenige Verbindungen zulassen, galt ein gültiger Link als abgelaufen. Behoben

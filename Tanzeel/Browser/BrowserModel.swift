@@ -86,7 +86,8 @@ final class BrowserModel {
     @ObservationIgnored private var guess: (url: URL, text: String)?
     @ObservationIgnored private var crashes: [Date] = []
     @ObservationIgnored private var reloadWhenSeen = false
-    /// Names and passwords given to sites in this run, so the files behind them open too. Never written down.
+    /// Names and passwords given to sites in this run, so the files behind them open too. A running file
+    /// carries its own until it is done, like the site's cookies.
     @ObservationIgnored private var logins: [String: String] = [:]
 
     private static let historyKey = "browser.history"

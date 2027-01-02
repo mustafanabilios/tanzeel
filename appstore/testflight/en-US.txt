@@ -1,25 +1,23 @@
-Quality session 1, inside 3.0
-
-This build has everything: Merula, the speed limit, iPad and today's improvements.
-The list of media sites is complete again, as in the App Store version.
+Quality session 2 (3.0): the browser
 
 New:
-• Undo: delete a file in My Files or in the transfers list and an Undo button stays for 7 seconds.
-• One-tap paste: copy a file's link and open Tanzeel. Tap Paste at the bottom and it starts.
-• Details: tap any running file to see its parts and its speed over the last minute.
-• Real pictures for photos, videos and PDFs instead of icons.
+• Suggestions while you type: your own sites first, then where you have been. With a copied link, a Paste button.
+• Your own sites on the start page: ••• menu, "Add to start page".
+• "Find on page" and "Desktop sites" in the same menu. Pull down to reload.
 
-Faster and smoother:
-• The list redraws only the file that changed, four times a second.
-• My Files opens before the space is counted, and unpacking a big archive no longer keeps the list busy.
+Sites that didn't work and do now:
+• Sites that ask for a name and a password, and the files behind them.
+• Buttons that ask "Are you sure?" looked as if they did nothing.
+• Devices at home such as 192.168.1.5:8080, and old sites without https.
+• Advertising windows no longer take the place of the page: you are asked.
+• A page that doesn't open says why, with a "Try again" button.
 
-Fixes:
-• "Clear completed from list" also took private files off the list for good. Files lost this way come back by themselves.
-• The private folder locks as soon as you leave the app.
+Safer:
+• A broken row in the transfers list costs only itself, not the whole list.
+• A site's cookies and passwords leave the list as soon as the file is done.
 
 Please try:
-1. Three big files at once while scrolling the list.
-2. Delete a file, then Undo.
-3. Copy a link in Safari and come back.
-4. Open the private folder, leave the app and return.
-5. Open an MKV with Merula from the transfers list and from My Files.
+1. Type the first two letters of a site you visited.
+2. Add a site to the start page, then remove it with a long press.
+3. A site with many advertising windows.
+4. "Find on page" with the keyboard open.

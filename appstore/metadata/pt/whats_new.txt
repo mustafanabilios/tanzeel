@@ -6,6 +6,7 @@ O Merula está dentro: um player para todos os seus arquivos.
 • ZIP e RAR: veja o que há dentro e descompacte só o que precisa. Também com senha e em várias partes
 • Limite de velocidade: toque na velocidade e escolha quanto da sua internet o Tanzeel pode usar enquanto funciona
 • Cole um link copiado com um toque e desfaça se excluir algo sem querer
+• Navegador: sugestões enquanto você digita, seus sites na página inicial e busca de palavras na página. Sites que pedem nome e senha agora abrem, e janelas pop-up pedem antes
 • Meus arquivos: selecione vários para mover, compartilhar ou enviar com o Barq (Pro)
 • Links difíceis: conexões lentas são trocadas sozinhas e o tempo restante não fica mais pulando
 • Alguns sites que aceitam poucas conexões faziam um link válido parecer expirado. Corrigido

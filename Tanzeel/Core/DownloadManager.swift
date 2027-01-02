@@ -173,6 +173,7 @@ final class DownloadManager {
         }
         #endif
         items = DownloadStore.load()
+        for i in items.indices where items[i].state == .completed { items[i].requestHeaders = nil }
         recoverPrivateFiles()
         if AppSettings.clearedOldConnectionLimits {
             for i in items.indices where items[i].state != .completed { items[i].connectionLimit = nil }
@@ -852,6 +853,8 @@ final class DownloadManager {
             items[index].errorMessage = nil
             items[index].note = nil
             items[index].linkExpired = nil
+            // The site's cookies and sign-in were for the transfer: nothing needs them any more.
+            items[index].requestHeaders = nil
             items[index].fractionOverride = nil
             if let size {
                 items[index].bytesWritten = Int64(size)

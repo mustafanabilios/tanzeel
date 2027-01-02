@@ -162,6 +162,7 @@ enum BrowserProbe {
         browser.catchLink(base.appendingPathComponent("secret/file.bin"))
         let done = await until(120) { manager.items.first?.state == .completed || manager.items.first?.state == .failed }
         let file = manager.items.first?.localURL.flatMap { try? Data(contentsOf: $0) }
+        check("sign in: and the password leaves with the transfer", manager.items.first?.requestHeaders == nil)
         check("sign in: a file behind it arrives complete", done && file?.count == 3_145_728, "\(file?.count ?? 0) bytes, \(manager.items.first?.errorMessage ?? "no message")")
         // Another port is another server: it must not get the password.
         let elsewhere = await headers(URL(string: "http://127.0.0.1:1/x")!), here = await headers(base.appendingPathComponent("secret/x"))

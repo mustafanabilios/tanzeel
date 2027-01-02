@@ -23,7 +23,7 @@ for NAME in "${NAMES[@]}"; do
       # The self-test sends the app to the background once: bring it back.
       [ -n "$L" ] && [ -z "$LEFT" ] && grep -q LEAVING "$L" && { LEFT=1; sleep 4; xcrun simctl launch "$D" $ID >/dev/null; }; done
     [ -n "$L" ] && cat "$L" || echo "FAILED no log"
-    [ -n "$L" ] && { grep -q FINISHED "$L" || { echo "FAILED did not finish"; FAILS=1; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; }; grep -q FAILED "$L" && FAILS=1; rm -f "$L"; } || FAILS=1
+    [ -n "$L" ] && { grep -q FINISHED "$L" || { echo "FAILED did not finish"; FAILS=1; bash "$(dirname "$0")/../crash.sh"; }; grep -q FAILED "$L" && FAILS=1; rm -f "$L"; } || FAILS=1
     xcrun simctl terminate "$D" $ID
     fi
     case "$NAME" in iPad*) ;; *) continue;; esac

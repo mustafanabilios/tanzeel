@@ -6,6 +6,7 @@ Merula est dans l'app : un lecteur pour tous vos fichiers.
 • ZIP et RAR : voyez le contenu et décompressez seulement le fichier voulu. Mots de passe et archives en plusieurs parties compris
 • Limite de vitesse : touchez la vitesse et choisissez la part de votre connexion que Tanzeel peut utiliser
 • Collez un lien copié d'un seul geste, et annulez une suppression faite par erreur
+• Navigateur : suggestions pendant la saisie, vos sites sur la page d'accueil et recherche de mots dans la page. Les sites qui demandent un nom et un mot de passe s'ouvrent, et les fenêtres surgissantes demandent d'abord
 • Mes fichiers : sélectionnez-en plusieurs pour les déplacer, les partager ou les envoyer avec Barq (Pro)
 • Liens difficiles : les connexions lentes sont remplacées toutes seules et le temps restant ne fait plus de bonds
 • Certains sites limitant les connexions faisaient passer un lien valable pour expiré. Corrigé
